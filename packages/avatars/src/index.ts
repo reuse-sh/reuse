@@ -95,6 +95,168 @@ function createMaskSlot(element: HTMLElement, property: string) {
   };
 }
 
+function layoutPosition(element: HTMLElement) {
+  let x = element.offsetLeft;
+  let y = element.offsetTop;
+  for (
+    let parent = element.offsetParent as HTMLElement | null;
+    parent;
+    parent = parent.offsetParent as HTMLElement | null
+  ) {
+    x += parent.offsetLeft + parent.clientLeft;
+    y += parent.offsetTop + parent.clientTop;
+  }
+  return { x, y };
+}
+
+function insetFraction(offset: number, inset: string, margin: string) {
+  const position = Number.parseFloat(inset) + Number.parseFloat(margin);
+  return inset.endsWith("px") && Math.round(position) === offset
+    ? position - offset
+    : 0;
+}
+
+function layoutBox(element: HTMLElement, style: CSSStyleDeclaration) {
+  const position = layoutPosition(element);
+  if (style.position === "absolute") {
+    position.x += insetFraction(
+      element.offsetLeft,
+      style.left,
+      style.marginLeft,
+    );
+    position.y += insetFraction(element.offsetTop, style.top, style.marginTop);
+  }
+  return {
+    ...position,
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+  };
+}
+
+function splitLengths(value: string) {
+  const lengths: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (let index = 0; index < value.length; index++) {
+    if (value[index] === "(") depth++;
+    if (value[index] === ")") depth--;
+    if (value[index] === " " && depth === 0) {
+      lengths.push(value.slice(start, index));
+      start = index + 1;
+    }
+  }
+  return [...lengths, value.slice(start)];
+}
+
+function resolvePercentage(value: string, size: number) {
+  return value.replace(
+    /([+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)%/gi,
+    (_, percent) => `${(Number(percent) * size) / 100}px`,
+  );
+}
+
+function cssTransform(
+  element: HTMLElement,
+  style: CSSStyleDeclaration,
+  view: Window & typeof globalThis,
+) {
+  const transforms: string[] = [];
+  const { translate, rotate, scale, transform } = style;
+  if (translate && translate !== "none") {
+    const [x, y = "0px", z = "0px"] = splitLengths(translate);
+    const left = resolvePercentage(x, element.offsetWidth);
+    const top = resolvePercentage(y, element.offsetHeight);
+    transforms.push(`translate3d(${left}, ${top}, ${z})`);
+  }
+  if (rotate && rotate !== "none") {
+    const parts = rotate.split(" ");
+    if (parts.length === 1) transforms.push(`rotate(${rotate})`);
+    else if (parts.length === 2)
+      transforms.push(`rotate${parts[0].toUpperCase()}(${parts[1]})`);
+    else transforms.push(`rotate3d(${parts.join(", ")})`);
+  }
+  if (scale && scale !== "none") {
+    const [x, y = x, z = "1"] = scale.split(" ");
+    transforms.push(`scale3d(${x}, ${y}, ${z})`);
+  }
+  if (transform && transform !== "none") transforms.push(transform);
+  return transforms.length
+    ? new view.DOMMatrixReadOnly(transforms.join(" "))
+    : undefined;
+}
+
+function measureInAncestor(
+  element: HTMLElement,
+  ancestor: HTMLElement,
+  view: Window & typeof globalThis,
+) {
+  const style = view.getComputedStyle(element);
+  const box = layoutBox(element, style);
+  let transform: DOMMatrixReadOnly | undefined;
+  for (
+    let node: HTMLElement | null = element;
+    node && node !== ancestor;
+    node = node.parentElement
+  ) {
+    const own = node === element ? style : view.getComputedStyle(node);
+    const matrix = cssTransform(node, own, view);
+    if (!matrix) continue;
+    const position = node === element ? box : layoutBox(node, own);
+    const [originX, originY, originZ = 0] = own.transformOrigin
+      .split(" ")
+      .map(Number.parseFloat);
+    const x = position.x + originX;
+    const y = position.y + originY;
+    const local = new view.DOMMatrixReadOnly()
+      .translate(x, y, originZ)
+      .multiply(matrix)
+      .translate(-x, -y, -originZ);
+    transform = transform ? local.multiply(transform) : local;
+  }
+  return { ...box, transform };
+}
+
+function boxRelativeTo(
+  target: HTMLElement,
+  reference: HTMLElement,
+  ancestor: HTMLElement,
+  view: Window & typeof globalThis,
+): Cutout | null {
+  const box = measureInAncestor(target, ancestor, view);
+  const origin = measureInAncestor(reference, ancestor, view);
+  if (!box.width || !box.height) return null;
+  if (!box.transform && !origin.transform) {
+    return {
+      x: box.x - origin.x,
+      y: box.y - origin.y,
+      width: box.width,
+      height: box.height,
+    };
+  }
+
+  const identity = new view.DOMMatrixReadOnly();
+  const toReference = (origin.transform ?? identity)
+    .translate(origin.x, origin.y)
+    .inverse();
+  const fromTarget = (box.transform ?? identity).translate(box.x, box.y);
+  const relative = toReference.multiply(fromTarget);
+  const corners = [
+    { x: 0, y: 0 },
+    { x: box.width, y: 0 },
+    { x: box.width, y: box.height },
+    { x: 0, y: box.height },
+  ].map((corner) => relative.transformPoint(corner));
+  const xs = corners.map((point) => point.x / point.w);
+  const ys = corners.map((point) => point.y / point.w);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  const width = Math.max(...xs) - x;
+  const height = Math.max(...ys) - y;
+  return [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0
+    ? { x, y, width, height }
+    : null;
+}
+
 export function enhanceAvatar(root: HTMLElement) {
   const view = root.ownerDocument.defaultView;
   if (!view) throw new Error("The avatar must belong to a window.");
@@ -107,25 +269,22 @@ export function enhanceAvatar(root: HTMLElement) {
   const refresh = () => {
     if (destroyed) return;
     if (face && badge) {
-      const box = face.getBoundingClientRect();
-      const indicator = badge.getBoundingClientRect();
-      const width = face.offsetWidth || box.width;
-      const height = face.offsetHeight || box.height;
-      const scaleX = box.width && width ? box.width / width : 1;
-      const scaleY = box.height && height ? box.height / height : 1;
+      const box = boxRelativeTo(badge, face, root, view);
+      if (!box) {
+        badgeMask?.set("");
+        return;
+      }
       const clearance = Number.parseFloat(
         view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
       );
       const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
-      const badgeWidth = indicator.width / scaleX;
-      const badgeHeight = indicator.height / scaleY;
       badgeMask?.set(
         cutoutClip({
-          x: (indicator.left - box.left) / scaleX - gap,
-          y: (indicator.top - box.top) / scaleY - gap,
-          width: badgeWidth + gap * 2,
-          height: badgeHeight + gap * 2,
-          radius: badgeHeight / 2 + gap,
+          x: box.x - gap,
+          y: box.y - gap,
+          width: box.width + gap * 2,
+          height: box.height + gap * 2,
+          radius: box.height / 2 + gap,
         }),
       );
     }
@@ -289,25 +448,18 @@ export function createAvatarGroup(
         clips.set(avatar, slot);
       }
       const next = faces[index + 1];
-      if (!next) {
+      const box = next && boxRelativeTo(next, avatar, root, view);
+      if (!box) {
         slot.set("");
         return;
       }
-      const box = avatar.getBoundingClientRect();
-      const nextBox = next.getBoundingClientRect();
-      const width = avatar.offsetWidth || box.width;
-      const height = avatar.offsetHeight || box.height;
-      const scaleX = box.width && width ? box.width / width : 1;
-      const scaleY = box.height && height ? box.height / height : 1;
       slot.set(
         cutoutClip({
-          x: (nextBox.left - box.left) / scaleX - clearance,
-          y: (nextBox.top - box.top) / scaleY - clearance,
-          width: nextBox.width / scaleX + 2 * clearance,
-          height: nextBox.height / scaleY + 2 * clearance,
-          radius:
-            Math.min(nextBox.width / scaleX, nextBox.height / scaleY) / 2 +
-            clearance,
+          x: box.x - clearance,
+          y: box.y - clearance,
+          width: box.width + 2 * clearance,
+          height: box.height + 2 * clearance,
+          radius: Math.min(box.width, box.height) / 2 + clearance,
         }),
       );
     });

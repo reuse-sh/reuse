@@ -1544,6 +1544,38 @@ test("every library preview plays its real scene and keeps the menu open", async
   expect(errors).toEqual([]);
 });
 
+test("the Avatars preview keeps its cutouts aligned when the card tilts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Libraries", exact: true }).click();
+  await page.locator('[data-peek="avatars"]').hover();
+  const preview = page.locator(".f-peek-tip:not([hidden])");
+  const face = preview.locator(
+    '[aria-label="Mara Lind, Online"] [data-re-avatar-face]',
+  );
+  await expect(face).toBeVisible();
+  const clips = await preview.evaluate((popup) => {
+    const cutouts = [
+      ...popup.querySelectorAll<HTMLElement>(
+        '[aria-label="Aiko Tanaka"], [aria-label="Jonas Weber"], [aria-label="Mara Lind, Online"] [data-re-avatar-face]',
+      ),
+    ];
+    const sample = (angle: number) => {
+      popup.style.rotate = `${angle}deg`;
+      window.dispatchEvent(new Event("resize"));
+      return cutouts.map((element) => element.style.clipPath);
+    };
+    return [sample(0), sample(5), sample(-5)];
+  });
+  const [still, right, left] = clips;
+  expect(still.filter((clip) => clip.startsWith("path(evenodd"))).toHaveLength(
+    3,
+  );
+  expect(right).toEqual(still);
+  expect(left).toEqual(still);
+});
+
 test("a playing demo stage leaves the visitor's tooltip where the pointer is", async ({
   page,
 }) => {
