@@ -2036,7 +2036,7 @@ export const libraries: Library[] = [
       ],
       [
         "Size cutouts from the badge",
-        "Counts of two digits or more get a capsule cutout measured from the badge itself.",
+        "Counts of two digits or more get a capsule cutout measured from the badge itself. Badge and group cutouts stay aligned when the whole avatar or group scales or rotates.",
       ],
       [
         "Restore the host",

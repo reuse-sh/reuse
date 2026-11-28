@@ -95,6 +95,27 @@ function createMaskSlot(element: HTMLElement, property: string) {
   };
 }
 
+function layoutPosition(element: HTMLElement) {
+  let x = element.offsetLeft;
+  let y = element.offsetTop;
+  for (
+    let parent = element.offsetParent as HTMLElement | null;
+    parent;
+    parent = parent.offsetParent as HTMLElement | null
+  ) {
+    x += parent.offsetLeft + parent.clientLeft;
+    y += parent.offsetTop + parent.clientTop;
+  }
+  return { x, y };
+}
+
+function insetFraction(offset: number, inset: string, margin: string) {
+  const position = Number.parseFloat(inset) + Number.parseFloat(margin);
+  return inset.endsWith("px") && Math.round(position) === offset
+    ? position - offset
+    : 0;
+}
+
 export function enhanceAvatar(root: HTMLElement) {
   const view = root.ownerDocument.defaultView;
   if (!view) throw new Error("The avatar must belong to a window.");
@@ -107,22 +128,39 @@ export function enhanceAvatar(root: HTMLElement) {
   const refresh = () => {
     if (destroyed) return;
     if (face && badge) {
-      const box = face.getBoundingClientRect();
-      const indicator = badge.getBoundingClientRect();
-      const width = face.offsetWidth || box.width;
-      const height = face.offsetHeight || box.height;
-      const scaleX = box.width && width ? box.width / width : 1;
-      const scaleY = box.height && height ? box.height / height : 1;
+      const badgeWidth = badge.offsetWidth;
+      const badgeHeight = badge.offsetHeight;
+      if (!badgeWidth || !badgeHeight) {
+        badgeMask?.set("");
+        return;
+      }
+      const facePosition = layoutPosition(face);
+      const badgePosition = layoutPosition(badge);
+      const style = view.getComputedStyle(badge);
+      const translation =
+        style.transform && style.transform !== "none"
+          ? new view.DOMMatrixReadOnly(style.transform)
+          : null;
+      if (style.position === "absolute") {
+        badgePosition.x += insetFraction(
+          badge.offsetLeft,
+          style.left,
+          style.marginLeft,
+        );
+        badgePosition.y += insetFraction(
+          badge.offsetTop,
+          style.top,
+          style.marginTop,
+        );
+      }
       const clearance = Number.parseFloat(
         view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
       );
       const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
-      const badgeWidth = indicator.width / scaleX;
-      const badgeHeight = indicator.height / scaleY;
       badgeMask?.set(
         cutoutClip({
-          x: (indicator.left - box.left) / scaleX - gap,
-          y: (indicator.top - box.top) / scaleY - gap,
+          x: badgePosition.x - facePosition.x + (translation?.e ?? 0) - gap,
+          y: badgePosition.y - facePosition.y + (translation?.f ?? 0) - gap,
           width: badgeWidth + gap * 2,
           height: badgeHeight + gap * 2,
           radius: badgeHeight / 2 + gap,
@@ -289,25 +327,21 @@ export function createAvatarGroup(
         clips.set(avatar, slot);
       }
       const next = faces[index + 1];
-      if (!next) {
+      const width = next?.offsetWidth ?? 0;
+      const height = next?.offsetHeight ?? 0;
+      if (!next || !width || !height) {
         slot.set("");
         return;
       }
-      const box = avatar.getBoundingClientRect();
-      const nextBox = next.getBoundingClientRect();
-      const width = avatar.offsetWidth || box.width;
-      const height = avatar.offsetHeight || box.height;
-      const scaleX = box.width && width ? box.width / width : 1;
-      const scaleY = box.height && height ? box.height / height : 1;
+      const position = layoutPosition(avatar);
+      const nextPosition = layoutPosition(next);
       slot.set(
         cutoutClip({
-          x: (nextBox.left - box.left) / scaleX - clearance,
-          y: (nextBox.top - box.top) / scaleY - clearance,
-          width: nextBox.width / scaleX + 2 * clearance,
-          height: nextBox.height / scaleY + 2 * clearance,
-          radius:
-            Math.min(nextBox.width / scaleX, nextBox.height / scaleY) / 2 +
-            clearance,
+          x: nextPosition.x - position.x - clearance,
+          y: nextPosition.y - position.y - clearance,
+          width: width + 2 * clearance,
+          height: height + 2 * clearance,
+          radius: Math.min(width, height) / 2 + clearance,
         }),
       );
     });

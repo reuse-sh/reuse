@@ -14,26 +14,18 @@ const resizeInstances: Array<{
   callback: ResizeObserverCallback;
   disconnected: boolean;
 }> = [];
-function rect(
+function layoutBox(
   node: Element,
   left: number,
   top: number,
   width: number,
   height: number,
 ) {
-  Object.defineProperty(node, "getBoundingClientRect", {
-    value: () => ({
-      left,
-      top,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
-      x: left,
-      y: top,
-      toJSON() {},
-    }),
-    configurable: true,
+  Object.defineProperties(node, {
+    offsetLeft: { value: left, configurable: true },
+    offsetTop: { value: top, configurable: true },
+    offsetWidth: { value: width, configurable: true },
+    offsetHeight: { value: height, configurable: true },
   });
 }
 function cutout(node: HTMLElement) {
@@ -133,8 +125,8 @@ describe("avatar", () => {
     const root = document.body.firstElementChild as HTMLElement;
     const face = root.children[0] as HTMLElement;
     const badge = root.children[1] as HTMLElement;
-    rect(face, 100, 100, 48, 48);
-    rect(badge, 116, 130, 32, 18);
+    layoutBox(face, 100, 100, 48, 48);
+    layoutBox(badge, 116, 130, 32, 18);
     const controller = enhanceAvatar(root);
     controllers.push(controller);
     expect(cutout(face)).toEqual({
@@ -144,7 +136,7 @@ describe("avatar", () => {
       height: 22,
       radius: 11,
     });
-    rect(badge, 108, 130, 40, 18);
+    layoutBox(badge, 108, 130, 40, 18);
     controller.refresh();
     expect(cutout(face)).toEqual({
       x: 6,
@@ -163,10 +155,14 @@ describe("avatar", () => {
     const root = document.body.firstElementChild as HTMLElement;
     const face = root.children[0] as HTMLElement;
     const badge = root.children[1] as HTMLElement;
-    rect(face, 100, 100, 96, 96);
-    Object.defineProperty(face, "offsetWidth", { value: 48 });
-    Object.defineProperty(face, "offsetHeight", { value: 48 });
-    rect(badge, 150, 160, 64, 36);
+    layoutBox(face, 100, 100, 48, 48);
+    layoutBox(badge, 125, 130, 32, 18);
+    vi.spyOn(face, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 100, 96, 96),
+    );
+    vi.spyOn(badge, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(150, 160, 64, 36),
+    );
     controllers.push(enhanceAvatar(root));
     expect(cutout(face)).toEqual({
       x: 25,
@@ -256,9 +252,9 @@ describe("avatar group", () => {
     const root = document.body.firstElementChild as HTMLElement;
     const first = root.children[0] as HTMLElement;
     const second = root.children[1] as HTMLElement;
-    rect(root, 0, 0, 84, 48);
-    rect(first, 0, 0, 48, 48);
-    rect(second, 36, 0, 48, 48);
+    layoutBox(root, 0, 0, 84, 48);
+    layoutBox(first, 0, 0, 48, 48);
+    layoutBox(second, 36, 0, 48, 48);
     const controller = createAvatarGroup(root, { overlap: 12, clearance: 2 });
     controllers.push(controller);
     expect(root.style.getPropertyValue("--re-avatar-overlap")).toBe("12px");
@@ -287,8 +283,8 @@ describe("avatar group", () => {
     const root = document.body.firstElementChild as HTMLElement;
     const first = root.children[0] as HTMLElement;
     const second = root.children[1] as HTMLElement;
-    rect(first, 36, 0, 48, 48);
-    rect(second, 0, 0, 48, 48);
+    layoutBox(first, 36, 0, 48, 48);
+    layoutBox(second, 0, 0, 48, 48);
     const controller = createAvatarGroup(root);
     controllers.push(controller);
     expect(cutout(first)).toMatchObject({
@@ -312,11 +308,11 @@ describe("composed avatar cutouts", () => {
     const second = root.children[1] as HTMLElement;
     const face = first.children[0] as HTMLElement;
     const badge = first.children[1] as HTMLElement;
-    rect(first, 0, 0, 48, 48);
-    rect(second, 36, 0, 48, 48);
-    rect(face, 0, 0, 48, 48);
-    rect(second.children[0], 36, 0, 48, 48);
-    rect(badge, 25, 32, 32, 18);
+    layoutBox(first, 0, 0, 48, 48);
+    layoutBox(second, 36, 0, 48, 48);
+    layoutBox(face, 0, 0, 48, 48);
+    layoutBox(second.children[0], 36, 0, 48, 48);
+    layoutBox(badge, 25, 32, 32, 18);
     controllers.push(enhanceAvatar(first));
     controllers.push(createAvatarGroup(root));
     expect(cutout(face)).toEqual({
@@ -344,11 +340,11 @@ describe("composed avatar cutouts", () => {
       const first = root.children[0] as HTMLElement;
       const second = root.children[1] as HTMLElement;
       const face = first.children[0] as HTMLElement;
-      rect(first, 0, 0, 48, 48);
-      rect(second, 36, 0, 48, 48);
-      rect(face, 0, 0, 48, 48);
-      rect(second.children[0], 36, 0, 48, 48);
-      rect(first.children[1], 36, 36, 10, 10);
+      layoutBox(first, 0, 0, 48, 48);
+      layoutBox(second, 36, 0, 48, 48);
+      layoutBox(face, 0, 0, 48, 48);
+      layoutBox(second.children[0], 36, 0, 48, 48);
+      layoutBox(first.children[1], 36, 36, 10, 10);
       const avatar = enhanceAvatar(first);
       const group = createAvatarGroup(root);
       controllers.push(avatar, group);

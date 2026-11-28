@@ -1558,7 +1558,7 @@ test("the Avatars preview keeps its cutouts aligned when the card tilts", async 
   const clips = await preview.evaluate((popup) => {
     const cutouts = [
       ...popup.querySelectorAll<HTMLElement>(
-        ".pk-av-group [data-re-avatar], .pk-av-group [data-re-avatar-face]",
+        '[aria-label="Aiko Tanaka"], [aria-label="Jonas Weber"], [aria-label="Mara Lind, Online"] [data-re-avatar-face]',
       ),
     ];
     const sample = (angle: number) => {
@@ -1569,7 +1569,9 @@ test("the Avatars preview keeps its cutouts aligned when the card tilts", async 
     return [sample(0), sample(5), sample(-5)];
   });
   const [still, right, left] = clips;
-  expect(still.filter((clip) => clip.startsWith("path(evenodd"))).toHaveLength(3);
+  expect(still.filter((clip) => clip.startsWith("path(evenodd"))).toHaveLength(
+    3,
+  );
   expect(right).toEqual(still);
   expect(left).toEqual(still);
 });
