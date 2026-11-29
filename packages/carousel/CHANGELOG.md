@@ -1,5 +1,12 @@
 # @reuse-sh/carousel
 
+## 0.2.3
+
+### Patch Changes
+
+- 2f03e2b: Keep linked carousels in place when at least half of the current slide is visible. Redirect a move in progress if it would leave less than half of the slide visible.
+- 14a4233: Batch DOM measurements and updates in galleries, avatar groups, the annotation editor, and the Lightbox thumbnail ring. Cut repeated work in carousel paging, cursor previews, pointer-tracked tooltips, moving highlights, ThinkingDots, and scripted stage motion.
+
 ## 0.2.2
 
 ### Patch Changes

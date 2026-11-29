@@ -1,5 +1,12 @@
 # @reuse-sh/avatars
 
+## 0.0.6
+
+### Patch Changes
+
+- 14a4233: Batch DOM measurements and updates in galleries, avatar groups, the annotation editor, and the Lightbox thumbnail ring. Cut repeated work in carousel paging, cursor previews, pointer-tracked tooltips, moving highlights, ThinkingDots, and scripted stage motion.
+- ee6c8e3: Keep badge and overlap cutouts aligned when avatars appear in a scaled or tilted container.
+
 ## 0.0.5
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @reuse-sh/lightbox
 
+## 0.3.1
+
+### Patch Changes
+
+- e6d9a52: Keep focus outlines quiet after dismissing a pointer-opened lightbox with Escape.
+- 2f03e2b: Keep linked carousels in place when at least half of the current slide is visible. Redirect a move in progress if it would leave less than half of the slide visible.
+- 14a4233: Batch DOM measurements and updates in galleries, avatar groups, the annotation editor, and the Lightbox thumbnail ring. Cut repeated work in carousel paging, cursor previews, pointer-tracked tooltips, moving highlights, ThinkingDots, and scripted stage motion.
+- Updated dependencies [2f03e2b]
+- Updated dependencies [14a4233]
+  - @reuse-sh/carousel@0.2.3
+  - @reuse-sh/loaders@0.0.5
+
 ## 0.3.0
 
 ### Minor Changes
