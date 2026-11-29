@@ -302,20 +302,21 @@ export function createFloatingTooltip(
   };
   const position = (snap = false, followsPointer = false) => {
     if (!trigger || popup.hidden) return;
-    const rect = trigger.getBoundingClientRect();
     const side = opts.side;
-    const anchor = {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-    };
-    if (keyboard) {
-      if (side.startsWith("top")) anchor.y = rect.top;
-      if (side.startsWith("bottom")) anchor.y = rect.bottom;
-      if (side === "left") anchor.x = rect.left;
-      if (side === "right") anchor.x = rect.right;
+    const anchorX = keyboard || opts.track?.x === "anchor";
+    const anchorY = keyboard || opts.track?.y === "anchor";
+    let { x, y } = point;
+    if (anchorX || anchorY) {
+      const rect = trigger.getBoundingClientRect();
+      if (anchorX) x = rect.left + rect.width / 2;
+      if (anchorY) y = rect.top + rect.height / 2;
+      if (keyboard) {
+        if (side.startsWith("top")) y = rect.top;
+        if (side.startsWith("bottom")) y = rect.bottom;
+        if (side === "left") x = rect.left;
+        if (side === "right") x = rect.right;
+      }
     }
-    const x = keyboard || opts.track?.x === "anchor" ? anchor.x : point.x;
-    const y = keyboard || opts.track?.y === "anchor" ? anchor.y : point.y;
     target = positionFloatingTooltip({
       reference: { x, y },
       size,

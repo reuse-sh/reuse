@@ -100,6 +100,54 @@ test("switches from under, so the frame never shows the page", async ({
   expect(await shown()).toBe(picture("#81b29a"));
 });
 
+test("keeps the first outgoing fade when the pointer reaches a third preview", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    `<div id="list">${"<button data-re-preview>Preview</button>".repeat(3)}</div>`,
+    ["interactions/styles.css"],
+  );
+  const result = await page.evaluate(async () => {
+    const { createCursorPreview } = await import(
+      "/modules/interactions/index.js"
+    );
+    const list = document.querySelector("#list") as HTMLElement;
+    createCursorPreview(list, {
+      delay: 0,
+      content: () => document.createTextNode("Preview"),
+    });
+    const enter = async (index: number) => {
+      list.children[index].dispatchEvent(
+        new PointerEvent("pointerover", {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          clientX: 30,
+          clientY: 30,
+        }),
+      );
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    };
+    await enter(0);
+    const first = document.querySelector(".re-cursor-preview-layer");
+    await enter(1);
+    const fade = first?.getAnimations()[0];
+    if (!fade) throw new Error("The outgoing preview did not animate");
+    const finished = fade.finished.then(
+      () => true,
+      () => false,
+    );
+    await enter(2);
+    return {
+      finished: await finished,
+      removed: !first?.isConnected,
+    };
+  });
+  expect(result).toEqual({ finished: true, removed: true });
+});
+
 test("holds over a gap, closes after leaving, and comes back mid-exit", async ({
   page,
 }) => {

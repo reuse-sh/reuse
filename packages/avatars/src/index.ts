@@ -436,19 +436,23 @@ export function createAvatarGroup(
         child.hasAttribute("data-re-avatar"),
     );
     const faces = avatars.map(faceOf);
+    const present = new Set(avatars);
     for (const [avatar, clip] of clips)
-      if (!avatars.includes(avatar)) {
+      if (!present.has(avatar)) {
         clip.restore();
         clips.delete(avatar);
       }
+    const boxes = avatars.map((avatar, index) => {
+      const next = faces[index + 1];
+      return next && boxRelativeTo(next, avatar, root, view);
+    });
     avatars.forEach((avatar, index) => {
       let slot = clips.get(avatar);
       if (!slot) {
         slot = createMaskSlot(avatar, "clip-path");
         clips.set(avatar, slot);
       }
-      const next = faces[index + 1];
-      const box = next && boxRelativeTo(next, avatar, root, view);
+      const box = boxes[index];
       if (!box) {
         slot.set("");
         return;
@@ -464,7 +468,7 @@ export function createAvatarGroup(
       );
     });
     for (const avatar of observed)
-      if (!avatars.includes(avatar)) {
+      if (!present.has(avatar)) {
         resizeObserver?.unobserve(avatar);
         observed.delete(avatar);
       }

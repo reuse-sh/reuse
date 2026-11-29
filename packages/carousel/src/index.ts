@@ -433,6 +433,7 @@ export function createCarousel(
   let widths: number[] = [];
   let width = 0;
   let pages: readonly number[] = Object.freeze([]);
+  let pageIndices = new Set<number>();
   let waited = 0;
   let runningSince: number | undefined;
   let clockFrame = 0;
@@ -817,7 +818,7 @@ export function createCarousel(
 
   function snaps(index: number) {
     return (
-      (options.group ?? 1) === 1 || index === anchor || pages.includes(index)
+      (options.group ?? 1) === 1 || index === anchor || pageIndices.has(index)
     );
   }
 
@@ -1358,6 +1359,7 @@ export function createCarousel(
     stretch = 0;
     span = 0;
     slides = readSlides();
+    const currentSlides = new Set(slides);
     for (const slide of slides) {
       if (!slide.classList.contains("re-carousel__slide")) {
         slide.classList.add("re-carousel__slide");
@@ -1429,8 +1431,10 @@ export function createCarousel(
       measured.set(slide, widths[index]);
     });
     const measuredPages = measurePages();
-    if (measuredPages.join() !== pages.join())
+    if (measuredPages.join() !== pages.join()) {
       pages = Object.freeze(measuredPages);
+      pageIndices = new Set(pages);
+    }
     const seen = span
       ? slides
           .map((_slide, index) => index)
@@ -1441,9 +1445,9 @@ export function createCarousel(
           )
       : [];
     if (seen.join() !== seam.join()) seam = Object.freeze(seen);
-    label();
+    label(currentSlides);
     for (const slide of observedSlides) {
-      if (!slides.includes(slide)) {
+      if (!currentSlides.has(slide)) {
         observer?.unobserve(slide);
         observedSlides.delete(slide);
       }
@@ -1495,9 +1499,9 @@ export function createCarousel(
     }
   }
 
-  function label() {
+  function label(currentSlides = new Set(slides)) {
     for (const [slide, ownsLabel] of roled) {
-      if (slides.includes(slide)) continue;
+      if (currentSlides.has(slide)) continue;
       unlabel(slide, ownsLabel);
       roled.delete(slide);
     }

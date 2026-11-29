@@ -61,17 +61,14 @@ export function useCarousel(options: CarouselOptions = {}) {
   useEffect(() => {
     if (!viewport) return;
     applied.current = latest.current;
-    const { slides: _, ...live } = latest.current;
     const instance = createCarousel(
       viewport,
-      slides === undefined ? {} : { slides },
+      Object.fromEntries(
+        Object.entries({ ...latest.current, slides }).filter(
+          ([, value]) => value !== undefined,
+        ),
+      ),
     );
-    try {
-      instance.setOptions(live);
-    } catch (error) {
-      instance.destroy();
-      throw error;
-    }
     setCarousel(instance);
     return () => instance.destroy();
   }, [viewport, slides]);

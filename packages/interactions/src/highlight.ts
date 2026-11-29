@@ -125,12 +125,13 @@ export function createMovingHighlight(
     fill.dataset.move = move === "slide" && reduced?.matches ? "instant" : move;
   };
   const place = (row: HTMLElement, next: typeof placedBox, move: Move) => {
+    const radius = view.getComputedStyle(row).borderRadius;
     view.clearTimeout(collapseTimer);
     setMove(move);
     fill.style.translate = `${next.left}px ${next.top}px`;
     fill.style.width = `${next.width}px`;
     fill.style.height = `${next.height}px`;
-    fill.style.borderRadius = view.getComputedStyle(row).borderRadius;
+    fill.style.borderRadius = radius;
     fill.dataset.visible = "true";
     placed = row;
     placedBox = next;
@@ -145,7 +146,9 @@ export function createMovingHighlight(
       fill.style.height = "0px";
     }, COLLAPSE_MS);
   };
-  const sync = (resized = false) => {
+  const sync = (
+    source: "interaction" | "resize" | "mutation" = "interaction",
+  ) => {
     if (destroyed) return;
     view.clearTimeout(fadeTimer);
     view.clearTimeout(hideTimer);
@@ -164,12 +167,15 @@ export function createMovingHighlight(
       next.height === placedBox.height
     )
       return;
+    const resized = source === "resize";
     if (
       resized ||
       reduced?.matches ||
       Math.abs(next.top - placedBox.top) <= next.height * JUMP_ROW_HEIGHTS
     )
       return place(row, next, resized ? "instant" : "slide");
+    if (source === "mutation" && resizeObserver)
+      return place(row, next, "appear");
     hide();
     fadeTimer = view.setTimeout(() => {
       if (eligible(row)) place(row, measure(row), "appear");
@@ -203,22 +209,27 @@ export function createMovingHighlight(
     keyboardLeads = false;
     sync();
   };
-  const resize = () => sync(true);
+  const resize = () => sync("resize");
   const observer = new view.MutationObserver((records) => {
     if (records.every((record) => claim.fills.has(record.target as Element)))
       return;
     observeRows();
-    sync();
+    sync("mutation");
   });
   const resizeObserver =
     typeof view.ResizeObserver === "function"
       ? new view.ResizeObserver(resize)
       : null;
+  let observedRows = new Set<HTMLElement>();
+  resizeObserver?.observe(root);
   const observeRows = () => {
-    resizeObserver?.disconnect();
-    resizeObserver?.observe(root);
-    for (const row of root.querySelectorAll<HTMLElement>(rowSelector))
-      resizeObserver?.observe(row);
+    if (!resizeObserver) return;
+    const rows = new Set(root.querySelectorAll<HTMLElement>(rowSelector));
+    for (const row of observedRows)
+      if (!rows.has(row)) resizeObserver.unobserve(row);
+    for (const row of rows)
+      if (!observedRows.has(row)) resizeObserver.observe(row);
+    observedRows = rows;
   };
   observer.observe(root, {
     attributes: true,

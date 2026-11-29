@@ -189,7 +189,7 @@ export function createMasonry(container: HTMLElement): Masonry {
     // Read the widths with every lane holding an item: a plain grid collapses
     // the empty tracks of `auto-fit`, where grid lanes keep them.
     items.forEach((item, index) => {
-      item.style.gridColumn = String((index % lanes) + 1);
+      item.style.gridColumn = `${(index % lanes) + 1} / span 1`;
     });
     let tracks = tracksOf(view.getComputedStyle(container).gridTemplateColumns);
     if (items.length < lanes && tracks.some((track) => track === 0)) {
@@ -228,7 +228,8 @@ export function createMasonry(container: HTMLElement): Masonry {
         Math.min((index + turn) % lanes, lanes - spans[index]),
       );
       items.forEach((item, index) => {
-        item.style.gridColumn = `${starts[index] + 1} / span ${spans[index]}`;
+        if (turn > 0 || spans[index] > 1)
+          item.style.gridColumn = `${starts[index] + 1} / span ${spans[index]}`;
       });
       items.forEach((item, index) => {
         sizes[index][even ? 0 : starts[index]] = outer(item, index);

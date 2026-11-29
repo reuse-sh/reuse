@@ -97,6 +97,46 @@ async function setWidth(page: Page, width: number) {
 }
 
 test.describe("justified gallery", () => {
+  test("batches style reads when regrouping cards with authored ratios", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Style recalculations use CDP.");
+    await mount(
+      page,
+      `<div id="gallery" style="width:900px;--re-justified-row-height:150px">${Array.from(
+        { length: 80 },
+        (_, index) => `<div style="--re-ratio:${1 + (index % 7) / 7}"></div>`,
+      ).join("")}</div>`,
+      ["gallery/styles.css"],
+    );
+    await page.addScriptTag({
+      type: "module",
+      content: `import { createJustifiedGallery } from "@reuse-sh/gallery";
+        const gallery = document.getElementById("gallery");
+        const controller = createJustifiedGallery(gallery);
+        window.regroup = () => {
+          gallery.style.width = "780px";
+          controller.refresh();
+        };`,
+    });
+    await page.waitForFunction(() => "regroup" in window);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const recalculations = async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      const count = metrics.find(({ name }) => name === "RecalcStyleCount");
+      if (!count) throw new Error("Chromium did not expose RecalcStyleCount");
+      return count.value;
+    };
+    const before = await recalculations();
+    await page.evaluate(() =>
+      (window as unknown as { regroup(): void }).regroup(),
+    );
+    expect((await recalculations()) - before).toBeLessThan(10);
+    await expect(page.locator("#gallery")).toHaveCSS("width", "780px");
+  });
+
   test("fills every full row and keeps one picture height per row at any width", async ({
     page,
   }) => {

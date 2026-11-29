@@ -260,6 +260,12 @@ export function createJustifiedGallery(
     const shown = shownRows(layout.rows, lastRow, maxRows);
     container.setAttribute(STATE, lastRow);
     container.style.setProperty(COLUMN_GAP, `${layout.metrics.gap}px`);
+    const declared = layout.items.map(
+      (item) =>
+        !isOwnRatio(item) &&
+        Number.parseFloat(view.getComputedStyle(item).getPropertyValue(RATIO)) >
+          0,
+    );
     layout.rows.forEach((row, rowIndex) => {
       let sum = 0;
       for (let index = row.start; index < row.end; index++) {
@@ -268,12 +274,7 @@ export function createJustifiedGallery(
       for (let index = row.start; index < row.end; index++) {
         const item = layout.items[index];
         const entry = own(item);
-        const declared =
-          !isOwnRatio(item) &&
-          Number.parseFloat(
-            view.getComputedStyle(item).getPropertyValue(RATIO),
-          ) > 0;
-        if (!declared) {
+        if (!declared[index]) {
           entry.wroteRatio = String(layout.ratios[index]);
           item.style.setProperty(RATIO, entry.wroteRatio);
         }

@@ -44,6 +44,7 @@ describe("native loader lifecycle", () => {
       globalAlpha: 1,
     };
     Object.defineProperty(canvas, "getContext", { value: () => context });
+    const resizeBackingStore = vi.spyOn(canvas, "width", "set");
     const originalStyle = canvas.getAttribute("style");
     const controller = createThinkingDots(canvas, {
       size: 32,
@@ -60,6 +61,12 @@ describe("native loader lifecycle", () => {
       ),
     ).toBe(true);
     expect(canvas.width).toBe(32);
+    resizeBackingStore.mockClear();
+    win.dispatchEvent(new win.Event("resize"));
+    expect(resizeBackingStore).not.toHaveBeenCalled();
+    Object.defineProperty(win, "devicePixelRatio", { value: 2 });
+    win.dispatchEvent(new win.Event("resize"));
+    expect([canvas.width, canvas.height]).toEqual([64, 64]);
     expect(frames.size).toBe(1);
     controller.pause();
     expect(frames.size).toBe(0);

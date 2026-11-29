@@ -1603,7 +1603,7 @@ export const libraries: Library[] = [
       ],
       [
         "Switch without a gap",
-        "The next picture lies under the current one before the current one fades, so the page never shows through the frame. Returning mid-fade brings a picture back from where it is.",
+        "The next picture lies under the current one before the current one fades, so the page never shows through the frame. An outgoing picture finishes its fade while the pointer crosses other items. Returning mid-fade brings a picture back from where it is.",
         "tests/browser/cursor-preview.spec.ts",
       ],
       [

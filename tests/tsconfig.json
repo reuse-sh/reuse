@@ -10,6 +10,7 @@
     "paths": {
       "/modules/carousel/*": ["../packages/carousel/src/*"],
       "/modules/gallery/*": ["../packages/gallery/src/*"],
+      "/modules/interactions/*": ["../packages/interactions/src/*"],
       "/modules/lightbox/*": ["../packages/lightbox/src/*"],
       "http://reuse.test/modules/lightbox/browser/lightbox.js": [
         "../packages/lightbox/src/index.ts"

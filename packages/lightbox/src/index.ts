@@ -2814,24 +2814,28 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const strip = s.thumbStrip;
     const thumb = s.thumbs[state.index];
     if (!ring || !strip) return;
-    ring.hidden = !thumb;
-    if (!thumb) return;
+    if (!thumb) {
+      ring.hidden = true;
+      return;
+    }
     const instant = !glide || !ring.style.width;
-    if (instant) ring.style.transition = "none";
     const left = strip.offsetLeft + strip.clientLeft;
     const top = strip.offsetTop + strip.clientTop;
-    if (s.dialog.dataset.thumbnails === "side") {
-      ring.style.left = `${left + thumb.offsetLeft}px`;
-      ring.style.top = `${top + strip.clientHeight / 2}px`;
-      ring.style.bottom = "";
-    } else {
-      const parent = ring.parentElement?.clientHeight ?? 0;
-      ring.style.left = `${left + strip.clientWidth / 2}px`;
-      ring.style.top = "";
-      ring.style.bottom = `${parent - top - thumb.offsetTop - thumb.offsetHeight}px`;
-    }
-    ring.style.width = `${thumb.offsetWidth}px`;
-    ring.style.height = `${thumb.offsetHeight}px`;
+    const width = thumb.offsetWidth;
+    const height = thumb.offsetHeight;
+    const side = s.dialog.dataset.thumbnails === "side";
+    const x = left + (side ? thumb.offsetLeft : strip.clientWidth / 2);
+    const y = side ? `${top + strip.clientHeight / 2}px` : "";
+    const bottom = side
+      ? ""
+      : `${(ring.parentElement?.clientHeight ?? 0) - top - thumb.offsetTop - height}px`;
+    ring.hidden = false;
+    if (instant) ring.style.transition = "none";
+    ring.style.left = `${x}px`;
+    ring.style.top = y;
+    ring.style.bottom = bottom;
+    ring.style.width = `${width}px`;
+    ring.style.height = `${height}px`;
     if (!instant) return;
     void ring.offsetWidth;
     ring.style.removeProperty("transition");

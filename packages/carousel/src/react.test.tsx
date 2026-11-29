@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const undo of restore.splice(0)) undo();
+  for (const undo of restore.splice(0).reverse()) undo();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   document.body.replaceChildren();
@@ -125,6 +125,18 @@ it("applies changed options to the same carousel instead of rebuilding it", asyn
       .querySelector("[data-carousel-slide]")
       ?.getAttribute("aria-roledescription"),
   ).toBe("Folie");
+  await act(() => root.unmount());
+});
+
+it("measures each slide once when mounting with page grouping", async () => {
+  let reads = 0;
+  measure("offsetWidth", (element) => {
+    if (element.hasAttribute("data-carousel-slide")) reads++;
+    return 100;
+  });
+  const { root } = await mount({ group: "page" });
+  expect(current?.getState().pageCount).toBe(4);
+  expect(reads).toBe(4);
   await act(() => root.unmount());
 });
 

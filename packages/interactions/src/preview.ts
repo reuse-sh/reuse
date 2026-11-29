@@ -118,7 +118,10 @@ export function createCursorPreview(
 
   let itemLayers = new WeakMap<HTMLElement, Layer>();
   let nodeLayers = new WeakMap<Node, Layer>();
-  const fades = new WeakMap<HTMLElement, Animation>();
+  const fades = new WeakMap<
+    HTMLElement,
+    { animation: Animation; to: number }
+  >();
   const owned = new Set<Animation>();
   const own = (animation: Animation) => {
     owned.add(animation);
@@ -324,18 +327,18 @@ export function createCursorPreview(
   };
   const fade = (element: HTMLElement, to: number) => {
     const from = view.getComputedStyle(element).opacity || "1";
-    fades.get(element)?.cancel();
+    fades.get(element)?.animation.cancel();
     const animation = own(
       element.animate(
         { opacity: [from, String(to)] },
         { duration: SWAP_MS, easing: "ease", fill: "forwards" },
       ),
     );
-    fades.set(element, animation);
+    fades.set(element, { animation, to });
     return animation;
   };
   const drop = (element: HTMLElement) => {
-    fades.get(element)?.cancel();
+    fades.get(element)?.animation.cancel();
     fades.delete(element);
     element.remove();
   };
@@ -400,7 +403,8 @@ export function createCursorPreview(
     if (!animates()) {
       for (const other of [...frame.children] as HTMLElement[])
         if (other !== element) drop(other);
-      fades.get(element)?.cancel();
+      fades.get(element)?.animation.cancel();
+      fades.delete(element);
       if (element.parentElement !== frame) frame.append(element);
       resize(measure(layer), false);
       return;
@@ -421,6 +425,7 @@ export function createCursorPreview(
       const above =
         element.compareDocumentPosition(other) &
         Node.DOCUMENT_POSITION_FOLLOWING;
+      if (above && fades.get(other)?.to === 0) continue;
       const gone = above ? fade(other, 0).finished : rising?.finished;
       gone?.then(
         () => {

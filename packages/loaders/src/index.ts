@@ -58,13 +58,22 @@ export function createThinkingDots(
     style: canvas.getAttribute("style"),
   };
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)");
+  let pixelRatio = 0;
   const setSize = () => {
     const dpr = Math.min(3, win.devicePixelRatio || 1);
-    canvas.width = Math.round(size * dpr);
-    canvas.height = Math.round(size * dpr);
+    const pixels = Math.round(size * dpr);
+    if (
+      dpr !== pixelRatio ||
+      canvas.width !== pixels ||
+      canvas.height !== pixels
+    ) {
+      canvas.width = pixels;
+      canvas.height = pixels;
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pixelRatio = dpr;
+    }
     canvas.style.width = `${size}px`;
     canvas.style.height = `${size}px`;
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
   const paint = () =>
     drawFrame(

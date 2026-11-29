@@ -207,19 +207,21 @@ export function createAnnotationEditor(
     if (destroyed) return;
     const box = media().getBoundingClientRect();
     const canvas = root.getBoundingClientRect();
-    const scaleX =
-      root.offsetWidth && canvas.width ? canvas.width / root.offsetWidth : 1;
-    const scaleY =
-      root.offsetHeight && canvas.height
-        ? canvas.height / root.offsetHeight
-        : 1;
-    layer.style.left = `${(box.left - canvas.left) / scaleX + root.scrollLeft - root.clientLeft}px`;
-    layer.style.top = `${(box.top - canvas.top) / scaleY + root.scrollTop - root.clientTop}px`;
+    const width = root.offsetWidth;
+    const height = root.offsetHeight;
+    const scaleX = width && canvas.width ? canvas.width / width : 1;
+    const scaleY = height && canvas.height ? canvas.height / height : 1;
+    const left =
+      (box.left - canvas.left) / scaleX + root.scrollLeft - root.clientLeft;
+    const top =
+      (box.top - canvas.top) / scaleY + root.scrollTop - root.clientTop;
+    layer.style.left = `${left}px`;
+    layer.style.top = `${top}px`;
     layer.style.width = `${box.width / scaleX}px`;
     layer.style.height = `${box.height / scaleY}px`;
     root.dataset.reAnnotationTool = tool;
     if (layer.parentNode !== root) root.append(layer);
-    layer.replaceChildren();
+    const handles = root.ownerDocument.createDocumentFragment();
     const shown = preview ?? annotations;
     shown.forEach((annotation, index) => {
       const button = handle(
@@ -254,7 +256,7 @@ export function createAnnotationEditor(
           transformOrigin: "left center",
         });
       }
-      layer.append(button);
+      handles.append(button);
       if (index !== selected) return;
       if ("box" in annotation) {
         const [x, y, width, height] = annotation.box;
@@ -269,7 +271,7 @@ export function createAnnotationEditor(
             left: `${x + (corner.includes("e") ? width : 0)}%`,
             top: `${y + (corner.includes("s") ? height : 0)}%`,
           });
-          layer.append(knob);
+          handles.append(knob);
         }
       } else if ("line" in annotation) {
         for (const end of [0, 1]) {
@@ -281,10 +283,11 @@ export function createAnnotationEditor(
           knob.dataset.end = String(end);
           knob.style.left = `${annotation.line[end * 2]}%`;
           knob.style.top = `${annotation.line[end * 2 + 1]}%`;
-          layer.append(knob);
+          handles.append(knob);
         }
       }
     });
+    layer.replaceChildren(handles);
   };
   const publish = (next: readonly Annotation[], record = true) => {
     if (destroyed) return;
