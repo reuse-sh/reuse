@@ -125,12 +125,13 @@ export function createMovingHighlight(
     fill.dataset.move = move === "slide" && reduced?.matches ? "instant" : move;
   };
   const place = (row: HTMLElement, next: typeof placedBox, move: Move) => {
+    const radius = view.getComputedStyle(row).borderRadius;
     view.clearTimeout(collapseTimer);
     setMove(move);
     fill.style.translate = `${next.left}px ${next.top}px`;
     fill.style.width = `${next.width}px`;
     fill.style.height = `${next.height}px`;
-    fill.style.borderRadius = view.getComputedStyle(row).borderRadius;
+    fill.style.borderRadius = radius;
     fill.dataset.visible = "true";
     placed = row;
     placedBox = next;
@@ -214,11 +215,16 @@ export function createMovingHighlight(
     typeof view.ResizeObserver === "function"
       ? new view.ResizeObserver(resize)
       : null;
+  let observedRows = new Set<HTMLElement>();
+  resizeObserver?.observe(root);
   const observeRows = () => {
-    resizeObserver?.disconnect();
-    resizeObserver?.observe(root);
-    for (const row of root.querySelectorAll<HTMLElement>(rowSelector))
-      resizeObserver?.observe(row);
+    if (!resizeObserver) return;
+    const rows = new Set(root.querySelectorAll<HTMLElement>(rowSelector));
+    for (const row of observedRows)
+      if (!rows.has(row)) resizeObserver.unobserve(row);
+    for (const row of rows)
+      if (!observedRows.has(row)) resizeObserver.observe(row);
+    observedRows = rows;
   };
   observer.observe(root, {
     attributes: true,

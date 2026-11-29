@@ -28,7 +28,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **Repeat, never replace.** The picture repeats what its item already says and stays hidden from assistive technology. Anything a visitor needs stays on the item.
 - **Arrive where the pointer is.** The first frame sits at the pointer and drops in there, instead of flying across the page to reach it.
 - **Follow on a spring, lean with speed.** It trails the pointer on a spring stepped by elapsed time, so it moves the same at 60 and 120 frames per second. It leans with horizontal speed up to a cap, then settles upright.
-- **Switch without a gap.** The next picture lies under the current one before the current one fades, so the page never shows through the frame. Returning mid-fade brings a picture back from where it is.
+- **Switch without a gap.** The next picture lies under the current one before the current one fades, so the page never shows through the frame. An outgoing picture finishes its fade while the pointer crosses other items. Returning mid-fade brings a picture back from where it is.
 - **Never show an empty frame.** An image switches in only once it has decoded. Until then, or if it fails, the current picture stays. The first pointer over the group starts loading every image in it.
 - **Hold between items.** A gap between items keeps the picture. Only leaving the group closes it, and coming back during the exit brings it back from where it is.
 - **Leave faster than it arrives.** The exit is a short fade with no spin. Escape hides it at once.

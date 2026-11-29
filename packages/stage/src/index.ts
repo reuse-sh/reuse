@@ -177,8 +177,8 @@ function createActor(
     type: string,
     target: Element,
     init: { button?: number; bubbles?: boolean } = {},
+    at = client(position),
   ) {
-    const at = client(position);
     const Event =
       (type.includes("pointer") || type === "click") && view.PointerEvent
         ? view.PointerEvent
@@ -272,12 +272,12 @@ function createActor(
     }
   }
 
-  function hit() {
+  function hit(point?: StagePoint) {
     if (captured) {
       if (scene.contains(captured)) return captured;
       releaseCapture();
     }
-    const at = client(position);
+    const at = point ?? client(position);
     const stack = document.elementsFromPoint?.(at.x, at.y) ?? [];
     return stack.find((node) => scene.contains(node)) ?? null;
   }
@@ -292,13 +292,14 @@ function createActor(
 
   function step(point: StagePoint, aim: Element | null, arrived: boolean) {
     position = point;
+    const at = client(point);
+    const found = hit(at);
     draw();
-    const found = hit();
     if (found) enter(found);
     else if (arrived && !(aim && over && aim.contains(over))) enter(aim);
     if (over) {
-      emit("pointermove", over);
-      emit("mousemove", over);
+      emit("pointermove", over, undefined, at);
+      emit("mousemove", over, undefined, at);
     }
   }
 
