@@ -1,5 +1,11 @@
 # @reuse-sh/annotations
 
+## 0.1.2
+
+### Patch Changes
+
+- 14a4233: Batch DOM measurements and updates in galleries, avatar groups, the annotation editor, and the Lightbox thumbnail ring. Cut repeated work in carousel paging, cursor previews, pointer-tracked tooltips, moving highlights, ThinkingDots, and scripted stage motion.
+
 ## 0.1.1
 
 ### Patch Changes
