@@ -146,7 +146,9 @@ export function createMovingHighlight(
       fill.style.height = "0px";
     }, COLLAPSE_MS);
   };
-  const sync = (resized = false) => {
+  const sync = (
+    source: "interaction" | "resize" | "mutation" = "interaction",
+  ) => {
     if (destroyed) return;
     view.clearTimeout(fadeTimer);
     view.clearTimeout(hideTimer);
@@ -165,12 +167,15 @@ export function createMovingHighlight(
       next.height === placedBox.height
     )
       return;
+    const resized = source === "resize";
     if (
       resized ||
       reduced?.matches ||
       Math.abs(next.top - placedBox.top) <= next.height * JUMP_ROW_HEIGHTS
     )
       return place(row, next, resized ? "instant" : "slide");
+    if (source === "mutation" && resizeObserver)
+      return place(row, next, "appear");
     hide();
     fadeTimer = view.setTimeout(() => {
       if (eligible(row)) place(row, measure(row), "appear");
@@ -204,12 +209,12 @@ export function createMovingHighlight(
     keyboardLeads = false;
     sync();
   };
-  const resize = () => sync(true);
+  const resize = () => sync("resize");
   const observer = new view.MutationObserver((records) => {
     if (records.every((record) => claim.fills.has(record.target as Element)))
       return;
     observeRows();
-    sync();
+    sync("mutation");
   });
   const resizeObserver =
     typeof view.ResizeObserver === "function"
