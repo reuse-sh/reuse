@@ -53,7 +53,9 @@
   },
   "devDependencies": {
     "react": "19.3.0",
-    "@types/react": "19.3.0"
+    "react-dom": "19.3.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0"
   },
   "dependencies": {
     "@reuse-sh/core": "workspace:*"
