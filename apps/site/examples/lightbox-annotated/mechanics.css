@@ -1,0 +1,26 @@
+@reference "../../app/globals.css";
+@layer components {
+  .re-annotated .re-annot,
+  .re-annotated-layer,
+  .re-annotated-list {
+    --re-annotation-color: var(--destructive);
+  }
+  /* Laid out at the page's size and scaled with the viewer's picture, so the notes look printed on it. */
+  .re-annotated-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .re-annotated-list {
+    max-width: 36rem;
+    text-align: start;
+  }
+  .re-annotated-list ol[data-annot-list] {
+    margin: 0;
+  }
+  .re-annotated-viewer .re-lightbox-caption a {
+    @apply underline underline-offset-2;
+  }
+}

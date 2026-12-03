@@ -605,6 +605,262 @@ lightbox.destroy();`,
       },
     ],
   },
+  "lightbox/examples/annotated": {
+    react: [
+      {
+        title: "Package styles",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Install @reuse-sh/annotations beside the lightbox. Import the stylesheets once in your main CSS, and give the layer that carries the notes in the viewer its place over the picture. The components layer lets Tailwind utilities adapt their presentation.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-package-styles",
+            language: "css",
+            code: `@import "@reuse-sh/lightbox/base.css" layer(components);
+@import "@reuse-sh/lightbox/theme.css" layer(components);
+@import "@reuse-sh/annotations/styles.css" layer(components);
+
+.annotated-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}`,
+            role: "setup",
+          },
+        ],
+      },
+      {
+        title: "Usage",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Open the screenshot with margins, the room its pointer labels take on the page as shares of its width, read from the stage's padding, so the photo and its labels fit, zoom and fly as one picture. Open it from the annotated stage, labels included, and let renderContent draw the notes at the page's size, scaled with the picture.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-react",
+            language: "tsx",
+            code: `"use client";
+
+import { type Annotation, renderAnnotations } from "@reuse-sh/annotations";
+import { AnnotatedImage } from "@reuse-sh/annotations/react";
+import type { LightboxContentContext, LightboxImageItem } from "@reuse-sh/lightbox";
+import { useLightbox } from "@reuse-sh/lightbox/react";
+
+type Item = LightboxImageItem & { notes: Annotation[]; drawnAt: number; stage: number };
+
+const ratio = 1280 / 1005;
+const notes: Annotation[] = [
+  { kind: "pointer", point: [16, 52], label: "Rename it here", side: "left" },
+  { kind: "pointer", point: [82, 85], label: "Press and hold", side: "right" },
+];
+
+function drawNotes({ item, container }: LightboxContentContext<Item>) {
+  const { stageStyle, overlay, drawing } = renderAnnotations(item.notes, {
+    ratio,
+    id: "settings-notes-viewer",
+    imageWidth: item.drawnAt,
+  });
+  const layer = document.createElement("figure");
+  layer.className = "annotated-layer";
+  layer.setAttribute("data-re-annotations", "");
+  layer.style.width = \`\${item.stage}px\`;
+  layer.innerHTML = \`<div data-annot-stage style="\${stageStyle ?? ""}"><div data-annot-media style="aspect-ratio: \${ratio}"><div data-annotation-overlay>\${overlay}</div></div>\${drawing}</div>\`;
+  container.append(layer);
+  const observer = new ResizeObserver(() => {
+    layer.style.scale = String(container.clientWidth / layer.offsetWidth);
+  });
+  observer.observe(container);
+  return () => {
+    observer.disconnect();
+    layer.remove();
+  };
+}
+
+export function SettingsScreenshot() {
+  const lightbox = useLightbox<Item>({ renderContent: drawNotes });
+  return (
+    <a href="/images/settings-large.png" onClick={(event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const stage = event.currentTarget.querySelector<HTMLElement>("[data-annot-stage]");
+      const width = event.currentTarget.querySelector("[data-annot-media]")?.clientWidth || 640;
+      const style = stage ? getComputedStyle(stage) : null;
+      const share = (side: string) => Number.parseFloat(style?.getPropertyValue(\`padding-\${side}\`) || "0") / width;
+      lightbox.open([{
+        src: event.currentTarget.href,
+        width: 1280,
+        height: 1005,
+        alt: "The workspace settings page",
+        origin: stage,
+        margins: { top: share("top"), right: share("right"), bottom: share("bottom"), left: share("left") },
+        notes,
+        drawnAt: width,
+        stage: stage?.clientWidth ?? width,
+      }]);
+    }}>
+      <AnnotatedImage src="/images/settings.png" alt="The workspace settings page" width={1280} height={1005} annotations={notes} />
+    </a>
+  );
+}`,
+            role: "usage",
+          },
+        ],
+      },
+      {
+        title: "Integration",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Lay the notes out at the width the page shows the image, so the viewer's first frame matches the page and the labels only grow with the picture. A page too narrow for the labels shows numbered markers and no padding, and the viewer then shows the same markers; list their notes in a footer slot, whose height the photo leaves room for. The close lands a copy of the frame beside the tile, so style the notes without the dialog as their ancestor. A figcaption with a link or bold text reaches the viewer through captionContent, and caption keeps its text for the announcement. Links still open the image without JavaScript.",
+          },
+        ],
+      },
+    ],
+    html: [
+      {
+        title: "Usage",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Keep a real image link around the annotated image. Its notes live in a list the annotations package reads.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-markup",
+            language: "html",
+            code: `<a id="settings" href="/images/settings-large.png">
+  <img src="/images/settings.png" alt="The workspace settings page" width="1280" height="1005" />
+  <ol data-annotations>
+    <li data-kind="pointer" data-point="16 52" data-side="left">Rename it here</li>
+    <li data-kind="pointer" data-point="82 85" data-side="right">Press and hold</li>
+  </ol>
+</a>`,
+            role: "usage",
+          },
+        ],
+      },
+      {
+        title: "Styles",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Import the stylesheets once, and give the layer that carries the notes in the viewer its place over the picture.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-css",
+            language: "css",
+            code: `@import "@reuse-sh/lightbox/base.css";
+@import "@reuse-sh/lightbox/theme.css";
+@import "@reuse-sh/annotations/styles.css";
+
+.annotated-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}`,
+            role: "usage",
+          },
+        ],
+      },
+      {
+        title: "Initialize",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Run this after the markup exists. The photo opens with margins, the room its labels take on the page as shares of its width, read from the stage's padding, and renderContent draws the notes at the page's size, scaled with the picture.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-initialize",
+            language: "javascript",
+            code: `import { annotationsFromHtml, createAnnotatedImage, renderAnnotations } from "@reuse-sh/annotations";
+import { createLightbox } from "@reuse-sh/lightbox";
+
+const link = document.querySelector("#settings");
+const notes = annotationsFromHtml(link);
+const ratio = 1280 / 1005;
+const image = createAnnotatedImage(link, { src: "/images/settings.png", alt: "The workspace settings page", width: 1280, height: 1005, annotations: notes });
+
+const lightbox = createLightbox({
+  renderContent: ({ item, container }) => {
+    const { stageStyle, overlay, drawing } = renderAnnotations(notes, { ratio, id: "settings-notes-viewer", imageWidth: item.drawnAt });
+    const layer = document.createElement("figure");
+    layer.className = "annotated-layer";
+    layer.setAttribute("data-re-annotations", "");
+    layer.style.width = \`\${item.stage}px\`;
+    layer.innerHTML = \`<div data-annot-stage style="\${stageStyle ?? ""}"><div data-annot-media style="aspect-ratio: \${ratio}"><div data-annotation-overlay>\${overlay}</div></div>\${drawing}</div>\`;
+    container.append(layer);
+    const observer = new ResizeObserver(() => {
+      layer.style.scale = String(container.clientWidth / layer.offsetWidth);
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      layer.remove();
+    };
+  },
+});
+
+const open = (event) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const stage = link.querySelector("[data-annot-stage]");
+  const width = link.querySelector("[data-annot-media]").clientWidth;
+  const style = getComputedStyle(stage);
+  const share = (side) => Number.parseFloat(style.getPropertyValue(\`padding-\${side}\`)) / width;
+  lightbox.open([{
+    src: link.href,
+    width: 1280,
+    height: 1005,
+    alt: "The workspace settings page",
+    origin: stage,
+    margins: { top: share("top"), right: share("right"), bottom: share("bottom"), left: share("left") },
+    drawnAt: width,
+    stage: stage.clientWidth,
+  }]);
+};
+link.addEventListener("click", open);`,
+            role: "setup",
+          },
+        ],
+      },
+      {
+        title: "Integration",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Lay the notes out at the width the page shows the image, so the viewer's first frame matches the page and the labels only grow with the picture. The close lands a copy of the frame beside the tile, so style the notes without the dialog as their ancestor. Links still open the image without JavaScript.",
+          },
+        ],
+      },
+      {
+        title: "Cleanup",
+        blocks: [
+          {
+            kind: "prose",
+            text: "Run this when the view is removed, before mounting another controller on the same element.",
+          },
+          {
+            kind: "code",
+            id: "lightbox-examples-annotated-cleanup",
+            language: "javascript",
+            code: `link.removeEventListener("click", open);
+lightbox.destroy();
+image.destroy();`,
+            role: "cleanup",
+          },
+        ],
+      },
+    ],
+  },
   "lightbox/examples/carousel": {
     react: [
       {

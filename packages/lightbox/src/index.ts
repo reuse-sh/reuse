@@ -224,7 +224,10 @@ export interface LightboxListenOptions {
 
 interface LightboxItemBase {
   alt?: string;
+  /** The caption's text, which the announcement reads. */
   caption?: string;
+  /** Builds the shown caption, such as one with a link or bold text, in place of the text. */
+  captionContent?: () => Node;
   /** The file's own size; without it the viewer fits the preview's proportions until the file decodes. */
   width?: number;
   height?: number;
@@ -235,11 +238,21 @@ interface LightboxItemBase {
   origin?: HTMLElement | null | (() => HTMLElement | null);
 }
 
+/** Room around the photo, each side a fraction of the photo's width, like a CSS padding percentage. */
+export interface LightboxMargins {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
 export interface LightboxImageItem extends LightboxItemBase {
   type?: undefined;
   src: string;
   srcset?: string;
   sizes?: string;
+  /** Makes the photo and this room around it one picture that fits, zooms, pans and flies as a whole; renderContent draws in it. */
+  margins?: LightboxMargins;
 }
 
 export interface LightboxMediaItem extends LightboxItemBase {
@@ -430,6 +443,9 @@ type Session = {
   zoomed: boolean;
   toolbar: HTMLDivElement;
   footer: HTMLDivElement;
+  /** What the footer slot added, whose height the photo leaves room for. */
+  footerSlots: Element[];
+  footerRoom: number;
   thumbStrip?: HTMLDivElement;
   thumbRing?: HTMLSpanElement;
   thumbCarousel?: Carousel;
@@ -462,7 +478,8 @@ type Session = {
   counterText: string;
   status: HTMLDivElement;
   caption: HTMLParagraphElement;
-  captionText: string;
+  captionText: string | (() => Node);
+  captionShown: string | (() => Node);
   captionFade?: {
     fade: Animation;
     drift: Animation;
@@ -783,6 +800,15 @@ function validateItems(
         (!Number.isFinite(item.height) || item.height <= 0))
     )
       throw new TypeError("Image dimensions must be positive finite numbers.");
+    const margins = item.type === undefined ? item.margins : undefined;
+    if (
+      margins &&
+      Object.values(margins).some(
+        (value) =>
+          value !== undefined && !(Number.isFinite(value) && value >= 0),
+      )
+    )
+      throw new TypeError("Image margins must be finite and 0 or more.");
     return { ...item };
   });
 }
@@ -1275,6 +1301,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     return rect.width > 0 && rect.height > 0 ? rect : undefined;
   }
 
+  function footerRoomOf(s: Session) {
+    let room = 0;
+    if (!s.footerSlots.length) return room;
+    const gap = Number.parseFloat(
+      s.dialog.ownerDocument.defaultView?.getComputedStyle(s.footer).rowGap ??
+        "",
+    );
+    for (const node of s.footerSlots) {
+      const { height } = node.getBoundingClientRect();
+      if (height) room += height + (gap || 0);
+    }
+    return room;
+  }
+
   function measure(s: Session) {
     const rect = s.viewport.getBoundingClientRect();
     const win = s.viewport.ownerDocument.defaultView;
@@ -1298,10 +1338,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       inset.left = Math.max(0, strip.right - rect.left);
     else if (strip && layout === "side")
       inset.right = Math.max(0, rect.right - strip.left);
+    const footerRoom = footerRoomOf(s);
+    if (footerRoom !== s.footerRoom) {
+      s.footerRoom = footerRoom;
+      s.dialog.style.setProperty(
+        "--re-lightbox-footer-room",
+        `${footerRoom}px`,
+      );
+    }
     const kept = {
       left: 0,
       right: 0,
-      bottom: Number.isFinite(room) ? room : 0,
+      bottom: (Number.isFinite(room) ? room : 0) + footerRoom,
     };
     const aside = s.aside && rendered(s.aside);
     if (aside) {
@@ -1309,7 +1357,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const before = height * Math.max(0, aside.left - rect.left);
       const after = height * Math.max(0, rect.right - aside.right);
       if (above >= before && above >= after)
-        kept.bottom = Math.max(kept.bottom, rect.bottom - aside.top);
+        kept.bottom = Math.max(
+          kept.bottom,
+          rect.bottom - aside.top + footerRoom,
+        );
       else if (after > before) kept.left = Math.max(0, aside.right - rect.left);
       else kept.right = Math.max(0, rect.right - aside.left);
     }
@@ -1398,9 +1449,32 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
   }
 
+  function marginsOf(index: number) {
+    const margins = items[index]?.type === undefined && items[index]?.margins;
+    if (!margins) return undefined;
+    const { top = 0, right = 0, bottom = 0, left = 0 } = margins;
+    return { top, right, bottom, left };
+  }
+
+  // The picture is the photo and its margins, which the viewer fits, zooms, pans and flies as one.
+  function imageSize(index: number, s: Session): Size {
+    const photo = photoSize(index, s);
+    const margins = marginsOf(index);
+    if (!margins) return photo;
+    return {
+      width: photo.width * (1 + margins.left + margins.right),
+      height: photo.height + photo.width * (margins.top + margins.bottom),
+    };
+  }
+
+  function photoShare(index: number) {
+    const margins = marginsOf(index);
+    return margins ? 1 / (1 + margins.left + margins.right) : 1;
+  }
+
   // Before the file arrives, the shown preview or the tile gives only the proportions, since its
   // pixels are the tile's and not the file's; a player has no pixels to stop at. Both fill the screen.
-  function imageSize(index: number, s: Session): Size {
+  function photoSize(index: number, s: Session): Size {
     const item = items[index];
     if (item.width && item.height)
       return { width: item.width, height: item.height };
@@ -1495,8 +1569,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const entry = s.loaded.get(index);
     if (entry?.status === "failed" || item?.type !== undefined)
       return { min: 1, max: 1, tap: 1 };
+    const fileWidth =
+      largestWidth(item?.srcset) ?? entry?.natural ?? item?.width;
     return zoomLimits({
-      fileWidth: largestWidth(item?.srcset) ?? entry?.natural ?? item?.width,
+      fileWidth: fileWidth && fileWidth / photoShare(index),
       image: imageSize(index, s),
       viewport: room(index, s),
       zoomed: s.area,
@@ -1754,13 +1830,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function landingCopy(
     s: Session,
-    image: HTMLImageElement,
+    entry: LoadedSlide,
     origin: HTMLElement,
     rect: DOMRect,
     size: Size,
     box: Rect,
   ) {
     const doc = s.dialog.ownerDocument;
+    const image = entry.image;
     const src = image.currentSrc || image.src;
     if (
       origin.ownerDocument !== doc ||
@@ -1770,19 +1847,31 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       !image.naturalWidth
     )
       return undefined;
-    const copy = doc.createElement("img");
-    copy.className = "re-lightbox-landing";
-    copy.alt = "";
-    copy.setAttribute("aria-hidden", "true");
-    copy.draggable = false;
-    copy.src = src;
     const reset =
       "position:absolute;left:0;top:0;right:auto;bottom:auto;display:block;box-sizing:content-box;min-width:0;min-height:0;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;outline:0;opacity:1;visibility:visible;filter:none;transition:none;animation:none;transform:none;translate:none;rotate:none;scale:none;pointer-events:none";
-    copy.style.cssText = `${reset};width:${size.width}px;height:${size.height}px;object-fit:fill;transform-origin:center`;
+    const photo = doc.createElement("img");
+    photo.alt = "";
+    photo.draggable = false;
+    photo.src = src;
+    photo.style.cssText = `${reset};position:relative;width:100%;height:100%;object-fit:contain`;
+    // A photo's copy carries what renderContent drew, so the picture lands whole.
+    let copy: HTMLElement = photo;
+    if (!entry.media) {
+      copy = entry.frame.cloneNode(true) as HTMLElement;
+      copy.querySelector(".re-lightbox-image")?.replaceWith(photo);
+      for (const part of copy.querySelectorAll(
+        ".re-lightbox-loading, .re-lightbox-error",
+      ))
+        part.remove();
+    }
+    copy.classList.add("re-lightbox-landing");
+    copy.setAttribute("aria-hidden", "true");
+    copy.style.cssText = `${reset};box-sizing:border-box;padding:${entry.frame.style.padding || 0};width:${size.width}px;height:${size.height}px;object-fit:fill;transform-origin:center`;
     // The box covers the tile and clips the copy, so the full-size copy adds no scrollable
     // overflow to a strip whose tiles have no position of their own.
     const holder = doc.createElement("span");
     holder.setAttribute("aria-hidden", "true");
+    holder.inert = true;
     holder.style.cssText = `${reset};width:${rect.width}px;height:${rect.height}px;overflow:hidden;overflow:clip`;
     holder.append(copy);
     // A carousel of bare children would count a copy beside its slide as one more slide.
@@ -1879,21 +1968,31 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const positions = style.objectPosition
       .split(" ")
       .map((value) => Number.parseFloat(value) / 100);
-    const crop =
+    // An image tile shows the photo alone, any other tile the whole picture.
+    const margins = origin.localName === "img" && marginsOf(state.index);
+    const shown = (margins ? photoSize : imageSize)(state.index, s);
+    const placed =
       style.objectFit === "contain"
-        ? contain(imageSize(state.index, s), rect, 0)
-        : cover(imageSize(state.index, s), rect, {
+        ? contain(shown, rect, 0)
+        : cover(shown, rect, {
             x: Number.isFinite(positions[0]) ? positions[0] : 0.5,
             y: Number.isFinite(positions[1]) ? positions[1] : 0.5,
           });
-    const left =
-      "left" in crop && typeof crop.left === "number"
-        ? crop.left
-        : (rect.width - crop.width) / 2;
-    const top =
-      "top" in crop && typeof crop.top === "number"
-        ? crop.top
-        : (rect.height - crop.height) / 2;
+    let left =
+      "left" in placed && typeof placed.left === "number"
+        ? placed.left
+        : (rect.width - placed.width) / 2;
+    let top =
+      "top" in placed && typeof placed.top === "number"
+        ? placed.top
+        : (rect.height - placed.height) / 2;
+    const crop = { ...placed };
+    if (margins) {
+      left -= margins.left * placed.width;
+      top -= margins.top * placed.width;
+      crop.width = placed.width / photoShare(state.index);
+      crop.height += placed.width * (margins.top + margins.bottom);
+    }
     const scale = crop.width / size.width;
     const room = {
       left: box.left + s.inset.left,
@@ -1920,7 +2019,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       return animate(s, entry.frame, [clipped, expanded], duration, ease);
     const made =
       landing && duration > 0
-        ? landingCopy(s, entry.image, origin, rect, size, room)
+        ? landingCopy(s, entry, origin, rect, size, room)
         : undefined;
     if (!made) return animate(s, entry.frame, [live, clipped], duration, ease);
     const { holder, copy } = made;
@@ -1962,7 +2061,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         entry.status === "failed"
       )
         continue;
-      const width = fit(index, s).width;
+      const width = fit(index, s).width * photoShare(index);
       const scale =
         index === state.index ? Math.min(s.sharpScale, state.zoom.scale) : 1;
       const sizes =
@@ -2002,12 +2101,22 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
+  // With margins the frame is the picture, and its padding keeps the photo's place inside it.
+  function placePhoto(s: Session, index: number, frame: HTMLElement) {
+    const margins = marginsOf(index);
+    const width = fit(index, s).width * photoShare(index);
+    frame.style.padding = margins
+      ? `${margins.top * width}px ${margins.right * width}px ${margins.bottom * width}px ${margins.left * width}px`
+      : "";
+  }
+
   function layout(s: Session) {
     const resting = s.rest !== undefined && sameZoom(state.zoom, s.rest);
     for (const [index, entry] of s.loaded) {
       const size = fit(index, s);
       entry.frame.style.width = `${size.width}px`;
       entry.frame.style.height = `${size.height}px`;
+      placePhoto(s, index, entry.frame);
       if (framed(index, s)) placeWindow(s, index, size);
     }
     requestSizes(s);
@@ -2021,11 +2130,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     applyZoom(s);
   }
 
-  function resized(s: Session) {
-    s.resizeFrame = undefined;
+  // A footer slot that changes height keeps a flight or a page in progress running.
+  function resized(s: Session, footer = false) {
+    if (!footer) s.resizeFrame = undefined;
     if (session !== s) return;
-    cancelAnimations(s, true);
-    clearStands(s);
+    if (!footer) {
+      cancelAnimations(s, true);
+      clearStands(s);
+    }
     const before = state.zoom;
     const from = fit(state.index, s);
     const resting = s.rest !== undefined && sameZoom(before, s.rest);
@@ -2047,11 +2159,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       });
     }
     layout(s);
-    quietly(() => {
-      s.carousel.setEnabled(true);
-      s.carousel.refresh();
-      s.carousel.goTo(state.index, "instant");
-    });
+    if (!footer)
+      quietly(() => {
+        s.carousel.setEnabled(true);
+        s.carousel.refresh();
+        s.carousel.goTo(state.index, "instant");
+      });
     applyZoom(s, false);
     ringThumb(s, false);
     if (!sameZoom(before, state.zoom)) publish({});
@@ -2233,6 +2346,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function loadSlides(s: Session) {
     trimSlides(s);
+    const renders: (() => void)[] = [];
     for (let step = -preload; step <= preload; step++) {
       const index = looping() ? wrap(state.index + step) : state.index + step;
       if (index < 0 || index >= items.length || s.loaded.has(index)) continue;
@@ -2327,6 +2441,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         }
         display(source.currentSrc || source.src);
         frame.removeAttribute("data-loading");
+        const padding = frame.style.padding;
         layout(s);
         const after = before && fit(index, s);
         if (
@@ -2339,8 +2454,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             s,
             frame,
             [
-              { width: `${before.width}px`, height: `${before.height}px` },
-              { width: `${after.width}px`, height: `${after.height}px` },
+              {
+                width: `${before.width}px`,
+                height: `${before.height}px`,
+                padding,
+              },
+              {
+                width: `${after.width}px`,
+                height: `${after.height}px`,
+                padding: frame.style.padding,
+              },
             ],
             nudgeDuration(s),
           );
@@ -2474,14 +2597,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         },
       };
       s.loaded.set(index, entry);
-      cleanup = settings.renderContent?.({
-        item: item as Extract<Item, LightboxImageItem>,
-        index,
-        container: frame,
-        image,
+      renders.push(() => {
+        cleanup = settings.renderContent?.({
+          item: item as Extract<Item, LightboxImageItem>,
+          index,
+          container: frame,
+          image,
+        });
       });
     }
     layout(s);
+    // Content draws into a frame that already has its resting size.
+    for (const render of renders) render();
     startLoads(s);
   }
 
@@ -2547,11 +2674,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     emit("change", s);
   }
 
-  function showCaption(s: Session, text: string, direction: 1 | -1 | 0) {
+  function showCaption(s: Session, item: LightboxItem, direction: 1 | -1 | 0) {
     const caption = s.caption;
+    const text = item.captionContent ?? item.caption ?? "";
     if (text === s.captionText) return;
     s.captionText = text;
-    const shown = caption.textContent ?? "";
+    const shown = s.captionShown;
+    const put = () => {
+      s.captionShown = text;
+      if (typeof text === "string") caption.textContent = text;
+      else caption.replaceChildren(text());
+    };
     const win = caption.ownerDocument.defaultView;
     const opacity = () => Number(win?.getComputedStyle(caption).opacity ?? 1);
     const running = s.captionFade;
@@ -2570,7 +2703,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       prefersReducedMotion(s) ||
       typeof caption.animate !== "function"
     ) {
-      caption.textContent = text;
+      put();
       return;
     }
     const rest = opacity();
@@ -2600,7 +2733,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
     if (text === shown) return fadeIn(running ? at : rest, side, share);
     if (!shown) {
-      caption.textContent = text;
+      put();
       return fadeIn(0, direction);
     }
     const fadeOut = run(
@@ -2617,7 +2750,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const current = s.captionFade;
       if (current?.fade !== fadeOut) return;
       s.captionFade = undefined;
-      caption.textContent = text;
+      put();
       if (text) fadeIn(0, direction);
       current.fade.cancel();
       current.drift.cancel();
@@ -2710,7 +2843,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     hideOrigin(s);
     renderCounter(s, direction);
     const item = items[state.index];
-    showCaption(s, item.caption || "", direction);
+    showCaption(s, item, direction);
     const single = items.length < 2;
     for (const control of [s.prev, s.next, ...s.counters, s.slideshowButton])
       if (control) control.hidden = single;
@@ -3420,7 +3553,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const doc = s.dialog.ownerDocument;
     const image = s.loaded.get(state.index)?.image;
     const source = image?.currentSrc || image?.src;
-    const size = imageSize(state.index, s);
+    const size = photoSize(state.index, s);
     const draw = async (file: Blob) => {
       const canvas = doc.createElement("canvas");
       const context = canvas.getContext("2d");
@@ -4056,7 +4189,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function placeAside(s: Session, relayout = false) {
     const needed =
       Boolean(settings.slots?.aside) ||
-      (settings.caption === "side" && items.some((item) => item.caption));
+      (settings.caption === "side" &&
+        items.some((item) => item.caption || item.captionContent));
     if (needed === Boolean(s.aside)) return;
     if (s.aside) {
       s.aside.remove();
@@ -4704,6 +4838,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       slots: [],
       toolbar,
       footer,
+      footerSlots: [],
+      footerRoom: 0,
       thumbStrip,
       thumbRing,
       roving: -1,
@@ -4734,6 +4870,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       status,
       caption,
       captionText: "",
+      captionShown: "",
       prev,
       next,
       zoomButton,
@@ -4772,11 +4909,29 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       chrome: "shown",
     });
     placeAside(s);
+    const host = doc.defaultView;
+    const footerWatch =
+      host && typeof host.ResizeObserver === "function"
+        ? new host.ResizeObserver(() => {
+            if (session === s && footerRoomOf(s) !== s.footerRoom)
+              host.requestAnimationFrame(() => resized(s, true));
+          })
+        : undefined;
+    abort.signal.addEventListener("abort", () => footerWatch?.disconnect());
     mountSlots(s, {
       toolbarStart: (node) => toolbarStart.append(node),
       toolbarEnd: (node) =>
         closeButton ? closeButton.before(node) : toolbarEnd.append(node),
-      footer: (node) => footer.append(node),
+      footer: (node) => {
+        const parts = isElement(node)
+          ? [node]
+          : [...((node as DocumentFragment).children ?? [])];
+        footer.append(node);
+        for (const part of parts) {
+          s.footerSlots.push(part);
+          footerWatch?.observe(part);
+        }
+      },
       aside: (node) => s.aside?.append(node),
     });
     placeThumbs(s);
@@ -5003,6 +5158,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       s.flying = false;
       swapHeld(s);
       const current = s.loaded.get(state.index);
+      // The tile's crop ends with the flight, so content beside the photo is not cut.
+      if (current) current.frame.style.clipPath = "";
       if (current?.media?.mounted) current.media.mounted.resume?.();
       else if (current) mountMedia(s, state.index, current);
       if (s.phase === "opening") setPhase(s, "open");
@@ -5418,13 +5575,23 @@ export function lightboxItemFromElement(
   const tile = (image && (image.currentSrc || image.src)) || undefined;
   const width = dimension(data("lightboxWidth"));
   const height = dimension(data("lightboxHeight"));
+  const figcaption = trigger
+    .closest("figure")
+    ?.querySelector(":scope > figcaption");
   const caption =
-    trigger
-      .closest("figure")
-      ?.querySelector(":scope > figcaption")
-      ?.textContent?.trim() ||
+    figcaption?.textContent?.trim() ||
     data("lightboxCaption") ||
     link?.dataset.lightboxCaption;
+  // A figcaption with a link or emphasis shows a copy of its own nodes.
+  const captionContent =
+    figcaption?.firstElementChild && figcaption.textContent?.trim()
+      ? () => {
+          const copy = figcaption.cloneNode(true);
+          const nodes = figcaption.ownerDocument.createDocumentFragment();
+          nodes.append(...copy.childNodes);
+          return nodes;
+        }
+      : undefined;
   const alt = image
     ? image.alt
     : trigger.getAttribute("aria-label") || trigger.textContent?.trim();
@@ -5440,6 +5607,7 @@ export function lightboxItemFromElement(
       height,
       alt,
       caption: caption || undefined,
+      captionContent,
       origin,
     };
   const src =
@@ -5473,6 +5641,7 @@ export function lightboxItemFromElement(
         : undefined),
     alt,
     caption: caption || undefined,
+    captionContent,
     origin,
   };
 }
@@ -5587,7 +5756,7 @@ export function bindLightboxGallery<Item extends LightboxItem = LightboxItem>(
     const triggers = [...root.querySelectorAll<HTMLElement>(selector)].filter(
       (element) => {
         if (
-          element.classList.contains("re-lightbox-landing") ||
+          element.closest(".re-lightbox-landing") ||
           element.closest(".re-lightbox")
         )
           return false;

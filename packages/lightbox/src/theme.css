@@ -172,7 +172,11 @@
 .re-lightbox-prev,
 .re-lightbox-next {
   top: calc(
-    (100% - var(--re-lightbox-bottom-room)) /
+    (
+      100% -
+      var(--re-lightbox-bottom-room) -
+      var(--re-lightbox-footer-room, 0px)
+    ) /
     2 -
     var(--re-lightbox-button-size) /
     2
@@ -277,7 +281,7 @@
   box-shadow: inset 0 0 0 1px var(--re-lightbox-media-ring);
 }
 .re-lightbox-frame:is([data-loading], [data-error]) {
-  background: var(--re-lightbox-placeholder);
+  background: var(--re-lightbox-placeholder) content-box;
 }
 .re-lightbox-error {
   padding: var(--re-lightbox-error-padding);
