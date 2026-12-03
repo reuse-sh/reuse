@@ -76,3 +76,39 @@ it("holds a pointer's margins still while it is dragged to the other side", () =
   pointer(window, "pointerup", 40);
   expect(margins()).toEqual(["212px", "150px"]);
 });
+
+it("holds the margins it draws at rest for a label the parser trims", () => {
+  const annotations: Annotation[] = [
+    {
+      kind: "pointer",
+      point: [80, 40],
+      label: "Choose the categories ",
+      side: "auto",
+    },
+  ];
+  act(() =>
+    root.render(
+      createElement(AnnotationEditor, {
+        src: "https://example.test/panel.png",
+        alt: "Panel",
+        width: 880,
+        height: 440,
+        annotations,
+        onChange: () => {},
+      }),
+    ),
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 50 }),
+  );
+  const right = () =>
+    container
+      .querySelector<HTMLElement>("[data-annot-stage]")
+      ?.style.getPropertyValue("--annot-right");
+  expect(right()).toBe("196px");
+  const handle = container.querySelector('[data-re-annotation-index="0"]');
+  if (!handle) throw new Error("The pointer's handle is missing");
+  pointer(handle, "pointerdown", 80);
+  pointer(window, "pointermove", 75);
+  expect(right()).toBe("196px");
+});

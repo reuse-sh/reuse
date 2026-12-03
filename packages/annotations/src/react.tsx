@@ -13,6 +13,7 @@ import {
   type AnnotatedImageOptions,
   annotationImageHtml,
   createAnnotatedImage,
+  parseAnnotations,
 } from "./index.js";
 import {
   ANNOTATION_KINDS,
@@ -83,7 +84,7 @@ const TOOL_LABELS: Record<AnnotationTool, string> = {
   marker: "Marker",
 };
 export interface AnnotationEditorProps
-  extends Omit<AnnotatedImageProps, "onChange"> {
+  extends Omit<AnnotatedImageProps, "onChange" | "gutters"> {
   onChange: (annotations: Annotation[]) => void;
   tool?: AnnotationTool;
   onToolChange?: (tool: AnnotationTool) => void;
@@ -203,7 +204,9 @@ export function AnnotationEditor({
           height={height}
           annotations={preview ?? annotations}
           gutters={
-            preview ? heldPointerGutters(annotations, preview) : undefined
+            preview
+              ? heldPointerGutters(parseAnnotations(annotations), preview)
+              : undefined
           }
         />
       </section>

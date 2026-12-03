@@ -730,12 +730,12 @@ export const libraries: Library[] = [
         "Returns the overlay markup for an image ratio and a unique id, for server rendering. gutters overrides the pointer margins, as an editor does during a drag.",
       ],
       [
-        "createAnnotatedImage(root, options)",
+        "createAnnotatedImage(root, { src, alt, width?, height?, annotations, gutters? })",
         "Renders an image with its annotations and keeps them placed on resize. Returns update and destroy.",
       ],
       [
         "createAnnotationEditor(root, { annotations, onChange, tool?, onPreview?, onSelectionChange?, onToolChange? })",
-        "A controlled editor. It reports every change through onChange and leaves storage to you. onPreview reports the marks while a drag reshapes them and null when it ends, so the image can draw them as they move.",
+        "A controlled editor. It reports every change through onChange and leaves storage to you. onPreview reports the marks while a drag reshapes them and null when it ends, so the image can draw them as they move. Pass gutters: heldPointerGutters(saved, preview) to the image's update so its margins hold still during the drag.",
       ],
       [
         "setAnnotations, setTool, updateSelection, removeSelection, undo, redo, destroy",
