@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.1
+
+### Patch Changes
+
+- 34ed882: The page no longer shifts when the lightbox opens or closes on a page that reserves its scrollbar lane with `scrollbar-gutter: stable`. The scroll lock now pads the body only by the width the hidden scrollbar gives back.
+
 ## 0.4.0
 
 ### Minor Changes
