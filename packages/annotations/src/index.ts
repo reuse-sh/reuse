@@ -13,19 +13,37 @@ export type {
   AnnotationKind,
   AnnotationLine,
   AnnotationMarkup,
+  PlacedPointer,
+  PointerLabel,
+  PointerLayout,
   PointerSide,
 } from "./model.js";
 export {
+  ANNOTATION_COLOR_LABELS,
   ANNOTATION_COLORS,
+  ANNOTATION_IMAGE_WIDTH,
   ANNOTATION_KINDS,
   annotationAttributes,
+  annotationColor,
+  annotationContent,
+  annotationMarkup,
   annotationNumbers,
+  annotationsHtml,
+  drawingPointers,
+  formatAnnotationNumbers,
+  heldPointerGutters,
   layoutPointers,
   markerHtml,
   markerPlainText,
+  POINTER_GUTTER,
+  POINTER_SIDES,
   parseAnnotationBox,
   parseAnnotationLine,
   parseAnnotationPoint,
+  placedPointers,
+  pointerDrawing,
+  pointerGutters,
+  pointerSide,
   readAnnotation,
 } from "./model.js";
 
@@ -97,6 +115,7 @@ export interface RenderOptions {
   ratio: number;
   id: string;
   imageWidth?: number;
+  gutters?: { left: number; right: number };
 }
 
 export function renderAnnotations(
@@ -114,6 +133,7 @@ export interface AnnotatedImageOptions {
   width?: number;
   height?: number;
   annotations: readonly Annotation[];
+  gutters?: { left: number; right: number };
 }
 
 let nextId = 0;
@@ -159,6 +179,7 @@ export function createAnnotatedImage(
       ratio,
       id,
       imageWidth: media.clientWidth || width || 640,
+      gutters: current.gutters,
     });
     stage.setAttribute("style", rendered.stageStyle ?? "");
     overlay.innerHTML = rendered.overlay;
@@ -215,6 +236,7 @@ export function annotationImageHtml(
     ratio,
     id: options.id,
     imageWidth: options.width,
+    gutters: options.gutters,
   });
   const style = rendered.stageStyle
     ? ` style="${escapeHtml(rendered.stageStyle)}"`

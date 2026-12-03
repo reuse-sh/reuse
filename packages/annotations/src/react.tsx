@@ -17,6 +17,7 @@ import {
 import {
   ANNOTATION_KINDS,
   type Annotation,
+  heldPointerGutters,
   type PointerSide,
 } from "./model.js";
 
@@ -30,6 +31,7 @@ export function AnnotatedImage({
   width,
   height,
   annotations,
+  gutters,
   ...props
 }: AnnotatedImageProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,12 +46,13 @@ export function AnnotatedImage({
       width,
       height,
       annotations,
+      gutters,
       id: `re-image-${id.replace(/[^\w-]/g, "")}`,
     }),
   );
   useEffect(() => {
     if (!ref.current) return;
-    const options = { src, alt, width, height, annotations };
+    const options = { src, alt, width, height, annotations, gutters };
     if (controller.current) controller.current.update(options);
     else controller.current = createAnnotatedImage(ref.current, options);
   });
@@ -199,6 +202,9 @@ export function AnnotationEditor({
           width={width}
           height={height}
           annotations={preview ?? annotations}
+          gutters={
+            preview ? heldPointerGutters(annotations, preview) : undefined
+          }
         />
       </section>
       {selected &&

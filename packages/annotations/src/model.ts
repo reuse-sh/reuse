@@ -486,6 +486,22 @@ export function pointerGutters(pointers: readonly PlacedPointer[]): {
 }
 
 /**
+ * The margins to draw `shown` with while an edit reshapes `saved`: the saved
+ * ones until a side gains or loses its labels, so the image stays still under
+ * the pointer that drags a mark.
+ */
+export function heldPointerGutters(
+  saved: readonly Annotation[],
+  shown: readonly Annotation[],
+): { left: number; right: number } {
+  const kept = pointerGutters(placedPointers(saved));
+  const needed = pointerGutters(placedPointers(shown));
+  return !kept.left === !needed.left && !kept.right === !needed.right
+    ? kept
+    : needed;
+}
+
+/**
  * Where each pointer's label goes, for an image of this width-to-height
  * ratio shown `imageWidth` pixels wide. Labels beside the image sit in its
  * left or right margin, keep their order and never overlap, and the drawing
