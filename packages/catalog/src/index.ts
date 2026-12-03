@@ -121,6 +121,11 @@ export const libraries: Library[] = [
         "The image grows out of its cropped preview with the tile's rounded corners and shrinks back into the current photo's tile on close.",
       ],
       [
+        "Carry what is drawn on the photo",
+        "An item's margins make the photo and the room around it one picture that fits the screen, zooms to the photo's own pixels, pans and flies as a whole. What renderContent draws in it, labels beside the photo included, grows out of the tile with the photo, rests uncut and lands back with it, never fading or moving apart. An image tile shows the photo alone and any other tile the whole picture. A footer slot's height joins the room under the photo.",
+        "tests/browser/lightbox-content.spec.ts",
+      ],
+      [
         "Load only what is near",
         "Only the current and neighboring images load, the current one first, the neighbors not at all under Save-Data, and a long jump skips the pages in between.",
         "tests/browser/lightbox-images.spec.ts",
@@ -166,7 +171,7 @@ export const libraries: Library[] = [
       ],
       [
         "Change the caption with the photo",
-        "Each page fades the caption out while it rises 0.4em and fades the next one in as it rises from 0.4em below, over --re-lightbox-fade-duration, the other way when paging back, and swaps its text while it is hidden, so a caption of another height, or none, never jumps into view. A page during the fade goes on from the opacity and the shift on screen with the newest caption, the shift adds to a host's own translate, and reduced motion swaps it at once. The announcement of the settled photo reads its number and its caption once, through strings.slide(index, count, caption), so a translation sets the order and the separator.",
+        "Each page fades the caption out while it rises 0.4em and fades the next one in as it rises from 0.4em below, over --re-lightbox-fade-duration, the other way when paging back, and swaps its text, or the nodes captionContent builds, while it is hidden, so a caption of another height, or none, never jumps into view. A page during the fade goes on from the opacity and the shift on screen with the newest caption, the shift adds to a host's own translate, and reduced motion swaps it at once. The announcement of the settled photo reads its number and its caption once, through strings.slide(index, count, caption), so a translation sets the order and the separator.",
         "tests/browser/lightbox-controls.spec.ts",
       ],
       [
@@ -314,7 +319,8 @@ export const libraries: Library[] = [
       'For a page without a bundler or an import map, such as a theme or a plugin, load @reuse-sh/lightbox/browser/lightbox.js with <script type="module">. It is one minified ES module with a source map and the carousel inside. Each media module is a separate file in the same folder, audio.js loads video.js and embed.js loads iframe.js, and the carousel link is carousel-link.js beside them, so copy the folder whole.',
       "Styles come in two files: base.css holds the layout and states in @layer re.base and is required, and theme.css holds the default Classic theme in @layer re.theme, a pale room with white round controls, the counter at the top start and the caption under the photo, in --re-lightbox-font, system-ui by default, so a page without its own font gets no serif. themes/dark.css, light.css, page.css and photos.css load after theme.css and change only its custom properties: dark is a near-black room, page follows --re-lightbox-page, and photos is white with a black room while the controls are hidden. Every theme value is a --re-lightbox-* custom property. dist/unlayered/ holds the same files without layers for sites whose own unlayered styles would win.",
       "Every visible and spoken text comes from the strings option, such as counter(index, count), slide(index, count, caption), the announcement of the settled photo, close and carouselRole, the screen reader description of the photo strip, with English defaults, so a translation passes only the strings it changes.",
-      "Slots add your own controls: toolbarStart, toolbarEnd, footer and aside each take a function that returns a node with optional update(state) and destroy(). Slot buttons take the theme's look with the re-lightbox-button class and hide with the other controls. A slot's counter() returns a counter that shows the position and rolls its digits like the built-in one, so a custom toolbar or panel places the count where it wants. Share is not built in; build it as a slot.",
+      "Slots add your own controls: toolbarStart, toolbarEnd, footer and aside each take a function that returns a node with optional update(state) and destroy(). Slot buttons take the theme's look with the re-lightbox-button class and hide with the other controls. A slot's counter() returns a counter that shows the position and rolls its digits like the built-in one, so a custom toolbar or panel places the count where it wants. Share is not built in; build it as a slot. A footer slot's height, measured again whenever it changes, joins the room under the photo, and --re-lightbox-footer-room carries it to the theme.",
+      "renderContent({ item, index, container, image }) draws over a photo, such as notes or marks, and returns a cleanup. It runs once the frame has its resting size and its output zooms, pans, flies and lands with the photo. margins on an image item, { top, right, bottom, left } as shares of the photo's width like CSS padding percentages, adds room around the photo for content beside it: the photo and its margins fit the screen, pan and fly as one picture, the frame's padding keeps the photo's place, and zoom still stops at the photo's own pixels. An origin that is an img shows the photo alone, so the flight starts from its crop; any other origin, such as an annotated figure, shows the whole picture. The close lands a copy of the frame, what renderContent drew included, beside the tile, so style that content without the dialog as its ancestor. captionContent() builds a caption with links or emphasis in place of the caption text, which the announcement still reads, and a figcaption with elements is read that way from markup.",
       "Events: on(type, listener, { signal }) reports open, opened, beforechange, change, settle, beforeclose and closed. beforechange exposes the incoming index before the active slide changes. beforeclose runs before the close flight is measured, and its preventDefault() keeps the viewer open; the other events cannot be cancelled. subscribe(listener, { signal }) reports the state, and there is no onChange option.",
       "connectCarousel(lightbox, carousel, { slideOf }) from @reuse-sh/lightbox/carousel checks the current photo on every settle and before close. It moves the page carousel if less than half of the corresponding slide's width is visible or if a move in progress would leave less than half visible. It holds the carousel's autoplay while the viewer is open.",
     ],
@@ -356,6 +362,13 @@ export const libraries: Library[] = [
             title: "Journal",
             lead: "A short essay about a print series. Every image opens in one sequence, shown whole whatever its crop.",
             build: "a journal where every image opens in one sequence",
+          },
+          {
+            path: "examples/annotated",
+            title: "Annotated screenshots",
+            lead: "A help article whose screenshots carry notes, with pointer labels in margins on both sides. The viewer takes each photo and its labels as one picture: they fly from the page together, zoom and pan together, and land back on the page as they left it.",
+            build:
+              "a help article whose annotated screenshots open in a lightbox with their notes drawn on them",
           },
           {
             path: "examples/carousel",

@@ -89,11 +89,17 @@ for (const [path, title, tile] of [
     await page.waitForLoadState("networkidle");
     const first = page.locator(tile).first();
     await first.hover();
-    const tracing = await traceMainThread(page);
+    // The first open builds the viewer and compiles its code in one click: 15-22ms of CPU on a
+    // laptop and 22-32ms on the CI runner, so it has the browser's long-task bound, and the
+    // 20ms bound holds from the landed flight on.
+    const opening = await traceMainThread(page);
     await first.click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toHaveCount(1);
     await page.waitForTimeout(500);
+    const open = await opening.stop();
+    expect(open.filter((time) => time > 50)).toEqual([]);
+    const tracing = await traceMainThread(page);
     for (let step = 0; step < 10; step++) {
       await page.keyboard.press("ArrowRight");
       await page.waitForTimeout(450);

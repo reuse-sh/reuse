@@ -99,11 +99,12 @@
 }
 .re-lightbox-frame {
   position: relative;
+  box-sizing: border-box;
   flex: none;
   transform-origin: center;
 }
 .re-lightbox-frame[data-transparent]:not([data-loading], [data-error]) {
-  background: var(--re-lightbox-media-background);
+  background: var(--re-lightbox-media-background) content-box;
 }
 .re-lightbox[data-zoom="in"]:where([data-zoomable="true"]) .re-lightbox-frame {
   cursor: zoom-in;
