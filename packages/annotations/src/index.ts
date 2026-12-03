@@ -241,7 +241,12 @@ export function annotationImageHtml(
   const style = rendered.stageStyle
     ? ` style="${escapeHtml(rendered.stageStyle)}"`
     : "";
-  return `<figure data-re-annotations><div data-annot-stage${style}><div data-annot-media><img src="${escapeHtml(options.src)}" alt="${escapeHtml(options.alt)}"><div data-annotation-overlay>${rendered.overlay}</div></div>${rendered.drawing}</div>${rendered.list}</figure>`;
+  const size = (["width", "height"] as const)
+    .map((name) =>
+      options[name] ? ` ${name}="${escapeHtml(String(options[name]))}"` : "",
+    )
+    .join("");
+  return `<figure data-re-annotations><div data-annot-stage${style}><div data-annot-media><img src="${escapeHtml(options.src)}" alt="${escapeHtml(options.alt)}"${size}><div data-annotation-overlay>${rendered.overlay}</div></div>${rendered.drawing}</div>${rendered.list}</figure>`;
 }
 
 export {
