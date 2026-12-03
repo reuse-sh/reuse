@@ -642,12 +642,15 @@ function lockScroll(doc: Document) {
       y: win.scrollY,
     };
     locks.set(doc, lock);
-    const gap = Math.max(0, win.innerWidth - doc.documentElement.clientWidth);
+    const root = doc.documentElement;
+    const width = root.offsetWidth;
+    doc.body.style.overflow = "hidden";
+    // Only the width the hidden scrollbar hands back: a reserved gutter or an overlay scrollbar hands back none.
+    const gap = Math.max(0, root.offsetWidth - width);
     if (gap)
       doc.body.style.paddingRight = `${Number.parseFloat(win.getComputedStyle(doc.body).paddingRight || "0") + gap}px`;
     // Fixed elements ignore body padding; they can add this gap themselves.
-    doc.documentElement.style.setProperty("--re-scrollbar-gap", `${gap}px`);
-    doc.body.style.overflow = "hidden";
+    root.style.setProperty("--re-scrollbar-gap", `${gap}px`);
   }
   lock.count++;
   let restored = false;

@@ -150,6 +150,47 @@ test.describe("a page with a classic scrollbar", { tag: "@desktop" }, () => {
   });
 });
 
+for (const gutter of ["auto", "stable"])
+  test(`the page does not move on open or close with scrollbar-gutter: ${gutter}`, {
+    tag: "@desktop",
+  }, async ({ page }) => {
+    await mount(
+      page,
+      `<style>html{scrollbar-gutter:${gutter}}html::-webkit-scrollbar{width:15px;background:#ddd}html::-webkit-scrollbar-thumb{background:#999}</style><div style="display:flex;justify-content:space-between;padding:16px"><img class="tile" src="${photo(0)}" alt="Photo 1" style="display:block;width:240px;height:160px"><span class="end" style="width:40px;height:40px;background:#999"></span></div><div style="height:2000px"></div>`,
+      ["lightbox/base.css", "lightbox/theme.css"],
+    );
+    const lefts = await page.evaluate(async () => {
+      const { createLightbox } = await import("/modules/lightbox/index.js");
+      const tile = document.querySelector(".tile") as HTMLImageElement;
+      const end = document.querySelector(".end") as HTMLElement;
+      const lightbox = createLightbox({ history: false, autoHide: false });
+      const seen = new Set<number>();
+      const read = () => seen.add(end.getBoundingClientRect().left);
+      read();
+      let flying = true;
+      const sample = () => {
+        read();
+        if (flying) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      await new Promise<void>((resolve) => {
+        const stop = lightbox.on("opened", () => {
+          stop();
+          resolve();
+        });
+        lightbox.open([
+          { src: tile.src, width: 1200, height: 800, origin: () => tile },
+        ]);
+        read();
+      });
+      await lightbox.close();
+      flying = false;
+      read();
+      return [...seen];
+    });
+    expect(lefts).toHaveLength(1);
+  });
+
 test("a page wider than the window but not taller keeps its width through the close", async ({
   page,
 }, testInfo) => {

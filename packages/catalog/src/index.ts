@@ -146,7 +146,7 @@ export const libraries: Library[] = [
       ],
       [
         "Leave the page as it was",
-        "Destroy restores the page scroll, the hidden thumbnail, and every style and listener the viewer touched, the abort listeners on your signals included. Back closes the viewer, and its one history entry leaves without a navigation, also when another viewer opened above it.",
+        "Opening and closing never move the page: the scroll lock pads the body only by the width a hidden scrollbar gives back, none for a reserved scrollbar-gutter or an overlay scrollbar. Destroy restores the page scroll, the hidden thumbnail, and every style and listener the viewer touched, the abort listeners on your signals included. Back closes the viewer, and its one history entry leaves without a navigation, also when another viewer opened above it.",
         "tests/browser/lightbox-api.spec.ts",
       ],
       [
