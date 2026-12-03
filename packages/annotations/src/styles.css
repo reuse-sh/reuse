@@ -47,7 +47,8 @@
   container: annot-figure / inline-size;
 }
 
-[data-re-annotations] [data-annot-stage] {
+[data-re-annotations] [data-annot-stage],
+[data-annot-lightbox] [data-annot-stage] {
   position: relative;
   padding: var(--annot-top, 0) var(--annot-right, 0) var(--annot-bottom, 0)
     var(--annot-left, 0);
@@ -75,12 +76,14 @@
   > :is([data-annot-stage], a:has(> [data-annot-stage])) {
   margin-right: 0;
 }
-[data-re-annotations] [data-annot-media] {
+[data-re-annotations] [data-annot-media],
+[data-annot-lightbox] [data-annot-media] {
   position: relative;
   container: annot / inline-size;
   border-radius: var(--re-annotation-radius, 0);
 }
-[data-re-annotations] [data-annot-media] > img {
+[data-re-annotations] [data-annot-media] > img,
+[data-annot-lightbox] [data-annot-media] > img {
   display: block;
   width: 100%;
   height: auto;
@@ -265,7 +268,8 @@
 }
 
 @container annot-figure (max-width: 559px) {
-  [data-re-annotations] [data-annot-stage] {
+  [data-re-annotations] [data-annot-stage],
+  [data-annot-lightbox] [data-annot-stage] {
     padding: 0;
   }
   [data-re-annotations]
@@ -332,16 +336,16 @@ figure[data-pointer-markers] [data-annot-marker][data-pointer] {
   }
 }
 
-[data-re-annotations] {
+figure[data-re-annotations] {
   container: annot-figure / inline-size;
   display: block;
   width: 100%;
   margin: 0;
 }
-[data-re-annotations] [data-annot-media] {
+figure[data-re-annotations] [data-annot-media] {
   width: 100%;
 }
-[data-re-annotations] [data-annot-stage] {
+figure[data-re-annotations] [data-annot-stage] {
   margin-inline: auto;
 }
 
