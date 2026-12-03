@@ -1357,7 +1357,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const before = height * Math.max(0, aside.left - rect.left);
       const after = height * Math.max(0, rect.right - aside.right);
       if (above >= before && above >= after)
-        kept.bottom = Math.max(kept.bottom, rect.bottom - aside.top);
+        kept.bottom = Math.max(
+          kept.bottom,
+          rect.bottom - aside.top + footerRoom,
+        );
       else if (after > before) kept.left = Math.max(0, aside.right - rect.left);
       else kept.right = Math.max(0, rect.right - aside.left);
     }
@@ -1868,6 +1871,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     // overflow to a strip whose tiles have no position of their own.
     const holder = doc.createElement("span");
     holder.setAttribute("aria-hidden", "true");
+    holder.inert = true;
     holder.style.cssText = `${reset};width:${rect.width}px;height:${rect.height}px;overflow:hidden;overflow:clip`;
     holder.append(copy);
     // A carousel of bare children would count a copy beside its slide as one more slide.
@@ -2433,6 +2437,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         }
         display(source.currentSrc || source.src);
         frame.removeAttribute("data-loading");
+        const padding = frame.style.padding;
         layout(s);
         const after = before && fit(index, s);
         if (
@@ -2445,8 +2450,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             s,
             frame,
             [
-              { width: `${before.width}px`, height: `${before.height}px` },
-              { width: `${after.width}px`, height: `${after.height}px` },
+              {
+                width: `${before.width}px`,
+                height: `${before.height}px`,
+                padding,
+              },
+              {
+                width: `${after.width}px`,
+                height: `${after.height}px`,
+                padding: frame.style.padding,
+              },
             ],
             nudgeDuration(s),
           );
@@ -4896,8 +4909,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const footerWatch =
       host && typeof host.ResizeObserver === "function"
         ? new host.ResizeObserver(() => {
+            // Unlike a window resize, this leaves a flight or a page in progress running.
             if (session === s && footerRoomOf(s) !== s.footerRoom)
-              s.resizeFrame ??= host.requestAnimationFrame(() => resized(s));
+              host.requestAnimationFrame(() => {
+                if (session !== s) return;
+                measure(s);
+                layout(s);
+              });
           })
         : undefined;
     abort.signal.addEventListener("abort", () => footerWatch?.disconnect());
@@ -4906,10 +4924,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       toolbarEnd: (node) =>
         closeButton ? closeButton.before(node) : toolbarEnd.append(node),
       footer: (node) => {
+        const parts = isElement(node)
+          ? [node]
+          : [...((node as DocumentFragment).children ?? [])];
         footer.append(node);
-        if (isElement(node)) {
-          s.footerSlots.push(node);
-          footerWatch?.observe(node);
+        for (const part of parts) {
+          s.footerSlots.push(part);
+          footerWatch?.observe(part);
         }
       },
       aside: (node) => s.aside?.append(node),

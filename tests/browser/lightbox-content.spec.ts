@@ -49,11 +49,14 @@ async function contentPage(page: Page, footer = false) {
         autoHide: false,
         slots: footer
           ? {
+              // A fragment, so the room counts what the slot put in the footer.
               footer: () => {
+                const nodes = document.createDocumentFragment();
                 const notes = document.createElement("div");
                 notes.className = "notes";
                 notes.style.height = "120px";
-                return { node: notes };
+                nodes.append(notes);
+                return { node: nodes };
               },
             }
           : {},
@@ -273,6 +276,7 @@ test.describe("lightbox content beside the photo", () => {
         return { x, y, width, height };
       };
       return {
+        inert: Boolean(copy?.closest("[inert]")),
         copy: box(copy),
         photo: box(copy?.querySelector("img")),
         label: box(copy?.querySelector(".label-right")),
@@ -281,6 +285,8 @@ test.describe("lightbox content beside the photo", () => {
     expectNear(landing.copy, { x: 80, y: 60, width: 600, height: 200 });
     expectNear(landing.photo, { x: 180, y: 60, width: 400, height: 200 });
     expect(landing.label?.x).toBeGreaterThan(580);
+    // Whatever renderContent drew, links included, stays out of the tab order while it lands.
+    expect(landing.inert).toBe(true);
     await page.evaluate(async () => {
       for (const animation of document.getAnimations()) animation.play();
       await (window as Window).closing;
@@ -288,7 +294,7 @@ test.describe("lightbox content beside the photo", () => {
     await expect(page.locator(".re-lightbox-landing")).toHaveCount(0);
   });
 
-  test("a footer slot's height joins the room under the photo", async ({
+  test("a footer slot's height joins the room under the photo, also after it grows", async ({
     page,
   }) => {
     await contentPage(page, true);
@@ -307,6 +313,16 @@ test.describe("lightbox content beside the photo", () => {
     const notes = await boxOf(page, ".notes");
     const image = await boxOf(page, `${shown} .re-lightbox-frame`);
     expect(image.y + image.height).toBeLessThanOrEqual(notes.y - 24 + 0.5);
+    await page.locator(".notes").evaluate((element) => {
+      (element as HTMLElement).style.height = "200px";
+    });
+    await expect
+      .poll(async () => {
+        const grown = await boxOf(page, ".notes");
+        const photo = await boxOf(page, `${shown} .re-lightbox-frame`);
+        return photo.y + photo.height - (grown.y - 24);
+      })
+      .toBeLessThanOrEqual(0.5);
   });
 
   test("a caption built as nodes keeps its link, and a figcaption with a link is read as one", async ({

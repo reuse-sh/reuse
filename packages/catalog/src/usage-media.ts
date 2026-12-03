@@ -638,7 +638,7 @@ lightbox.destroy();`,
         blocks: [
           {
             kind: "prose",
-            text: "Open the screenshot with margins, the room its pointer labels take beside it as shares of its width, so the photo and its labels fit, zoom and fly as one picture. Open it from the annotated stage, labels included, and let renderContent draw the notes as the page drew them, scaled with the picture.",
+            text: "Open the screenshot with margins, the room its pointer labels take on the page as shares of its width, read from the stage's padding, so the photo and its labels fit, zoom and fly as one picture. Open it from the annotated stage, labels included, and let renderContent draw the notes at the page's size, scaled with the picture.",
           },
           {
             kind: "code",
@@ -646,12 +646,12 @@ lightbox.destroy();`,
             language: "tsx",
             code: `"use client";
 
-import { type Annotation, layoutPointers, placedPointers, renderAnnotations } from "@reuse-sh/annotations";
+import { type Annotation, renderAnnotations } from "@reuse-sh/annotations";
 import { AnnotatedImage } from "@reuse-sh/annotations/react";
 import type { LightboxContentContext, LightboxImageItem } from "@reuse-sh/lightbox";
 import { useLightbox } from "@reuse-sh/lightbox/react";
 
-type Item = LightboxImageItem & { notes: Annotation[]; drawnAt: number };
+type Item = LightboxImageItem & { notes: Annotation[]; drawnAt: number; stage: number };
 
 const ratio = 1280 / 1005;
 const notes: Annotation[] = [
@@ -665,11 +665,10 @@ function drawNotes({ item, container }: LightboxContentContext<Item>) {
     id: "settings-notes-viewer",
     imageWidth: item.drawnAt,
   });
-  const { left = 0, right = 0 } = item.margins ?? {};
   const layer = document.createElement("figure");
   layer.className = "annotated-layer";
   layer.setAttribute("data-re-annotations", "");
-  layer.style.width = \`\${item.drawnAt * (1 + left + right)}px\`;
+  layer.style.width = \`\${item.stage}px\`;
   layer.innerHTML = \`<div data-annot-stage style="\${stageStyle ?? ""}"><div data-annot-media style="aspect-ratio: \${ratio}"><div data-annotation-overlay>\${overlay}</div></div>\${drawing}</div>\`;
   container.append(layer);
   const observer = new ResizeObserver(() => {
@@ -688,22 +687,20 @@ export function SettingsScreenshot() {
     <a href="/images/settings-large.png" onClick={(event) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
+      const stage = event.currentTarget.querySelector<HTMLElement>("[data-annot-stage]");
       const width = event.currentTarget.querySelector("[data-annot-media]")?.clientWidth || 640;
-      const layout = layoutPointers(placedPointers(notes), ratio, width);
+      const style = stage ? getComputedStyle(stage) : null;
+      const share = (side: string) => Number.parseFloat(style?.getPropertyValue(\`padding-\${side}\`) || "0") / width;
       lightbox.open([{
         src: event.currentTarget.href,
         width: 1280,
         height: 1005,
         alt: "The workspace settings page",
-        origin: event.currentTarget.querySelector<HTMLElement>("[data-annot-stage]"),
-        margins: layout ? {
-          left: layout.image.left / width,
-          right: (layout.width - layout.image.left - layout.image.width) / width,
-          top: layout.image.top / width,
-          bottom: (layout.height - layout.image.top - layout.image.height) / width,
-        } : undefined,
+        origin: stage,
+        margins: { top: share("top"), right: share("right"), bottom: share("bottom"), left: share("left") },
         notes,
         drawnAt: width,
+        stage: stage?.clientWidth ?? width,
       }]);
     }}>
       <AnnotatedImage src="/images/settings.png" alt="The workspace settings page" width={1280} height={1005} annotations={notes} />
@@ -719,7 +716,7 @@ export function SettingsScreenshot() {
         blocks: [
           {
             kind: "prose",
-            text: "Lay the notes out at the width the page shows the image, so the viewer's first frame matches the page and the labels only grow with the picture. The close lands a copy of the frame beside the tile, so style the notes without the dialog as their ancestor. A figcaption with a link or bold text reaches the viewer through captionContent, and caption keeps its text for the announcement. Links still open the image without JavaScript.",
+            text: "Lay the notes out at the width the page shows the image, so the viewer's first frame matches the page and the labels only grow with the picture. A page too narrow for the labels shows numbered markers and no padding, and the viewer then shows the same markers; list their notes in a footer slot, whose height the photo leaves room for. The close lands a copy of the frame beside the tile, so style the notes without the dialog as their ancestor. A figcaption with a link or bold text reaches the viewer through captionContent, and caption keeps its text for the announcement. Links still open the image without JavaScript.",
           },
         ],
       },
@@ -778,13 +775,13 @@ export function SettingsScreenshot() {
         blocks: [
           {
             kind: "prose",
-            text: "Run this after the markup exists. The photo opens with margins, the room its labels take beside it as shares of its width, and renderContent draws the notes at the page's width, scaled with the picture.",
+            text: "Run this after the markup exists. The photo opens with margins, the room its labels take on the page as shares of its width, read from the stage's padding, and renderContent draws the notes at the page's size, scaled with the picture.",
           },
           {
             kind: "code",
             id: "lightbox-examples-annotated-initialize",
             language: "javascript",
-            code: `import { annotationsFromHtml, createAnnotatedImage, layoutPointers, placedPointers, renderAnnotations } from "@reuse-sh/annotations";
+            code: `import { annotationsFromHtml, createAnnotatedImage, renderAnnotations } from "@reuse-sh/annotations";
 import { createLightbox } from "@reuse-sh/lightbox";
 
 const link = document.querySelector("#settings");
@@ -798,7 +795,7 @@ const lightbox = createLightbox({
     const layer = document.createElement("figure");
     layer.className = "annotated-layer";
     layer.setAttribute("data-re-annotations", "");
-    layer.style.width = \`\${item.drawnAt * (1 + item.margins.left + item.margins.right)}px\`;
+    layer.style.width = \`\${item.stage}px\`;
     layer.innerHTML = \`<div data-annot-stage style="\${stageStyle ?? ""}"><div data-annot-media style="aspect-ratio: \${ratio}"><div data-annotation-overlay>\${overlay}</div></div>\${drawing}</div>\`;
     container.append(layer);
     const observer = new ResizeObserver(() => {
@@ -815,21 +812,19 @@ const lightbox = createLightbox({
 const open = (event) => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
+  const stage = link.querySelector("[data-annot-stage]");
   const width = link.querySelector("[data-annot-media]").clientWidth;
-  const layout = layoutPointers(placedPointers(notes), ratio, width);
+  const style = getComputedStyle(stage);
+  const share = (side) => Number.parseFloat(style.getPropertyValue(\`padding-\${side}\`)) / width;
   lightbox.open([{
     src: link.href,
     width: 1280,
     height: 1005,
     alt: "The workspace settings page",
-    origin: link.querySelector("[data-annot-stage]"),
-    margins: {
-      left: layout.image.left / width,
-      right: (layout.width - layout.image.left - layout.image.width) / width,
-      top: layout.image.top / width,
-      bottom: (layout.height - layout.image.top - layout.image.height) / width,
-    },
+    origin: stage,
+    margins: { top: share("top"), right: share("right"), bottom: share("bottom"), left: share("left") },
     drawnAt: width,
+    stage: stage.clientWidth,
   }]);
 };
 link.addEventListener("click", open);`,
