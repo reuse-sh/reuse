@@ -2130,11 +2130,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     applyZoom(s);
   }
 
-  function resized(s: Session) {
-    s.resizeFrame = undefined;
+  // A footer slot that changes height keeps a flight or a page in progress running.
+  function resized(s: Session, footer = false) {
+    if (!footer) s.resizeFrame = undefined;
     if (session !== s) return;
-    cancelAnimations(s, true);
-    clearStands(s);
+    if (!footer) {
+      cancelAnimations(s, true);
+      clearStands(s);
+    }
     const before = state.zoom;
     const from = fit(state.index, s);
     const resting = s.rest !== undefined && sameZoom(before, s.rest);
@@ -2156,11 +2159,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       });
     }
     layout(s);
-    quietly(() => {
-      s.carousel.setEnabled(true);
-      s.carousel.refresh();
-      s.carousel.goTo(state.index, "instant");
-    });
+    if (!footer)
+      quietly(() => {
+        s.carousel.setEnabled(true);
+        s.carousel.refresh();
+        s.carousel.goTo(state.index, "instant");
+      });
     applyZoom(s, false);
     ringThumb(s, false);
     if (!sameZoom(before, state.zoom)) publish({});
@@ -4909,13 +4913,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const footerWatch =
       host && typeof host.ResizeObserver === "function"
         ? new host.ResizeObserver(() => {
-            // Unlike a window resize, this leaves a flight or a page in progress running.
             if (session === s && footerRoomOf(s) !== s.footerRoom)
-              host.requestAnimationFrame(() => {
-                if (session !== s) return;
-                measure(s);
-                layout(s);
-              });
+              host.requestAnimationFrame(() => resized(s, true));
           })
         : undefined;
     abort.signal.addEventListener("abort", () => footerWatch?.disconnect());
