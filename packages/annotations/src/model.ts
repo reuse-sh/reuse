@@ -348,7 +348,9 @@ export function annotationNumbers(
  * (`pointerDrawing`); publish lays it out for its likeliest width first.
  */
 
+/** A margin beside the image for pointers' labels, at its narrowest. */
 export const POINTER_GUTTER = 150;
+const POINTER_GUTTERS = 400;
 /** The width publish lays an image out for, before the page measures it. */
 export const ANNOTATION_IMAGE_WIDTH = 440;
 
@@ -362,6 +364,8 @@ const FONT_SIZE = 14;
 const LINE_HEIGHT = 19;
 /** An average character, for wrapping before any font has loaded. */
 const CHARACTER_WIDTH = 7.3;
+/** A wider one for a margin, so a label with wide letters still fits it. */
+const GUTTER_CHARACTER_WIDTH = 8;
 const LABEL_SPACING = 8;
 const BEND = 10;
 
@@ -447,17 +451,54 @@ export function placedPointers(
   );
 }
 
-/** The margins beside the image its pointers' labels take, in pixels. */
+/**
+ * The margins beside the image its pointers' labels take, in pixels: each as
+ * wide as its longest label on one line, from `POINTER_GUTTER` up to a label
+ * as wide as one above or below the image. Together they take at most
+ * `POINTER_GUTTERS`, so a figure just wide enough to keep its margins
+ * (styles.css) still shows the image.
+ */
 export function pointerGutters(pointers: readonly PlacedPointer[]): {
   left: number;
   right: number;
 } {
-  const has = (side: Side) =>
-    pointers.some((pointer) => pointerSide(pointer) === side);
-  return {
-    left: has("left") ? POINTER_GUTTER : 0,
-    right: has("right") ? POINTER_GUTTER : 0,
+  const gutter = (side: Side) => {
+    const longest = Math.max(
+      -1,
+      ...pointers
+        .filter((pointer) => pointerSide(pointer) === side)
+        .map((pointer) => pointer.label.length),
+    );
+    if (longest < 0) return 0;
+    const text = Math.min(
+      Math.ceil(longest * GUTTER_CHARACTER_WIDTH),
+      BAND_TEXT_WIDTH,
+    );
+    return Math.max(POINTER_GUTTER, text + LABEL_GAP + EDGE_PAD);
   };
+  const left = gutter("left");
+  const right = gutter("right");
+  const share = POINTER_GUTTERS / 2;
+  return {
+    left: Math.min(left, Math.max(share, POINTER_GUTTERS - right)),
+    right: Math.min(right, Math.max(share, POINTER_GUTTERS - left)),
+  };
+}
+
+/**
+ * The margins to draw `shown` with while an edit reshapes `saved`: the saved
+ * ones until a side gains or loses its labels, so the image stays still under
+ * the pointer that drags a mark.
+ */
+export function heldPointerGutters(
+  saved: readonly Annotation[],
+  shown: readonly Annotation[],
+): { left: number; right: number } {
+  const kept = pointerGutters(placedPointers(saved));
+  const needed = pointerGutters(placedPointers(shown));
+  return !kept.left === !needed.left && !kept.right === !needed.right
+    ? kept
+    : needed;
 }
 
 /**
@@ -474,6 +515,7 @@ export function layoutPointers(
   pointers: readonly PlacedPointer[],
   ratio: number,
   imageWidth = ANNOTATION_IMAGE_WIDTH,
+  gutters = pointerGutters(pointers),
 ): PointerLayout | null {
   if (
     pointers.length === 0 ||
@@ -487,7 +529,7 @@ export function layoutPointers(
     ...pointer,
     side: pointerSide(pointer),
   }));
-  const { left, right } = pointerGutters(pointers);
+  const { left, right } = gutters;
   const stageWidth = left + imageWidth + right;
   const imageHeight = imageWidth / ratio;
   const labels: PointerLabel[] = [];
@@ -584,8 +626,8 @@ export function layoutPointers(
   }
 
   // Beside: in the margins, in order, never overlapping.
-  const textWidth = POINTER_GUTTER - LABEL_GAP - EDGE_PAD;
   for (const side of ["left", "right"] as const) {
+    const textWidth = (side === "left" ? left : right) - LABEL_GAP - EDGE_PAD;
     const placed = sided
       .filter((pointer) => pointer.side === side)
       .map(({ label: text, point: at, index }) => {
@@ -657,8 +699,9 @@ export function pointerDrawing(
   pointers: readonly PlacedPointer[],
   ratio: number,
   imageWidth = ANNOTATION_IMAGE_WIDTH,
+  gutters = pointerGutters(pointers),
 ): { stageStyle: string; drawing: string } | null {
-  const layout = layoutPointers(pointers, ratio, imageWidth);
+  const layout = layoutPointers(pointers, ratio, imageWidth, gutters);
   if (!layout) return null;
   const source = escapeHtml(
     JSON.stringify(
@@ -758,10 +801,18 @@ export type AnnotationMarkup = {
 export function annotationMarkup(
   annotations: readonly Annotation[],
   ratio: number,
-  { id, imageWidth }: { id: string; imageWidth?: number },
+  {
+    id,
+    imageWidth,
+    gutters,
+  }: {
+    id: string;
+    imageWidth?: number;
+    gutters?: ReturnType<typeof pointerGutters>;
+  },
 ): AnnotationMarkup {
   const pointers = placedPointers(annotations);
-  const drawn = pointerDrawing(pointers, ratio, imageWidth);
+  const drawn = pointerDrawing(pointers, ratio, imageWidth, gutters);
   const numbersByIndex = annotationNumbers(annotations);
   const boxes = (kind: "area" | "spotlight") =>
     annotations.flatMap((annotation, index) =>

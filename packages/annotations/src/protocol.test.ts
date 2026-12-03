@@ -90,9 +90,12 @@ describe("annotation protocol", () => {
       id: "server-example",
     });
     const dom = new JSDOM(html);
-    expect(dom.window.document.querySelector("img")?.getAttribute("alt")).toBe(
-      "A & B",
-    );
+    const image = dom.window.document.querySelector("img");
+    expect(image?.getAttribute("alt")).toBe("A & B");
+    expect([
+      image?.getAttribute("width"),
+      image?.getAttribute("height"),
+    ]).toEqual(["600", "400"]);
     expect(
       dom.window.document.querySelectorAll("[data-annot-area]"),
     ).toHaveLength(1);

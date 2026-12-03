@@ -710,6 +710,10 @@ export const libraries: Library[] = [
         "Edit the mark itself",
         "A selected area or line gets handles on its own corners and ends, with no second frame around it, and a drag redraws the mark as it moves.",
       ],
+      [
+        "Keep pointer labels whole",
+        "A side's margin widens to its longest label on one line, up to a cap shared by both sides, and holds still while a mark is dragged.",
+      ],
     ],
     api: [
       [
@@ -722,20 +726,24 @@ export const libraries: Library[] = [
         "Writes the annotations as an ordered list in HTML, and reads them back from it.",
       ],
       [
-        "renderAnnotations(value, { ratio, id })",
-        "Returns the overlay markup for an image ratio and a unique id, for server rendering.",
+        "renderAnnotations(value, { ratio, id, imageWidth?, gutters? })",
+        "Returns the overlay markup for an image ratio and a unique id, for server rendering. gutters overrides the pointer margins, as an editor does during a drag.",
       ],
       [
-        "createAnnotatedImage(root, options)",
+        "createAnnotatedImage(root, { src, alt, width?, height?, annotations, gutters? })",
         "Renders an image with its annotations and keeps them placed on resize. Returns update and destroy.",
       ],
       [
         "createAnnotationEditor(root, { annotations, onChange, tool?, onPreview?, onSelectionChange?, onToolChange? })",
-        "A controlled editor. It reports every change through onChange and leaves storage to you. onPreview reports the marks while a drag reshapes them and null when it ends, so the image can draw them as they move.",
+        "A controlled editor. It reports every change through onChange and leaves storage to you. onPreview reports the marks while a drag reshapes them and null when it ends, so the image can draw them as they move. Pass gutters: heldPointerGutters(editor.getAnnotations(), preview) to the image's update so its margins hold still during the drag.",
       ],
       [
         "setAnnotations, setTool, updateSelection, removeSelection, undo, redo, destroy",
         "The editor's methods. The keyboard reaches the same actions.",
+      ],
+      [
+        "pointerGutters, heldPointerGutters(saved, shown), pointerDrawing, drawingPointers",
+        "The pointer layout behind the renderer. heldPointerGutters keeps the saved margins while a drag stays on the same sides. drawingPointers reads a published drawing back, so a page can draw it again at the width it shows.",
       ],
       [
         "AnnotatedImage, AnnotationEditor",

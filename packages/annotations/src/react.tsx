@@ -13,10 +13,12 @@ import {
   type AnnotatedImageOptions,
   annotationImageHtml,
   createAnnotatedImage,
+  parseAnnotations,
 } from "./index.js";
 import {
   ANNOTATION_KINDS,
   type Annotation,
+  heldPointerGutters,
   type PointerSide,
 } from "./model.js";
 
@@ -30,6 +32,7 @@ export function AnnotatedImage({
   width,
   height,
   annotations,
+  gutters,
   ...props
 }: AnnotatedImageProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,12 +47,13 @@ export function AnnotatedImage({
       width,
       height,
       annotations,
+      gutters,
       id: `re-image-${id.replace(/[^\w-]/g, "")}`,
     }),
   );
   useEffect(() => {
     if (!ref.current) return;
-    const options = { src, alt, width, height, annotations };
+    const options = { src, alt, width, height, annotations, gutters };
     if (controller.current) controller.current.update(options);
     else controller.current = createAnnotatedImage(ref.current, options);
   });
@@ -80,7 +84,7 @@ const TOOL_LABELS: Record<AnnotationTool, string> = {
   marker: "Marker",
 };
 export interface AnnotationEditorProps
-  extends Omit<AnnotatedImageProps, "onChange"> {
+  extends Omit<AnnotatedImageProps, "onChange" | "gutters"> {
   onChange: (annotations: Annotation[]) => void;
   tool?: AnnotationTool;
   onToolChange?: (tool: AnnotationTool) => void;
@@ -199,6 +203,11 @@ export function AnnotationEditor({
           width={width}
           height={height}
           annotations={preview ?? annotations}
+          gutters={
+            preview
+              ? heldPointerGutters(parseAnnotations(annotations), preview)
+              : undefined
+          }
         />
       </section>
       {selected &&

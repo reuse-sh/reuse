@@ -13,19 +13,34 @@ export type {
   AnnotationKind,
   AnnotationLine,
   AnnotationMarkup,
+  PlacedPointer,
+  PointerLabel,
+  PointerLayout,
   PointerSide,
 } from "./model.js";
 export {
+  ANNOTATION_COLOR_LABELS,
   ANNOTATION_COLORS,
+  ANNOTATION_IMAGE_WIDTH,
   ANNOTATION_KINDS,
   annotationAttributes,
+  annotationColor,
   annotationNumbers,
+  drawingPointers,
+  formatAnnotationNumbers,
+  heldPointerGutters,
   layoutPointers,
   markerHtml,
   markerPlainText,
+  POINTER_GUTTER,
+  POINTER_SIDES,
   parseAnnotationBox,
   parseAnnotationLine,
   parseAnnotationPoint,
+  placedPointers,
+  pointerDrawing,
+  pointerGutters,
+  pointerSide,
   readAnnotation,
 } from "./model.js";
 
@@ -97,6 +112,7 @@ export interface RenderOptions {
   ratio: number;
   id: string;
   imageWidth?: number;
+  gutters?: { left: number; right: number };
 }
 
 export function renderAnnotations(
@@ -114,6 +130,7 @@ export interface AnnotatedImageOptions {
   width?: number;
   height?: number;
   annotations: readonly Annotation[];
+  gutters?: { left: number; right: number };
 }
 
 let nextId = 0;
@@ -159,6 +176,7 @@ export function createAnnotatedImage(
       ratio,
       id,
       imageWidth: media.clientWidth || width || 640,
+      gutters: current.gutters,
     });
     stage.setAttribute("style", rendered.stageStyle ?? "");
     overlay.innerHTML = rendered.overlay;
@@ -215,11 +233,17 @@ export function annotationImageHtml(
     ratio,
     id: options.id,
     imageWidth: options.width,
+    gutters: options.gutters,
   });
   const style = rendered.stageStyle
     ? ` style="${escapeHtml(rendered.stageStyle)}"`
     : "";
-  return `<figure data-re-annotations><div data-annot-stage${style}><div data-annot-media><img src="${escapeHtml(options.src)}" alt="${escapeHtml(options.alt)}"><div data-annotation-overlay>${rendered.overlay}</div></div>${rendered.drawing}</div>${rendered.list}</figure>`;
+  const size = (["width", "height"] as const)
+    .map((name) =>
+      options[name] ? ` ${name}="${escapeHtml(String(options[name]))}"` : "",
+    )
+    .join("");
+  return `<figure data-re-annotations><div data-annot-stage${style}><div data-annot-media><img src="${escapeHtml(options.src)}" alt="${escapeHtml(options.alt)}"${size}><div data-annotation-overlay>${rendered.overlay}</div></div>${rendered.drawing}</div>${rendered.list}</figure>`;
 }
 
 export {
