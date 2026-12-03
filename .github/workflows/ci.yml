@@ -7,6 +7,10 @@ on:
         description: Path to the browser tests to run
         type: string
         default: ""
+      check-script:
+        description: Package script to run
+        type: string
+        default: check
   workflow_dispatch:
 
 permissions:
@@ -19,6 +23,8 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.63.0-resolute
       options: --ipc=host
     timeout-minutes: 30
+    env:
+      TURBO_CONCURRENCY: "1"
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: pnpm/action-setup@v6
@@ -27,10 +33,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - if: inputs.check-script == 'check:timing'
+        run: pnpm build
       - run: |
           # Firefox requires the container user to own the home directory mounted by GitHub.
           chown "$(id -u):$(id -g)" /github/home
-          pnpm check
+          pnpm run "$CHECK_SCRIPT"
         env:
-          TURBO_CONCURRENCY: "1"
+          CHECK_SCRIPT: ${{ inputs.check-script || 'check' }}
           REUSE_BROWSER_TEST_PATH: ${{ inputs.browser-test-path }}
