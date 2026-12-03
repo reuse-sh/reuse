@@ -15,6 +15,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **Leave storage to the host.** The editor reports every change through onChange, and your code decides where the document goes.
 - **Edit from the keyboard.** Marks can be created, selected, moved and deleted with keys, and one drag is one undo step.
 - **Edit the mark itself.** A selected area or line gets handles on its own corners and ends, with no second frame around it, and a drag redraws the mark as it moves.
+- **Keep pointer labels whole.** A side's margin widens to its longest label on one line, up to a cap shared by both sides, and holds still while a mark is dragged.
 
 <!-- principles:end -->
 
