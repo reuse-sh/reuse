@@ -15,7 +15,9 @@
     "principles": "node scripts/sync-principles.mjs",
     "lint:fix": "biome check --write .",
     "test:browser": "playwright test",
-    "check": "pnpm lint && pnpm type-check && pnpm test && pnpm build && pnpm test:browser \"$REUSE_BROWSER_TEST_PATH\" --grep-invert @timing && pnpm test:browser \"$REUSE_BROWSER_TEST_PATH\" --grep @timing --workers=1",
+    "check": "pnpm check:standard && pnpm check:timing",
+    "check:standard": "pnpm lint && pnpm type-check && pnpm test && pnpm build && pnpm test:browser \"$REUSE_BROWSER_TEST_PATH\" --grep-invert @timing",
+    "check:timing": "pnpm test:browser \"$REUSE_BROWSER_TEST_PATH\" --grep @timing --workers=1",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "release": "pnpm build && changeset publish"
