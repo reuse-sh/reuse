@@ -176,7 +176,7 @@ export const libraries: Library[] = [
       ],
       [
         "Return to what is on screen",
-        "A linked page carousel brings the current slide into view if less than half of its width is visible or if a move in progress would leave less than half visible. Close returns to the current photo's tile and fades in place when the window or a clipping container hides the tile. A close during a mouse drag or a fling ends it, puts the lightbox strip on the current photo at once and flies from where the photo was, with no neighbor in view. The page scrolls and takes clicks during the flight and stays where it was scrolled once the viewer is gone, focus moved there stays, the tile's container does not cut the photo before it nears the tile, and the landing photo never changes the size of a scroll area.",
+        "A linked page carousel brings the current slide into view if less than half of its width is visible or if a move in progress would leave less than half visible. Close returns to the current photo's visible crop, following the source image as its hover and focus styles take effect. It fades in place when the window or a clipping container hides the tile. A close during a mouse drag or a fling ends it, puts the lightbox strip on the current photo at once and flies from where the photo was, with no neighbor in view. The page scrolls and takes clicks during the flight and stays where it was scrolled once the viewer is gone, focus moved there stays, the tile's container does not cut the photo before it nears the tile, and the landing photo never changes the size of a scroll area.",
         "tests/browser/lightbox-close.spec.ts",
       ],
       [
@@ -206,7 +206,7 @@ export const libraries: Library[] = [
       ],
       [
         "Give focus back quietly",
-        "A click or a tap opens with focus on the close button and no ring. Escape closes without changing the input mode. Focus returns to the photo's tile without a ring after pointer use, and with one after keyboard use, unless the visitor moved it during the close flight.",
+        "A click or a tap opens with focus on the close button and no ring. Escape closes without changing the input mode. Focus returns to the current photo's tile or its supplied focus target without a ring after pointer use, and with one after keyboard use, unless the visitor moved it during the close flight.",
         "tests/browser/lightbox-close.spec.ts",
       ],
       [

@@ -464,19 +464,17 @@ test("a tile the page renders again in beforeclose stays hidden for the flight a
       const old = document.querySelector(".tile") as HTMLElement;
       const fresh = old.cloneNode() as HTMLElement;
       fresh.style.visibility = "";
+      fresh.style.opacity = "0.8";
       old.replaceWith(fresh);
     });
     win.closing = win.lightbox.close();
-    return getComputedStyle(document.querySelector(".tile") as Element)
-      .visibility;
+    const style = getComputedStyle(document.querySelector(".tile") as Element);
+    return style.visibility === "hidden" || Number(style.opacity) === 0;
   });
+  expect(during).toBe(true);
   await page.evaluate(() => (window as Window).closing);
-  expect(during).toBe("hidden");
-  expect(
-    await page.evaluate(
-      () => (document.querySelector(".tile") as HTMLElement).style.visibility,
-    ),
-  ).toBe("");
+  await expect(page.locator(".tile")).toHaveCSS("visibility", "visible");
+  await expect(page.locator(".tile")).toHaveCSS("opacity", "0.8");
 });
 
 test("the landing photo is not a slide of a carousel built on bare images", async ({
@@ -1009,9 +1007,10 @@ test("an open or a destroy during the landing leaves no copy, hidden tile or hol
     const win = window as Window & { items: unknown[] };
     const read = () => ({
       copies: document.querySelectorAll(".re-lightbox-landing").length,
-      hidden: win.tiles.flatMap((tile, index) =>
-        tile.style.visibility === "hidden" ? [index] : [],
-      ),
+      hidden: win.tiles.flatMap((tile, index) => {
+        const { opacity, visibility } = getComputedStyle(tile);
+        return visibility === "hidden" || Number(opacity) === 0 ? [index] : [];
+      }),
     });
     void win.lightbox.close();
     const landing = read();
@@ -1126,8 +1125,10 @@ for (const effect of ["hover", "focus-visible"] as const) {
     });
     const insets = landing.clipPath.match(/^inset\(([^)]+)\)/)?.[1]?.split(" ");
     expect(insets).toBeDefined();
-    const [top, right, bottom, left] = insets?.map(Number.parseFloat) ?? [];
+    const [top, right, bottom, left, , radius] =
+      insets?.map(Number.parseFloat) ?? [];
     const unit = landing.width / landing.unscaledWidth;
+    expect(radius * unit).toBeCloseTo(12, 1);
     expectOn(
       {
         x: landing.x + left * unit,
@@ -1143,6 +1144,64 @@ for (const effect of ["hover", "focus-visible"] as const) {
     expectOn(await tileBox(page, 1), tile);
   });
 }
+
+test("close lands in the plane of a card tilted in perspective", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    `<style>
+      .re-lightbox { --re-lightbox-close-duration: 800ms }
+      .card { position: relative; margin: 80px; width: 240px; transition: transform 120ms }
+      .card:hover { transform: perspective(800px) rotateX(5deg) rotateY(-12deg) scale(1.05) }
+      .card a { display: block; position: relative; overflow: hidden; border-radius: 12px }
+      .card img { display: block; width: 240px; height: 160px }
+    </style>
+    <div class="card"><a href="${photo(0)}"><img src="${photo(0)}" alt="Photo 1"></a></div>`,
+    styles,
+  );
+  await page.evaluate(async () => {
+    const { bindLightboxGallery, createLightbox } = await import(
+      "/modules/lightbox/index.js"
+    );
+    const tile = document.querySelector<HTMLElement>(".card");
+    if (!tile) throw new Error("Missing card");
+    const lightbox = createLightbox({ history: false });
+    bindLightboxGallery(tile, lightbox);
+    Object.assign(window, { lightbox, tiles: [tile.querySelector("img")] });
+  });
+  await page.getByAltText("Photo 1").click();
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  await page.mouse.move(800, 450);
+  await page.keyboard.press("Escape");
+  const card = page.locator(".card");
+  await card.hover();
+  await card.evaluate(async (element) => {
+    element.getBoundingClientRect();
+    await Promise.all(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  const landing = await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (!(animation.effect instanceof KeyframeEffect)) continue;
+      if (!animation.effect.target?.closest("dialog, .re-lightbox-landing"))
+        continue;
+      animation.pause();
+      animation.currentTime = Number(
+        animation.effect.getComputedTiming().endTime,
+      );
+    }
+    const copy = document.querySelector(".re-lightbox-landing");
+    if (!copy) throw new Error("Missing landing copy");
+    const { x, y, width, height } = copy.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  expectOn(landing, await tileBox(page, 0));
+  await finishClose(page);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  expectOn(await tileBox(page, 0), landing);
+});
 
 test.describe("focus after close", { tag: "@desktop" }, () => {
   async function galleryPage(page: Page, history = false) {
