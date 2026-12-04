@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.2
+
+### Patch Changes
+
+- 9af9cfe: Land the close animation on the photo's visible crop as its hover or focus zoom runs. Use an item's optional `focusTarget` when the focusable control is separate from the photo.
+
 ## 0.4.1
 
 ### Patch Changes
