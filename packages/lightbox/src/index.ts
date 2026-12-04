@@ -236,6 +236,8 @@ interface LightboxItemBase {
   thumbnailSrc?: string;
   /** The tile the photo opens from and closes to, read again whenever the photo changes. */
   origin?: HTMLElement | null | (() => HTMLElement | null);
+  /** The current item's preferred focus destination on close, such as a separate tile control. */
+  focusTarget?: HTMLElement | null | (() => HTMLElement | null);
 }
 
 /** Room around the photo, each side a fraction of the photo's width, like a CSS padding percentage. */
@@ -470,9 +472,10 @@ type Session = {
   finishAnimations: Set<(landed?: boolean) => void>;
   previousFocus: HTMLElement | null;
   releasedFocus?: Element | null;
+  returnedFocus?: boolean;
   input?: "keyboard" | "pointer";
   restoreScroll: () => void;
-  hiddenOrigin?: { element: HTMLElement; visibility: string };
+  hiddenOrigin?: { element: HTMLElement; visibility: string; mask?: Animation };
   landing?: HTMLElement;
   counters: HTMLSpanElement[];
   counterText: string;
@@ -555,8 +558,10 @@ const locks = new WeakMap<
   }
 >();
 
-// A tile often rounds a wrapper that clips the image to its own box rather than the image itself.
-function corners(origin: HTMLElement, rect: DOMRect, win: Window) {
+type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+// The visible box can belong to a clipped wrapper around a zoomed image.
+function corners(origin: HTMLElement, rect: Edges, win: Window) {
   const sides = [
     "borderTopLeftRadius",
     "borderTopRightRadius",
@@ -575,13 +580,13 @@ function corners(origin: HTMLElement, rect: DOMRect, win: Window) {
       Math.abs(box.right - rect.right) > 1 ||
       Math.abs(box.bottom - rect.bottom) > 1
     )
-      break;
+      continue;
     const style = win.getComputedStyle(element);
     if (element !== origin && style.overflow === "visible") continue;
     const radii = sides.map((side) => {
       const value = style[side].split(" ")[0] ?? "";
       const size = Number.parseFloat(value) || 0;
-      return value.endsWith("%") ? (size * rect.width) / 100 : size;
+      return value.endsWith("%") ? (size * box.width) / 100 : size;
     });
     if (radii.some(Boolean)) return radii;
   }
@@ -589,11 +594,12 @@ function corners(origin: HTMLElement, rect: DOMRect, win: Window) {
 }
 
 // A tile shows when part of it lies inside the window and inside every ancestor that clips it.
-function onScreen(origin: HTMLElement, rect: DOMRect, win: Window) {
+function visibleCrop(origin: HTMLElement, rect: DOMRect, win: Window) {
   let left = Math.max(rect.left, 0);
   let top = Math.max(rect.top, 0);
   let right = Math.min(rect.right, win.innerWidth);
   let bottom = Math.min(rect.bottom, win.innerHeight);
+  let projected = false;
   for (
     let element = origin.parentElement;
     // The body's overflow belongs to the window, which the start already clips to.
@@ -604,6 +610,14 @@ function onScreen(origin: HTMLElement, rect: DOMRect, win: Window) {
     element = element.parentElement
   ) {
     const style = win.getComputedStyle(element);
+    if (!projected) {
+      const [, skewY, skewX] = style.transform.split(",");
+      projected =
+        style.transform.startsWith("matrix3d") ||
+        Boolean(Number(skewY) || Number(skewX)) ||
+        style.perspective !== "none" ||
+        (Boolean(style.rotate) && style.rotate !== "none");
+    }
     if (style.overflowX === "visible" && style.overflowY === "visible")
       continue;
     const clip = element.getBoundingClientRect();
@@ -616,7 +630,8 @@ function onScreen(origin: HTMLElement, rect: DOMRect, win: Window) {
       bottom = Math.min(bottom, clip.bottom);
     }
   }
-  return right > left && bottom > top;
+  if (right > left && bottom > top)
+    return { left, top, right, bottom, projected };
 }
 
 function counterNode(doc: Document) {
@@ -1653,6 +1668,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function restoreOrigin(s: Session) {
     if (!s.hiddenOrigin) return;
     s.hiddenOrigin.element.style.visibility = s.hiddenOrigin.visibility;
+    s.hiddenOrigin.mask?.cancel();
     s.hiddenOrigin = undefined;
   }
 
@@ -1670,6 +1686,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     frames: Keyframe[],
     duration: number,
     easing = ZOOM_EASE,
+    destination?: (now: number) => Keyframe | undefined,
   ) {
     if (duration <= 0 || typeof node.animate !== "function")
       return Promise.resolve();
@@ -1678,6 +1695,21 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       easing,
       fill: "both",
     });
+    const win = node.ownerDocument.defaultView;
+    const effect = animation.effect as KeyframeEffect;
+    let tracking: number | undefined;
+    if (win && destination) {
+      const follow = (now: number) => {
+        const next = destination(now);
+        if (!next) return;
+        if (next !== frames.at(-1)) {
+          frames[frames.length - 1] = next;
+          effect.setKeyframes(frames);
+        }
+        tracking = win.requestAnimationFrame(follow);
+      };
+      tracking = win.requestAnimationFrame(follow);
+    }
     return new Promise<void>((resolve) => {
       s.animations.add(animation);
       syncAnimating(s);
@@ -1686,6 +1718,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (tracking !== undefined) win?.cancelAnimationFrame(tracking);
         s.animations.delete(animation);
         s.finishAnimations.delete(finish);
         syncAnimating(s);
@@ -1837,12 +1870,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     origin: HTMLElement,
     rect: DOMRect,
     size: Size,
-    box: Rect,
   ) {
     const doc = s.dialog.ownerDocument;
+    const win = doc.defaultView;
     const image = entry.image;
     const src = image.currentSrc || image.src;
     if (
+      !win ||
       origin.ownerDocument !== doc ||
       !origin.parentNode ||
       !src ||
@@ -1875,17 +1909,76 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const holder = doc.createElement("span");
     holder.setAttribute("aria-hidden", "true");
     holder.inert = true;
-    holder.style.cssText = `${reset};width:${rect.width}px;height:${rect.height}px;overflow:hidden;overflow:clip`;
+    holder.style.cssText = `${reset};width:${rect.width}px;height:${rect.height}px;overflow:hidden;overflow:clip;transform-origin:0 0`;
     holder.append(copy);
     // A carousel of bare children would count a copy beside its slide as one more slide.
     const parent = origin.parentElement;
     (parent?.classList.contains("re-carousel") ? parent : origin).after(holder);
-    const at = holder.getBoundingClientRect();
-    holder.style.left = `${rect.left - at.left}px`;
-    holder.style.top = `${rect.top - at.top}px`;
-    copy.style.left = `${box.left + (box.width - size.width) / 2 - rect.left}px`;
-    copy.style.top = `${box.top + (box.height - size.height) / 2 - rect.top}px`;
-    return { holder, copy };
+    let scaleX = 1;
+    let scaleY = 1;
+    let previous = "";
+    let local: DOMRect | undefined;
+    const place = (rect: DOMRect, box: Rect, projected = false) => {
+      // A perspective transform on the shared ancestor must project the copy in the source's
+      // local box. Its viewport rectangle has lost the original corners.
+      if (
+        projected &&
+        origin.offsetParent &&
+        origin.offsetParent === holder.offsetParent
+      ) {
+        const { transform, transformOrigin } = win.getComputedStyle(origin);
+        const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = origin;
+        const key = `${offsetLeft} ${offsetTop} ${offsetWidth} ${offsetHeight} ${transform} ${transformOrigin}`;
+        if (key !== previous) {
+          previous = key;
+          local = new DOMRect(0, 0, offsetWidth, offsetHeight);
+          Object.assign(holder.style, {
+            left: `${offsetLeft}px`,
+            top: `${offsetTop}px`,
+            width: `${offsetWidth}px`,
+            height: `${offsetHeight}px`,
+            transform,
+            transformOrigin,
+          });
+          copy.style.left = `${(offsetWidth - size.width) / 2}px`;
+          copy.style.top = `${(offsetHeight - size.height) / 2}px`;
+        }
+        return local;
+      }
+      const key = `${rect.left - box.left} ${rect.top - box.top} ${rect.width} ${rect.height} ${box.width} ${box.height}`;
+      const at = holder.getBoundingClientRect();
+      if (
+        !at.width ||
+        !at.height ||
+        (previous === key &&
+          Math.abs(rect.left - at.left) < 0.01 &&
+          Math.abs(rect.top - at.top) < 0.01 &&
+          Math.abs(rect.width - at.width) < 0.01 &&
+          Math.abs(rect.height - at.height) < 0.01)
+      )
+        return;
+      previous = key;
+      if (local) {
+        holder.style.transform = "none";
+        holder.style.transformOrigin = "0 0";
+        local = undefined;
+        scaleX = scaleY = 1;
+        return place(rect, box);
+      }
+      const used = win.getComputedStyle(holder);
+      scaleX *= at.width / (Number.parseFloat(used.width) || rect.width);
+      scaleY *= at.height / (Number.parseFloat(used.height) || rect.height);
+      Object.assign(holder.style, {
+        left: `${Number.parseFloat(holder.style.left) + (rect.left - at.left) / scaleX}px`,
+        top: `${Number.parseFloat(holder.style.top) + (rect.top - at.top) / scaleY}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        transform: `scale(${1 / scaleX}, ${1 / scaleY})`,
+      });
+      copy.style.left = `${box.left + (box.width - size.width) / 2 - rect.left}px`;
+      copy.style.top = `${box.top + (box.height - size.height) / 2 - rect.top}px`;
+    };
+    return { holder, copy, place };
   }
 
   function morph(s: Session, closing: boolean, landing: boolean) {
@@ -1936,16 +2029,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         duration,
         "ease",
       );
-    const visible =
+    const crop =
       origin &&
       rect &&
       slide &&
       Math.abs(slide.left - box.left) <= 1 &&
       Math.abs(slide.right - box.right) <= 1 &&
-      onScreen(origin, rect, win);
+      visibleCrop(origin, rect, win);
     if (
-      !visible ||
+      !crop ||
       !origin ||
+      !rect ||
       (item.type && !entry.image.getAttribute("src"))
     ) {
       return animate(
@@ -1967,52 +2061,62 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         ease,
       );
     }
-    const style = win.getComputedStyle(origin);
-    const positions = style.objectPosition
-      .split(" ")
-      .map((value) => Number.parseFloat(value) / 100);
-    // An image tile shows the photo alone, any other tile the whole picture.
-    const margins = origin.localName === "img" && marginsOf(state.index);
-    const shown = (margins ? photoSize : imageSize)(state.index, s);
-    const placed =
-      style.objectFit === "contain"
-        ? contain(shown, rect, 0)
-        : cover(shown, rect, {
-            x: Number.isFinite(positions[0]) ? positions[0] : 0.5,
-            y: Number.isFinite(positions[1]) ? positions[1] : 0.5,
-          });
-    let left =
-      "left" in placed && typeof placed.left === "number"
-        ? placed.left
-        : (rect.width - placed.width) / 2;
-    let top =
-      "top" in placed && typeof placed.top === "number"
-        ? placed.top
-        : (rect.height - placed.height) / 2;
-    const crop = { ...placed };
-    if (margins) {
-      left -= margins.left * placed.width;
-      top -= margins.top * placed.width;
-      crop.width = placed.width / photoShare(state.index);
-      crop.height += placed.width * (margins.top + margins.bottom);
-    }
-    const scale = crop.width / size.width;
-    const room = {
+    const roomOf = (box: DOMRect) => ({
       left: box.left + s.inset.left,
       top: box.top,
       width: box.width - s.inset.left - s.inset.right,
       height: box.height - s.inset.bottom,
+    });
+    const destination = (
+      tile: HTMLElement,
+      rect: DOMRect,
+      clip: Edges,
+      room: Rect,
+      radiusEdges = clip,
+    ) => {
+      const style = win.getComputedStyle(tile);
+      const positions = style.objectPosition
+        .split(" ")
+        .map((value) => Number.parseFloat(value) / 100);
+      // An image tile shows the photo alone, any other tile the whole picture.
+      const margins = tile.localName === "img" && marginsOf(state.index);
+      const shown = (margins ? photoSize : imageSize)(state.index, s);
+      const placed =
+        style.objectFit === "contain"
+          ? contain(shown, rect, 0)
+          : cover(shown, rect, {
+              x: Number.isFinite(positions[0]) ? positions[0] : 0.5,
+              y: Number.isFinite(positions[1]) ? positions[1] : 0.5,
+            });
+      let left =
+        "left" in placed && typeof placed.left === "number"
+          ? placed.left
+          : (rect.width - placed.width) / 2;
+      let top =
+        "top" in placed && typeof placed.top === "number"
+          ? placed.top
+          : (rect.height - placed.height) / 2;
+      const crop = { ...placed };
+      if (margins) {
+        left -= margins.left * placed.width;
+        top -= margins.top * placed.width;
+        crop.width = placed.width / photoShare(state.index);
+        crop.height += placed.width * (margins.top + margins.bottom);
+      }
+      const scale = crop.width / size.width;
+      const x = rect.left + left + crop.width / 2 - room.left - room.width / 2;
+      const y = rect.top + top + crop.height / 2 - room.top - room.height / 2;
+      const radius = corners(tile, radiusEdges, win)
+        .map((corner) => `${corner / scale}px`)
+        .join(" ");
+      return {
+        transform: `translate(${x}px, ${y}px) scale(${scale})`,
+        clipPath: `inset(${Math.max(0, (clip.top - rect.top - top) / scale)}px ${Math.max(0, (rect.left + crop.width + left - clip.right) / scale)}px ${Math.max(0, (rect.top + crop.height + top - clip.bottom) / scale)}px ${Math.max(0, (clip.left - rect.left - left) / scale)}px round ${radius})`,
+        opacity: 1,
+      };
     };
-    const x = rect.left + left + crop.width / 2 - room.left - room.width / 2;
-    const y = rect.top + top + crop.height / 2 - room.top - room.height / 2;
-    const radius = corners(origin, rect, win)
-      .map((corner) => `${corner / scale}px`)
-      .join(" ");
-    const clipped = {
-      transform: `translate(${x}px, ${y}px) scale(${scale})`,
-      clipPath: `inset(${Math.max(0, -top / scale)}px ${Math.max(0, (crop.width + left - rect.width) / scale)}px ${Math.max(0, (crop.height + top - rect.height) / scale)}px ${Math.max(0, -left / scale)}px round ${radius})`,
-      opacity: 1,
-    };
+    const room = roomOf(box);
+    const clipped = destination(origin, rect, closing ? crop : rect, room);
     const expanded = {
       transform: resting,
       clipPath: "inset(0px round 0px)",
@@ -2022,21 +2126,78 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       return animate(s, entry.frame, [clipped, expanded], duration, ease);
     const made =
       landing && duration > 0
-        ? landingCopy(s, entry, origin, rect, size, room)
+        ? landingCopy(s, entry, origin, rect, size)
         : undefined;
     if (!made) return animate(s, entry.frame, [live, clipped], duration, ease);
-    const { holder, copy } = made;
+    const { holder, copy, place } = made;
     s.landing = holder;
+    const hidden = s.hiddenOrigin;
+    if (hidden && typeof hidden.element.animate === "function") {
+      // Opacity keeps the source in hit testing and lets its own hover and focus styles run.
+      hidden.mask = hidden.element.animate(
+        { opacity: [0, 0] },
+        { fill: "both" },
+      );
+      hidden.element.style.visibility = hidden.visibility;
+    }
+    let sampled: number | undefined;
+    const local = place(rect, room, crop.projected);
+    let frame = clipped;
+    let photo = local
+      ? destination(origin, local, local, local, crop)
+      : clipped;
+    const sameDestination = (a: Keyframe, b: Keyframe) =>
+      a.transform === b.transform && a.clipPath === b.clipPath;
+    const followOrigin = (now: number) => {
+      if (session !== s) return false;
+      if (
+        sampled === undefined &&
+        s.releasedFocus === s.dialog.ownerDocument.activeElement
+      ) {
+        s.returnedFocus = true;
+        if (!returnFocus(s)) s.returnedFocus = false;
+        if (session !== s) return false;
+      }
+      if (sampled !== now) {
+        sampled = now;
+        const rect = rendered(origin);
+        const clip = rect && visibleCrop(origin, rect, win);
+        if (rect && clip) {
+          const room = roomOf(s.viewport.getBoundingClientRect());
+          const local = place(rect, room, clip.projected);
+          const next = destination(origin, rect, clip, room);
+          const adjacent = local
+            ? destination(origin, local, local, local, clip)
+            : next;
+          if (!sameDestination(frame, next)) frame = next;
+          if (!sameDestination(photo, adjacent)) photo = adjacent;
+        }
+      }
+      return true;
+    };
+    let frameTarget: Keyframe = {
+      transform: clipped.transform,
+      clipPath: clipped.clipPath,
+    };
+    let frameDestination = clipped;
     return Promise.all([
       animate(
         s,
         entry.frame,
-        [
-          { transform: live.transform, clipPath: live.clipPath },
-          { transform: clipped.transform, clipPath: clipped.clipPath },
-        ],
+        [{ transform: live.transform, clipPath: live.clipPath }, frameTarget],
         duration,
         ease,
+        (now) => {
+          if (!followOrigin(now)) return undefined;
+          if (frameDestination !== frame) {
+            frameDestination = frame;
+            frameTarget = {
+              transform: frame.transform,
+              clipPath: frame.clipPath,
+            };
+          }
+          return frameTarget;
+        },
       ),
       animate(
         s,
@@ -2049,7 +2210,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         duration,
         "linear",
       ),
-      animate(s, copy, [{ ...live, opacity: 1 }, clipped], duration, ease),
+      animate(
+        s,
+        copy,
+        [{ ...live, opacity: 1 }, photo],
+        duration,
+        ease,
+        (now) => (followOrigin(now) ? photo : undefined),
+      ),
     ]);
   }
 
@@ -3090,9 +3258,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.restoreScroll();
     const active = s.dialog.ownerDocument.activeElement;
     if (
-      s.releasedFocus === undefined ||
-      active === s.releasedFocus ||
-      active === s.dialog.ownerDocument.body
+      !s.returnedFocus &&
+      (s.releasedFocus === undefined ||
+        active === s.releasedFocus ||
+        active === s.dialog.ownerDocument.body)
     )
       returnFocus(s);
     if (listAfterClose) {
@@ -3114,12 +3283,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const quiet = s.input === "pointer";
     const options: FocusOptions = { preventScroll: true };
     if (s.input) options.focusVisible = !quiet;
-    for (const target of [
+    for (const target of new Set([
+      resolveOrigin(items[state.index]?.focusTarget),
       tile,
       tile?.closest<HTMLElement>("a[href], button"),
       s.previousFocus,
-    ]) {
-      if (!target?.isConnected) continue;
+    ])) {
+      if (
+        !target?.isConnected ||
+        target.ownerDocument !== s.dialog.ownerDocument
+      )
+        continue;
       // Firefox's dialog close already restored focus here without a ring, and focus() on the
       // focused element changes nothing.
       if (
@@ -3128,11 +3302,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         !matches(target, ":focus-visible")
       )
         target.blur();
+      const before = target.ownerDocument.activeElement;
       target.focus(options);
-      if (target.ownerDocument.activeElement !== target) continue;
+      const active = target.ownerDocument.activeElement;
+      if (active !== target) {
+        if (active !== before) return true;
+        continue;
+      }
       if (quiet) quietFocus(target);
-      return;
+      return true;
     }
+    return false;
   }
 
   // Some browsers ignore focusVisible or show the ring again on a repeated Escape.
