@@ -1038,6 +1038,112 @@ test("an open or a destroy during the landing leaves no copy, hidden tile or hol
     .toBe(true);
 });
 
+for (const effect of ["hover", "focus-visible"] as const) {
+  test(`close lands on a clipped image as its ${effect} zoom runs`, async ({
+    page,
+  }) => {
+    await mount(
+      page,
+      `<style>
+        .re-lightbox { --re-lightbox-close-duration: 800ms }
+        #tiles { display: flex; gap: 20px; margin: 80px }
+        .card { position: relative }
+        .crop { overflow: hidden; border-radius: 12px }
+        .card img { display: block; width: 240px; height: 180px; object-fit: cover; object-position: 20% 75%; transition: transform 120ms }
+        .card:hover img, .card:has(:focus-visible) img { transform: scale(1.05) }
+        .card button { position: absolute; inset: 0; border: 0; background: transparent }
+      </style>
+      <button id="opener">Open gallery</button>
+      <div id="tiles">${[0, 1]
+        .map(
+          (index) =>
+            `<div class="card"><div class="crop"><img src="${photo(index)}" alt="Photo ${index + 1}"></div><button id="tile-${index}" aria-label="View photo ${index + 1}"></button></div>`,
+        )
+        .join("")}</div>`,
+      styles,
+    );
+    await page.evaluate(async () => {
+      const { createLightbox } = await import("/modules/lightbox/index.js");
+      const lightbox = createLightbox({ history: false });
+      const tiles = Array.from(
+        document.querySelectorAll<HTMLImageElement>(".card img"),
+      );
+      const items = tiles.map((image, index) => ({
+        src: image.src,
+        width: 1200,
+        height: 800,
+        origin: image,
+        focusTarget: () => document.getElementById(`tile-${index}`),
+      }));
+      document
+        .getElementById("opener")
+        ?.addEventListener("click", () => lightbox.open(items));
+      Object.assign(window, { lightbox, tiles });
+    });
+    const opener = page.getByRole("button", { name: "Open gallery" });
+    if (effect === "hover") await opener.click();
+    else await opener.press("Enter");
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    await page.evaluate(() => (window as Window).lightbox.goTo(1));
+    await expect(page.locator(".re-lightbox-counter")).toHaveText("2 / 2");
+    if (effect === "hover") await page.mouse.move(800, 450);
+    await page.keyboard.press("Escape");
+
+    if (effect === "hover") await page.locator("#tile-1").hover();
+    await expect
+      .poll(async () => (await tileBox(page, 1)).width)
+      .toBeCloseTo(252);
+    const landing = await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        if (!(animation.effect instanceof KeyframeEffect)) continue;
+        if (!animation.effect.target?.closest("dialog, .re-lightbox-landing"))
+          continue;
+        animation.pause();
+        animation.currentTime = Number(
+          animation.effect.getComputedTiming().endTime,
+        );
+      }
+      const copy = document.querySelector(".re-lightbox-landing");
+      if (!copy) throw new Error("Missing landing copy");
+      const { x, y, width, height } = copy.getBoundingClientRect();
+      const style = getComputedStyle(copy);
+      return {
+        x,
+        y,
+        width,
+        height,
+        clipPath: style.clipPath,
+        unscaledWidth: Number.parseFloat(style.width),
+      };
+    });
+    const tile = await tileBox(page, 1);
+    const photoWidth = (tile.height * 1200) / 800;
+    expectOn(landing, {
+      x: tile.x + (tile.width - photoWidth) * 0.2,
+      y: tile.y,
+      width: photoWidth,
+      height: tile.height,
+    });
+    const insets = landing.clipPath.match(/^inset\(([^)]+)\)/)?.[1]?.split(" ");
+    expect(insets).toBeDefined();
+    const [top, right, bottom, left] = insets?.map(Number.parseFloat) ?? [];
+    const unit = landing.width / landing.unscaledWidth;
+    expectOn(
+      {
+        x: landing.x + left * unit,
+        y: landing.y + top * unit,
+        width: landing.width - (left + right) * unit,
+        height: landing.height - (top + bottom) * unit,
+      },
+      { x: tile.x + 6, y: tile.y + 4.5, width: 240, height: 180 },
+    );
+    await finishClose(page);
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect(page.locator("#tile-1")).toBeFocused();
+    expectOn(await tileBox(page, 1), tile);
+  });
+}
+
 test.describe("focus after close", { tag: "@desktop" }, () => {
   async function galleryPage(page: Page, history = false) {
     await mount(
