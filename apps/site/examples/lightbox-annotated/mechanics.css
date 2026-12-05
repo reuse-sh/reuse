@@ -1,5 +1,8 @@
 @reference "../../app/globals.css";
 @layer components {
+  .re-annotated .re-annot {
+    --re-annotation-radius: var(--radius-control);
+  }
   .re-annotated .re-annot,
   .re-annotated-layer,
   .re-annotated-list {

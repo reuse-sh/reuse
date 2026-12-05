@@ -20,7 +20,7 @@ export function Example() {
   return (
     <div className="re-example w-full min-w-0 text-label">
       <AnnotatedImage
-        className="re-annot"
+        className="re-annotations-start"
         src={print.src}
         alt={`${print.alt}, with three annotations`}
         width={print.width}

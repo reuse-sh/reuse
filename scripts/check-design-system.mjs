@@ -1,11 +1,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = join(import.meta.dirname, "..");
 const requireSite = createRequire(join(root, "apps/site/package.json"));
 const swc = requireSite("next/dist/build/swc");
+const postcss = requireSite("postcss");
 
 export function validateClasses(value) {
   const invalid = [];
@@ -103,18 +104,43 @@ async function files(directory) {
 }
 async function main() {
   const errors = [];
-  const all = await files(join(root, "apps/site"));
+  const site = join(root, "apps/site");
+  const all = await files(site);
+  const classOwners = new Map();
+  const mechanics = [];
   for (const file of all) {
     const source = await readFile(file, "utf8");
+    const [directory, example, name] = relative(site, file).split(sep);
+    const owner = directory === "examples" ? example : null;
     if (file.endsWith(".css")) {
+      if (owner && name === "mechanics.css")
+        mechanics.push([file, source, owner]);
       for (const match of source.matchAll(/@apply\s+([^;]+);/g))
         for (const token of validateClasses(match[1]))
           errors.push(`${relative(root, file)}: ${token}`);
       if (/\.c-[\w-]+/.test(source))
         errors.push(`${relative(root, file)}: legacy c-* selector`);
-    } else
+    } else {
+      for (const token of source.matchAll(/(?<![\w-])re-[\w-]+/g)) {
+        const className = token[0];
+        if (!classOwners.has(className)) classOwners.set(className, owner);
+        else if (classOwners.get(className) !== owner)
+          classOwners.set(className, null);
+      }
       for (const error of await inspectSource(source, file))
         errors.push(`${relative(root, file)}:${error}`);
+    }
+  }
+  for (const [file, source, owner] of mechanics) {
+    postcss.parse(source, { from: file }).walkRules((rule) => {
+      for (const selector of rule.selectors) {
+        const className = /^\.(re-[\w-]+)(?=$|[\s.#:[>+~])/.exec(selector)?.[1];
+        if (classOwners.get(className) !== owner)
+          errors.push(
+            `${relative(root, file)}:${rule.source.start.line}: selector "${selector}" must start with a class used only by ${owner}`,
+          );
+      }
+    });
   }
   if (errors.length) {
     process.stderr.write(`${errors.join("\n")}\n`);

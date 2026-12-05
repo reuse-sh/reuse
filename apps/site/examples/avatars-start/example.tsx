@@ -55,7 +55,7 @@ const photos = [
 
 export function Example() {
   return (
-    <div className="re-example flex flex-col items-center justify-center w-full min-w-0">
+    <div className="re-example re-avatars-start flex flex-col items-center justify-center w-full min-w-0">
       <div className="flex flex-wrap items-center justify-center gap-10">
         <div>
           <Avatar
