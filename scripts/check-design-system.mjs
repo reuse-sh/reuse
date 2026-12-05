@@ -42,6 +42,11 @@ function strings(node, output) {
       });
     else if (value && typeof value === "object") strings(value, output);
 }
+function sourceClassNames(ast) {
+  const literals = [];
+  strings(ast, literals);
+  return literals.flatMap(([value]) => value.match(classTokens) ?? []);
+}
 export async function inspectSource(source, filename, classNames) {
   await swc.loadBindings();
   const ast = await swc.parse(source, { filename });
@@ -72,9 +77,8 @@ export async function inspectSource(source, filename, classNames) {
       else if (value && typeof value === "object") walk(value);
   }
   walk(ast);
-  for (const [value] of candidates)
-    for (const [className] of value.matchAll(classTokens))
-      classNames?.add(className);
+  if (classNames)
+    for (const className of sourceClassNames(ast)) classNames.add(className);
   return [
     ...new Set(
       candidates.flatMap(([value, position]) =>
@@ -112,11 +116,21 @@ async function main() {
   const site = join(root, "apps/site");
   const all = await files(site);
   const classOwners = new Map();
-  for (const file of await files(join(root, "packages")))
-    for (const [className] of (await readFile(file, "utf8")).matchAll(
-      classTokens,
-    ))
-      classOwners.set(className, null);
+  await swc.loadBindings();
+  for (const file of await files(join(root, "packages"))) {
+    if (/\.test\.tsx?$/.test(file)) continue;
+    const source = await readFile(file, "utf8");
+    if (file.endsWith(".css")) {
+      postcss.parse(source, { from: file }).walkRules((rule) => {
+        for (const className of rule.selector.match(classTokens) ?? [])
+          classOwners.set(className, null);
+      });
+    } else {
+      const ast = await swc.parse(source, { filename: file });
+      for (const className of sourceClassNames(ast))
+        classOwners.set(className, null);
+    }
+  }
   const mechanics = [];
   for (const file of all) {
     const source = await readFile(file, "utf8");
