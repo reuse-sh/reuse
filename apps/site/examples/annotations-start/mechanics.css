@@ -1,6 +1,6 @@
 @reference "../../app/globals.css";
 @layer components {
-  .re-annot {
+  .re-annotations-start {
     --re-annotation-color: var(--destructive);
     --re-annotation-radius: var(--radius-control);
   }

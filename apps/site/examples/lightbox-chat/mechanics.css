@@ -1,13 +1,11 @@
 @reference "../../app/globals.css";
 @layer components {
-  .re-example {
+  .re-window {
     --re-avatar-background: var(--muted);
     --re-avatar-color: var(--secondary-foreground);
     --re-avatar-badge-background: var(--primary);
     --re-avatar-badge-color: var(--primary-foreground);
     --re-avatar-status-color: var(--success);
-  }
-  .re-window {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .re-tiles {

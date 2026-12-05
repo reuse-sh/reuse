@@ -20,7 +20,7 @@ const notes: Annotation[] = [
 export function Example() {
   return (
     <AnnotatedImage
-      className="re-annot re-review-notes text-label"
+      className="re-review-notes text-label"
       src={page.src}
       alt={`${page.alt}, with three notes`}
       width={1280}

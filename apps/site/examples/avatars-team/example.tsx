@@ -118,7 +118,7 @@ const members: {
 
 export function Example() {
   return (
-    <div className="re-example w-full min-w-0">
+    <div className="re-example re-avatars-team w-full min-w-0">
       <MovingHighlight className="re-members mx-auto w-full max-w-100">
         <ul className="re-member-list grid p-1.5" aria-label="Members">
           {members.map((member, index) => (

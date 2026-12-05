@@ -18,7 +18,7 @@ export function Example() {
   return (
     <div className="re-example re-editor-doc grid gap-5">
       <AnnotationEditor
-        className="re-annot text-label re-annot-edit"
+        className="text-label re-annot-edit"
         src={print.src}
         alt={`${print.alt}, with editable marks`}
         width={print.width}

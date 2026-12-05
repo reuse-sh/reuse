@@ -1,6 +1,6 @@
 @reference "../../app/globals.css";
 @layer components {
-  .re-example {
+  .re-avatars-start {
     --re-avatar-background: var(--muted);
     --re-avatar-color: var(--secondary-foreground);
     --re-avatar-badge-background: var(--primary);

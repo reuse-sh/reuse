@@ -58,7 +58,7 @@ const more = 5;
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0">
+    <div className="re-example re-avatars-stack grid w-full min-w-0">
       <AvatarGroup
         className="re-stack justify-self-center"
         overlap={12}
