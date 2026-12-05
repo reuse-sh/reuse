@@ -7,6 +7,7 @@ const root = join(import.meta.dirname, "..");
 const requireSite = createRequire(join(root, "apps/site/package.json"));
 const swc = requireSite("next/dist/build/swc");
 const postcss = requireSite("postcss");
+const classTokens = /(?<![\w-])re-[\w-]+/g;
 
 export function validateClasses(value) {
   const invalid = [];
@@ -41,7 +42,7 @@ function strings(node, output) {
       });
     else if (value && typeof value === "object") strings(value, output);
 }
-export async function inspectSource(source, filename) {
+export async function inspectSource(source, filename, classNames) {
   await swc.loadBindings();
   const ast = await swc.parse(source, { filename });
   const candidates = [];
@@ -71,6 +72,9 @@ export async function inspectSource(source, filename) {
       else if (value && typeof value === "object") walk(value);
   }
   walk(ast);
+  for (const [value] of candidates)
+    for (const [className] of value.matchAll(classTokens))
+      classNames?.add(className);
   return [
     ...new Set(
       candidates.flatMap(([value, position]) =>
@@ -92,6 +96,7 @@ async function files(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (
       entry.name.startsWith(".") ||
+      entry.name === "dist" ||
       entry.name === "node_modules" ||
       entry.name === "public"
     )
@@ -107,6 +112,11 @@ async function main() {
   const site = join(root, "apps/site");
   const all = await files(site);
   const classOwners = new Map();
+  for (const file of await files(join(root, "packages")))
+    for (const [className] of (await readFile(file, "utf8")).matchAll(
+      classTokens,
+    ))
+      classOwners.set(className, null);
   const mechanics = [];
   for (const file of all) {
     const source = await readFile(file, "utf8");
@@ -121,18 +131,22 @@ async function main() {
       if (/\.c-[\w-]+/.test(source))
         errors.push(`${relative(root, file)}: legacy c-* selector`);
     } else {
-      for (const token of source.matchAll(/(?<![\w-])re-[\w-]+/g)) {
-        const className = token[0];
+      const classNames = new Set();
+      for (const error of await inspectSource(source, file, classNames))
+        errors.push(`${relative(root, file)}:${error}`);
+      for (const className of classNames) {
         if (!classOwners.has(className)) classOwners.set(className, owner);
         else if (classOwners.get(className) !== owner)
           classOwners.set(className, null);
       }
-      for (const error of await inspectSource(source, file))
-        errors.push(`${relative(root, file)}:${error}`);
     }
   }
   for (const [file, source, owner] of mechanics) {
-    postcss.parse(source, { from: file }).walkRules((rule) => {
+    const stylesheet = postcss.parse(source, { from: file });
+    stylesheet.walkAtRules(/(?:^|-)keyframes$/i, (rule) => {
+      rule.remove();
+    });
+    stylesheet.walkRules((rule) => {
       for (const selector of rule.selectors) {
         const className = /^\.(re-[\w-]+)(?=$|[\s.#:[>+~])/.exec(selector)?.[1];
         if (classOwners.get(className) !== owner)
