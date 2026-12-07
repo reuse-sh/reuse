@@ -953,6 +953,10 @@ export const libraries: Library[] = [
       ],
       ["Hidden keeps its layout", "Width 0 never lays out."],
       [
+        "Placing again keeps the page still",
+        "The container never shrinks while the items are measured, so a picture loading below never moves the reader's scroll position.",
+      ],
+      [
         "Destroy puts back what it wrote",
         "Destroy disconnects its observers and restores every inline style and attribute it wrote.",
       ],

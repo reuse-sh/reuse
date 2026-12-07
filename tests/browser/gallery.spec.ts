@@ -641,6 +641,44 @@ test.describe("masonry", () => {
     expect(await overlaps()).toBe(false);
   });
 
+  test("keeps the page scrolled where it is while it places the items again", async ({
+    page,
+  }) => {
+    await mount(
+      page,
+      `<div id="masonry" class="re-masonry" style="width:620px;--re-masonry-columns:3">${Array.from(
+        { length: 90 },
+        (_, index) =>
+          `<div style="height:${heights[index % heights.length] + 100}px"></div>`,
+      ).join("")}</div>`,
+      ["gallery/styles.css"],
+    );
+    const scrolled = await page.evaluate(async () => {
+      CSS.supports = () => false;
+      const { createMasonry } = await import("/modules/gallery/index.js");
+      const element = document.getElementById("masonry") as HTMLElement;
+      createMasonry(element);
+      const frames = () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      await frames();
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const before = window.scrollY;
+      let lowest = before;
+      addEventListener("scroll", () => {
+        lowest = Math.min(lowest, window.scrollY);
+      });
+      // A picture far down the page loads and grows its item.
+      (element.lastElementChild as HTMLElement).style.height = "500px";
+      await frames();
+      return { before, lowest, after: window.scrollY };
+    });
+    expect(scrolled.before).toBeGreaterThan(2000);
+    expect(scrolled.lowest).toBe(scrolled.before);
+    expect(scrolled.after).toBe(scrolled.before);
+  });
+
   test("puts the markup back on destroy", async ({ page }) => {
     await mount(
       page,

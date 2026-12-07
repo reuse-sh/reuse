@@ -148,6 +148,18 @@ export function createMasonry(container: HTMLElement): Masonry {
       return;
     }
     container.setAttribute(STATE, "");
+    // Measuring takes the items out of their lanes, which leaves the container
+    // as tall as its tallest item. Held at its height, the page cannot shrink
+    // under the reader and clamp the scroll position on the way.
+    // Written as the attribute, not through container.style: Chrome would put
+    // an empty style attribute back on a later read after it is removed.
+    const heldStyle = container.getAttribute("style");
+    const heldHeight = container.style.minHeight;
+    const heldColumns = container.style.gridTemplateColumns;
+    container.setAttribute(
+      "style",
+      `${heldStyle ?? ""};min-height:${container.getBoundingClientRect().height}px`,
+    );
     // A child out of the flow (a spinner, an overlay) takes no place in a lane.
     const children = Array.from(container.children).filter(
       (child): child is HTMLElement =>
@@ -264,6 +276,14 @@ export function createMasonry(container: HTMLElement): Masonry {
       entry.wroteColumn = item.style.gridColumn;
       entry.wroteMargin = item.style.marginTop;
     });
+    // The page's own style text goes back as written, unless the lanes changed it.
+    if (container.style.gridTemplateColumns !== heldColumns) {
+      container.style.minHeight = heldHeight;
+    } else if (heldStyle === null) {
+      container.removeAttribute("style");
+    } else {
+      container.setAttribute("style", heldStyle);
+    }
     mutation?.takeRecords();
   };
 
