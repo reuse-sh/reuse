@@ -953,8 +953,8 @@ export const libraries: Library[] = [
       ],
       ["Hidden keeps its layout", "Width 0 never lays out."],
       [
-        "Placing again keeps the page still",
-        "The container never shrinks while the items are measured, so a picture loading below never moves the reader's scroll position.",
+        "Placing keeps the page still",
+        "The container never shrinks while the items are measured, from the first placement on, so a picture loading below or a masonry started again on a scrolled page never moves the reader's scroll position.",
       ],
       [
         "Destroy puts back what it wrote",

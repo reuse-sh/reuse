@@ -147,10 +147,11 @@ export function createMasonry(container: HTMLElement): Masonry {
       mutation?.takeRecords();
       return;
     }
-    container.setAttribute(STATE, "");
     // Measuring takes the items out of their lanes, which leaves the container
     // as tall as its tallest item. Held at its height, the page cannot shrink
-    // under the reader and clamp the scroll position on the way.
+    // under the reader and clamp the scroll position on the way. The height is
+    // read before the state attribute goes on, which already stacks the items
+    // of a container placed for the first time.
     // Written as the attribute, not through container.style: Chrome would put
     // an empty style attribute back on a later read after it is removed.
     const heldStyle = container.getAttribute("style");
@@ -160,6 +161,7 @@ export function createMasonry(container: HTMLElement): Masonry {
       "style",
       `${heldStyle ?? ""};min-height:${container.getBoundingClientRect().height}px`,
     );
+    container.setAttribute(STATE, "");
     // A child out of the flow (a spinner, an overlay) takes no place in a lane.
     const children = Array.from(container.children).filter(
       (child): child is HTMLElement =>
