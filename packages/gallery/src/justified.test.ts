@@ -131,6 +131,55 @@ describe("createJustifiedGallery", () => {
     expect(extra.style.getPropertyValue("--re-justified-share")).not.toBe("");
   });
 
+  it("keeps the rows above the last one when items are appended", async () => {
+    // On their own these break 3, 2 and 1; twice over, 3 and 3 from the top.
+    const page = [1.5, 1.5, 1.5, 1.5, 2.4, 1];
+    expect(
+      breakRows([...page, ...page], {
+        width: 1000,
+        gap: 8,
+        rowHeight: 240,
+        tolerance: 0.25,
+      })[1].end,
+    ).toBe(6);
+    const { container, items } = gallery(page);
+    const instance = createJustifiedGallery(container);
+    expect(rows(container)).toEqual([[0, 1, 2], [3, 4], [5]]);
+    const shares = () =>
+      items()
+        .slice(0, 5)
+        .map((item) => item.style.getPropertyValue("--re-justified-share"));
+    const above = shares();
+    const append = () =>
+      container.append(
+        ...items()
+          .slice(0, page.length)
+          .map((item) => {
+            const copy = item.cloneNode(true) as HTMLElement;
+            copy.removeAttribute("style");
+            copy.removeAttribute("data-re-justified-row");
+            return copy;
+          }),
+      );
+
+    append();
+    await settle();
+    expect(rows(container).slice(0, 2)).toEqual([
+      [0, 1, 2],
+      [3, 4],
+    ]);
+    expect(shares()).toEqual(above);
+    expect(rows(container).flat()).toHaveLength(12);
+
+    append();
+    instance.refresh();
+    expect(rows(container).slice(0, 2)).toEqual([
+      [0, 1, 2],
+      [3, 4],
+    ]);
+    expect(rows(container).flat()).toHaveLength(18);
+  });
+
   it("takes a picture's ratio once it has loaded", async () => {
     const { container, items } = gallery([1, 1, 1, 1, 1]);
     const image = items()[0].querySelector("img") as HTMLImageElement;
