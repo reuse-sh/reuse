@@ -85,14 +85,8 @@ export function bindCarouselControls(
     });
   }
 
-  function disable(element: HTMLElement, disabled: boolean) {
-    if ("disabled" in element)
-      (element as HTMLButtonElement).disabled = disabled;
-    else setAttribute(element, "aria-disabled", String(disabled));
-  }
-
-  function rtl() {
-    return document.defaultView?.getComputedStyle(viewport).direction === "rtl";
+  function rtl(element = viewport) {
+    return document.defaultView?.getComputedStyle(element).direction === "rtl";
   }
 
   function reduced() {
@@ -125,37 +119,55 @@ export function bindCarouselControls(
       button.setAttribute("aria-controls", id);
       const named =
         !button.hasAttribute("aria-label") && !button.textContent?.trim();
-      listen(button, "click", () =>
-        direction < 0 ? carousel.prev() : carousel.next(),
-      );
-      renders.push((state) => {
-        disable(button, !(direction < 0 ? state.canPrev : state.canNext));
+      const available = direction < 0 ? "canPrev" : "canNext";
+      const render = (state: CarouselState) => {
+        const disabled = !state[available];
+        if ("disabled" in button) {
+          const keepFocus = disabled && button.matches(":focus");
+          (button as HTMLButtonElement).disabled = disabled && !keepFocus;
+          if (keepFocus) setAttribute(button, "aria-disabled", "true");
+          else button.removeAttribute("aria-disabled");
+        } else setAttribute(button, "aria-disabled", String(disabled));
         if (named)
           setAttribute(
             button,
             "aria-label",
             direction < 0 ? strings.previous : strings.next,
           );
+      };
+      listen(button, "click", (event) => {
+        if (!carousel.getState()[available]) event.preventDefault();
+        else if (direction < 0) carousel.prev();
+        else carousel.next();
       });
+      listen(button, "blur", () => render(carousel.getState()));
+      renders.push(render);
     }
   }
 
   for (const container of find("[data-carousel-dots]")) {
     hiding.push(container);
-    keep(container, "data-re-static");
+    keep(container, "data-re-static", "role");
+    const namedRole = container.hasAttribute("role");
     const own = Array.from(container.querySelectorAll("button"));
     let dots: HTMLElement[] = own;
     let start = 0;
-    for (const dot of own) keep(dot, "aria-current", "hidden", "data-edge");
+    for (const dot of own)
+      keep(dot, "aria-current", "hidden", "data-edge", "tabindex");
     if (!own.length)
       cleanup.push(() => {
         for (const dot of dots) dot.remove();
       });
+    const dotOf = (target: EventTarget | null) =>
+      dots.indexOf(target as HTMLButtonElement);
     listen(container, "click", (event) => {
-      const page = dots.findIndex((dot) => dot.contains(event.target as Node));
+      const page = dotOf((event.target as Element).closest("button"));
       if (page >= 0) goToPage(page);
     });
-    renders.push((state) => {
+    const render = (
+      state: CarouselState,
+      focused = dots.findIndex((dot) => dot.matches(":focus")),
+    ) => {
       if (!own.length && dots.length !== state.pageCount) {
         for (const dot of dots) dot.remove();
         dots = Array.from({ length: state.pageCount }, () => {
@@ -166,14 +178,18 @@ export function bindCarouselControls(
         container.append(...dots);
       }
       const shown = Math.min(dotsWindow ?? dots.length, dots.length);
+      if (!namedRole)
+        setAttribute(container, "role", dots.length >= 3 ? "toolbar" : "group");
       const active = state.pageIndex;
+      const tabStop = focused < 0 ? active : focused;
       const margin = shown >= 3 ? 1 : 0;
-      if (active < start + margin) start = active - margin;
-      if (active > start + shown - 1 - margin)
-        start = active - shown + 1 + margin;
+      if (tabStop < start + margin) start = tabStop - margin;
+      if (tabStop > start + shown - 1 - margin)
+        start = tabStop - shown + 1 + margin;
       start = Math.max(0, Math.min(start, dots.length - shown));
       const end = start + shown;
       dots.forEach((dot, page) => {
+        setAttribute(dot, "tabindex", page === tabStop ? "0" : "-1");
         if (!own.length)
           setAttribute(dot, "aria-label", strings.goTo(page, dots.length));
         if (page === active) setAttribute(dot, "aria-current", "true");
@@ -193,7 +209,38 @@ export function bindCarouselControls(
         if (edge) setAttribute(dot, "data-edge", edge);
         else dot.removeAttribute("data-edge");
       });
+    };
+    listen(container, "keydown", (event) => {
+      const key = event as KeyboardEvent;
+      const page = dotOf(key.target);
+      if (
+        page < 0 ||
+        key.defaultPrevented ||
+        key.altKey ||
+        key.ctrlKey ||
+        key.metaKey
+      )
+        return;
+      const last = dots.length - 1;
+      const direction = rtl(container) ? -1 : 1;
+      const next = {
+        Home: 0,
+        End: last,
+        ArrowRight: Math.max(0, Math.min(last, page + direction)),
+        ArrowLeft: Math.max(0, Math.min(last, page - direction)),
+      }[key.key];
+      if (typeof next !== "number") return;
+      key.preventDefault();
+      render(carousel.getState(), next);
+      dots[next].focus({ preventScroll: true });
     });
+    listen(container, "focusin", (event) =>
+      render(carousel.getState(), dotOf(event.target)),
+    );
+    listen(container, "focusout", (event) =>
+      render(carousel.getState(), dotOf((event as FocusEvent).relatedTarget)),
+    );
+    renders.push(render);
   }
 
   for (const counter of find("[data-carousel-counter]")) {

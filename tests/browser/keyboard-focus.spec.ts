@@ -30,8 +30,9 @@ async function carouselPage(page: Page, loop = false) {
       "/modules/carousel/controls.js"
     );
     for (const id of ["a", "b"]) {
-      const strip = document.querySelector<HTMLElement>(`#${id}-strip`)!;
-      const root = strip.parentElement!;
+      const root = document.getElementById(id);
+      const strip = root?.querySelector<HTMLElement>(`#${id}-strip`);
+      if (!root || !strip) throw new Error("Missing carousel fixture");
       const carousel = createCarousel(strip, {
         loop,
         align: "start",
@@ -74,17 +75,18 @@ test("carousel keyboard shortcuts keep the focus visible and leave fields and ot
   await expect(page.locator("#b")).toHaveAttribute("data-index", "0");
   const field = page.locator("#a input");
   await field.fill("abc");
-  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft");
   await expect(field).toBeFocused();
   await expect
     .poll(() =>
       field.evaluate((input: HTMLInputElement) => input.selectionStart),
     )
-    .toBe(0);
+    .toBe(2);
 });
 
 test("Tab and Shift+Tab reveal clipped links in a looping carousel", async ({
   page,
+  browserName,
 }) => {
   await carouselPage(page, true);
   const strip = page.locator("#a-strip");
@@ -99,13 +101,13 @@ test("Tab and Shift+Tab reveal clipped links in a looping carousel", async ({
     ["Shift+Tab", 1],
     ["Shift+Tab", 0],
   ] as const) {
-    await page.keyboard.press(key);
+    await page.keyboard.press(browserName === "webkit" ? `Alt+${key}` : key);
     if (
       await page
         .locator("#a input")
         .evaluate((input) => input === document.activeElement)
     ) {
-      await page.keyboard.press(key);
+      await page.keyboard.press(browserName === "webkit" ? `Alt+${key}` : key);
     }
     await expect(links.nth(index)).toBeFocused();
     await visibleInside(links.nth(index), strip);
@@ -157,7 +159,13 @@ test("windowed carousel dots have one Tab stop and move focus before selection",
 }) => {
   await carouselPage(page);
   const root = page.locator("#a");
-  const dots = root.locator("[data-carousel-dots] button");
+  const row = root.locator("[data-carousel-dots]");
+  await row.evaluate((element) => {
+    const button = document.createElement("button");
+    button.textContent = "Before dots";
+    element.before(button);
+  });
+  const dots = row.locator("button");
   await page.locator("#a [data-carousel-next]").focus();
   await page.keyboard.press("Shift+Tab");
   await expect(dots.nth(0)).toBeFocused();
@@ -167,11 +175,11 @@ test("windowed carousel dots have one Tab stop and move focus before selection",
   await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
   await expect(root).toHaveAttribute("data-index", "0");
   await page.keyboard.press("Shift+Tab");
-  await expect(root.getByText("a photo 4")).toBeFocused();
+  await expect(root.getByRole("button", { name: "Before dots" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(dots.nth(0)).toBeFocused();
   await root.evaluate((el) => {
-    el.dir = "rtl";
+    el.setAttribute("dir", "rtl");
   });
   await page.keyboard.press("ArrowLeft");
   await expect(dots.nth(1)).toBeFocused();
@@ -182,7 +190,22 @@ test("windowed carousel dots have one Tab stop and move focus before selection",
   await expect(root.locator("[data-carousel-next]")).toBeFocused();
 });
 
-async function lightboxPage(page: Page, linked = false) {
+test("unbinding carousel controls restores the author's state", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  const root = page.locator("#b");
+  await root.dispatchEvent("unbind");
+  await expect(root.locator("[data-carousel-prev]")).toBeEnabled();
+  await expect(root.locator("[data-carousel-prev]")).not.toHaveAttribute(
+    "aria-controls",
+  );
+  const row = root.locator("[data-carousel-dots]");
+  await expect(row.locator("button")).toHaveCount(0);
+  await expect(row).not.toHaveAttribute("role");
+});
+
+async function lightboxPage(page: Page, linked = false, caption = "Caption") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mount(
     page,
@@ -193,33 +216,31 @@ async function lightboxPage(page: Page, linked = false) {
     ["carousel/styles.css", "lightbox/base.css", "lightbox/theme.css"],
   );
   await page.evaluate(
-    async ({ photos, linked }) => {
+    async ({ photos, linked, caption }) => {
       const { createLightbox } = await import("/modules/lightbox/index.js");
       const lightbox = createLightbox({ history: false });
+      const gallery = document.getElementById("gallery");
+      const opener = document.getElementById("opener");
+      if (!gallery || !opener) throw new Error("Missing lightbox fixture");
       if (linked) {
         const { createCarousel } = await import("/modules/carousel/index.js");
         const { connectCarousel } = await import(
           "/modules/lightbox/carousel.js"
         );
-        connectCarousel(
-          lightbox,
-          createCarousel(document.querySelector("#gallery")!),
-        );
+        connectCarousel(lightbox, createCarousel(gallery));
       }
       const items = photos.map((src, index) => ({
         src,
         width: 1200,
         height: 800,
-        caption: "Caption",
+        caption,
         focusTarget: document.querySelector<HTMLElement>(
           index ? "#second" : "#opener",
         ),
       }));
-      document
-        .querySelector("#opener")!
-        .addEventListener("click", () => lightbox.open(items));
+      opener.addEventListener("click", () => lightbox.open(items));
     },
-    { photos: [photo(0), photo(1)], linked },
+    { photos: [photo(0), photo(1)], linked, caption },
   );
   await page.locator("#opener").press("Enter");
   await expect(page.locator(".re-lightbox-close")).toBeFocused();
@@ -255,3 +276,29 @@ for (const linked of [false, true]) {
     await visibleInside(target, page.locator("#gallery"));
   });
 }
+
+test("lightbox Tab includes a scrollable caption as its final action", async ({
+  page,
+}) => {
+  await lightboxPage(page, false, "A description for the photo. ".repeat(120));
+  const viewport = page.locator(".re-lightbox-viewport");
+  await viewport.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator(".re-lightbox-caption")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(viewport).toBeFocused();
+});
+
+test("lightbox returns focus to another visible action if the opener disappears", async ({
+  page,
+}) => {
+  await lightboxPage(page);
+  await page.locator("#opener").evaluate((opener) => {
+    (opener as HTMLElement).hidden = true;
+  });
+  await page.locator("#second").evaluate((tile) => {
+    (tile as HTMLElement).hidden = true;
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#outside")).toBeFocused();
+});

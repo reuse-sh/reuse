@@ -875,6 +875,42 @@ function isHTMLElement(value: unknown): value is HTMLElement {
   );
 }
 
+const focusControls =
+  "[href],button,input,select,textarea,iframe,summary,[tabindex],[contenteditable],audio[controls],video[controls]";
+
+function usableFocus(element: HTMLElement) {
+  return (
+    !element.matches(":disabled") &&
+    !element.closest("[inert],dialog[open]")?.hasAttribute("inert") &&
+    element.checkVisibility?.({ visibilityProperty: true }) !== false
+  );
+}
+
+function focusOrder(root: ParentNode) {
+  const elements = [...root.querySelectorAll<HTMLElement>(focusControls)];
+  return elements
+    .filter(
+      (element) =>
+        (element.tabIndex >= 0 ||
+          (!element.hasAttribute("tabindex") && element.isContentEditable)) &&
+        usableFocus(element) &&
+        (!element.matches("input[type=radio][name]:not(:checked)") ||
+          !elements.some(
+            (other) =>
+              other.matches("input[type=radio]:checked") &&
+              (other as HTMLInputElement).name ===
+                (element as HTMLInputElement).name &&
+              (other as HTMLInputElement).form ===
+                (element as HTMLInputElement).form,
+          )),
+    )
+    .sort(
+      (a, b) =>
+        (a.tabIndex > 0 ? a.tabIndex : Infinity) -
+        (b.tabIndex > 0 ? b.tabIndex : Infinity),
+    );
+}
+
 function resolveOrigin(origin: LightboxItem["origin"]) {
   return (typeof origin === "function" ? origin() : origin) ?? null;
 }
@@ -3279,21 +3315,21 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function returnFocus(s: Session) {
     const origin = originOf(state.index);
-    const tile = origin && rendered(origin) ? origin : null;
+    const doc = s.dialog.ownerDocument;
+    const win = doc.defaultView;
     const quiet = s.input === "pointer";
     const options: FocusOptions = { preventScroll: true };
     if (s.input) options.focusVisible = !quiet;
-    for (const target of new Set([
-      resolveOrigin(items[state.index]?.focusTarget),
-      tile,
-      tile?.closest<HTMLElement>("a[href], button"),
-      s.previousFocus,
-    ])) {
+    const focus = (target: HTMLElement | null | undefined) => {
       if (
-        !target?.isConnected ||
-        target.ownerDocument !== s.dialog.ownerDocument
+        !win ||
+        !target ||
+        target.ownerDocument !== doc ||
+        !usableFocus(target)
       )
-        continue;
+        return false;
+      const rect = rendered(target);
+      if (!rect || !visibleCrop(target, rect, win)) return false;
       // Firefox's dialog close already restored focus here without a ring, and focus() on the
       // focused element changes nothing.
       if (
@@ -3305,14 +3341,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const before = target.ownerDocument.activeElement;
       target.focus(options);
       const active = target.ownerDocument.activeElement;
-      if (active !== target) {
-        if (active !== before) return true;
-        continue;
-      }
+      if (active !== target) return active !== before;
       if (quiet) quietFocus(target);
       return true;
-    }
-    return false;
+    };
+    return (
+      [
+        ...new Set([
+          resolveOrigin(items[state.index]?.focusTarget),
+          origin,
+          origin?.closest<HTMLElement>("a[href], button"),
+          s.previousFocus,
+        ]),
+      ].some(focus) || focusOrder(doc).some(focus)
+    );
   }
 
   // Some browsers ignore focusVisible or show the ring again on a repeated Escape.
@@ -5149,12 +5191,28 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       (event) => {
         s.openingFocus = null;
         chromeInput(s, { type: "key" });
+        if (event.defaultPrevented) return;
         if (
-          event.defaultPrevented ||
-          (isElement(event.target) &&
-            event.target.closest(
-              "input,textarea,select,[contenteditable=true],[data-lightbox-interactive]",
-            ))
+          event.key === "Tab" &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey
+        ) {
+          caption.tabIndex =
+            caption.scrollHeight > caption.clientHeight ? 0 : -1;
+          const order = focusOrder(dialog);
+          const edge = event.shiftKey ? order[0] : order.at(-1);
+          if (doc.activeElement === edge) {
+            event.preventDefault();
+            (event.shiftKey ? order.at(-1) : order[0])?.focus();
+          }
+          return;
+        }
+        if (
+          isElement(event.target) &&
+          event.target.closest(
+            "input,textarea,select,[contenteditable=true],[data-lightbox-interactive]",
+          )
         )
           return;
         if (
@@ -5309,7 +5367,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       },
       { signal: abort.signal },
     );
-    const opening = closeButton ?? viewport;
+    const opening =
+      closeButton && usableFocus(closeButton) ? closeButton : viewport;
     // Firefox gives keyboard-activated links a click detail of 1 and an empty pointerType.
     const pointerOpen =
       opener !== undefined &&

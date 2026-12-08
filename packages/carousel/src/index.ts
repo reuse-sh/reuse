@@ -1946,21 +1946,27 @@ export function createCarousel(
   };
   bindWheel();
   cleanup.push(() => viewport.removeEventListener("wheel", onWheel));
+  const slideContaining = (target: Node) =>
+    slides.findIndex((slide) => slide.contains(target));
   listen(viewport, "keydown", (event) => {
     const key = event as KeyboardEvent;
     const target = key.target as HTMLElement;
     if (
       !enabled ||
+      taken ||
       key.defaultPrevented ||
+      target.closest(".re-carousel") !== viewport ||
+      key.composedPath()[0] !== target ||
       key.altKey ||
       key.ctrlKey ||
       key.metaKey ||
       target.closest(
-        "input, textarea, select, [contenteditable], [role=slider]",
+        "input, textarea, select, [contenteditable], [data-lightbox-interactive], [data-carousel-dots], [role=toolbar], [role=slider], [role=tablist], [role=menu], [role=listbox], [role=combobox], [role=grid], [role=tree], [role=spinbutton]",
       )
     ) {
       return;
     }
+    const before = state.index;
     if (key.key === "Home") announced(() => goTo(0));
     else if (key.key === "End") announced(() => goTo(slides.length - 1));
     else if (key.key === (rtl ? "ArrowLeft" : "ArrowRight"))
@@ -1969,6 +1975,8 @@ export function createCarousel(
       announced(() => step(-1));
     else return;
     key.preventDefault();
+    if (state.index !== before && slideContaining(target) >= 0)
+      viewport.focus({ preventScroll: true });
   });
   listen(viewport, "pointerenter", () => internalHold("hover", true));
   listen(viewport, "pointerleave", () => internalHold("hover", false));
@@ -1976,7 +1984,25 @@ export function createCarousel(
     const focused = event.composedPath()[0] as Element;
     internalHold("focus", focused.matches(":focus-visible"));
   };
-  listen(viewport, "focusin", holdFocus);
+  listen(viewport, "focusin", (event) => {
+    holdFocus(event);
+    const { target, relatedTarget } = event as FocusEvent;
+    if (
+      !enabled ||
+      taken ||
+      !(target instanceof window.HTMLElement) ||
+      target === viewport ||
+      (relatedTarget instanceof window.Element &&
+        relatedTarget.closest("dialog:not([open])"))
+    )
+      return;
+    const index = slideContaining(target);
+    if (index < 0 || pendingIndex === index) return;
+    const strip = viewport.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    if (item.right <= strip.left || item.left >= strip.right)
+      goTo(index, "instant");
+  });
   listen(viewport, "keyup", holdFocus);
   listen(viewport, "focusout", (event) => {
     const next = (event as FocusEvent).relatedTarget as Node | null;
