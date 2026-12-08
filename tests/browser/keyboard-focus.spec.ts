@@ -1,0 +1,257 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { mount, photo } from "./harness";
+
+async function carouselPage(page: Page, loop = false) {
+  if (!loop) await page.emulateMedia({ reducedMotion: "reduce" });
+  await mount(
+    page,
+    ["a", "b"]
+      .map(
+        (id) => `<section id="${id}">
+      <div id="${id}-strip" style="width: 645px">
+        ${Array.from({ length: 4 }, (_, i) => `<div data-carousel-slide><a href="#photo">${id} photo ${i + 1}</a>${i === 0 ? '<input aria-label="Edit caption">' : ""}</div>`).join("")}
+      </div>
+      <button data-carousel-prev>Previous</button>
+      <div data-carousel-dots aria-label="Choose a photo"></div>
+      <button data-carousel-next>Next</button>
+    </section>`,
+      )
+      .join(""),
+    ["carousel/styles.css"],
+  );
+  // Like the gallery, use a programmatically scrollable strip whose looped slides are translated.
+  await page.addStyleTag({
+    content:
+      ".re-carousel { gap: 24px; overflow-y: hidden } .re-carousel [data-carousel-slide] > a { display: block; width: 100%; height: 100px }",
+  });
+  await page.evaluate(async (loop) => {
+    const { createCarousel } = await import("/modules/carousel/index.js");
+    const { bindCarouselControls } = await import(
+      "/modules/carousel/controls.js"
+    );
+    for (const id of ["a", "b"]) {
+      const strip = document.querySelector<HTMLElement>(`#${id}-strip`)!;
+      const root = strip.parentElement!;
+      const carousel = createCarousel(strip, {
+        loop,
+        align: "start",
+        moveMotion: loop ? "spring" : "native",
+      });
+      const unbind = bindCarouselControls(root, carousel, { dotsWindow: 2 });
+      carousel.subscribe((state) => {
+        root.dataset.index = String(state.index);
+      });
+      root.dataset.index = String(carousel.getState().index);
+      root.addEventListener("unbind", unbind);
+    }
+  }, loop);
+}
+
+async function visibleInside(control: Locator, viewport: Locator) {
+  const box = await viewport.boundingBox();
+  expect(box).toBeTruthy();
+  await expect
+    .poll(async () => {
+      const target = await control.boundingBox();
+      return Boolean(
+        target &&
+          box &&
+          target.x < box.x + box.width &&
+          target.x + target.width > box.x,
+      );
+    })
+    .toBe(true);
+}
+
+test("carousel keyboard shortcuts keep the focus visible and leave fields and other instances alone", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  await page.getByText("a photo 1").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#a")).toHaveAttribute("data-index", "1");
+  await expect(page.locator("#a-strip")).toBeFocused();
+  await expect(page.locator("#b")).toHaveAttribute("data-index", "0");
+  const field = page.locator("#a input");
+  await field.fill("abc");
+  await page.keyboard.press("Home");
+  await expect(field).toBeFocused();
+  await expect
+    .poll(() =>
+      field.evaluate((input: HTMLInputElement) => input.selectionStart),
+    )
+    .toBe(0);
+});
+
+test("Tab and Shift+Tab reveal clipped links in a looping carousel", async ({
+  page,
+}) => {
+  await carouselPage(page, true);
+  const strip = page.locator("#a-strip");
+  await strip.focus();
+  const links = strip.getByRole("link");
+  for (const [key, index] of [
+    ["Tab", 0],
+    ["Tab", 1],
+    ["Tab", 2],
+    ["Tab", 3],
+    ["Shift+Tab", 2],
+    ["Shift+Tab", 1],
+    ["Shift+Tab", 0],
+  ] as const) {
+    await page.keyboard.press(key);
+    if (
+      await page
+        .locator("#a input")
+        .evaluate((input) => input === document.activeElement)
+    ) {
+      await page.keyboard.press(key);
+    }
+    await expect(links.nth(index)).toBeFocused();
+    await visibleInside(links.nth(index), strip);
+  }
+  await expect(page.locator("#b")).toHaveAttribute("data-index", "0");
+});
+
+test("carousel reveals a focused loop slide when native focus does not scroll", async ({
+  page,
+}) => {
+  await carouselPage(page, true);
+  const strip = page.locator("#a-strip");
+  const link = strip.getByText("a photo 4");
+  await link.evaluate((element: HTMLElement) =>
+    element.focus({ preventScroll: true }),
+  );
+  await expect(link).toBeFocused();
+  await visibleInside(link, strip);
+});
+
+test("carousel endpoint arrows retain focus and skip unavailable arrows on re-entry", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  const next = page.locator("#a [data-carousel-next]");
+  const previous = page.locator("#a [data-carousel-prev]");
+  await expect(previous).toBeDisabled();
+  await next.focus();
+  for (const key of ["Enter", "Space", "Enter", "Enter"])
+    await page.keyboard.press(key);
+  await expect(page.locator("#a")).toHaveAttribute("data-index", "3");
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#b-strip")).toBeFocused();
+  await expect
+    .poll(() => next.evaluate((button: HTMLButtonElement) => button.disabled))
+    .toBe(true);
+  await previous.focus();
+  for (const key of ["Space", "Enter", "Space", "Space"])
+    await page.keyboard.press(key);
+  await expect(page.locator("#a")).toHaveAttribute("data-index", "0");
+  await expect(previous).toBeFocused();
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+});
+
+test("windowed carousel dots have one Tab stop and move focus before selection", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  const root = page.locator("#a");
+  const dots = root.locator("[data-carousel-dots] button");
+  await page.locator("#a [data-carousel-next]").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dots.nth(0)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(dots.nth(3)).toBeFocused();
+  await expect(dots.nth(3)).toBeVisible();
+  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect(root).toHaveAttribute("data-index", "0");
+  await page.keyboard.press("Shift+Tab");
+  await expect(root.getByText("a photo 4")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dots.nth(0)).toBeFocused();
+  await root.evaluate((el) => {
+    el.dir = "rtl";
+  });
+  await page.keyboard.press("ArrowLeft");
+  await expect(dots.nth(1)).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(root).toHaveAttribute("data-index", "1");
+  await expect(dots.nth(1)).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Tab");
+  await expect(root.locator("[data-carousel-next]")).toBeFocused();
+});
+
+async function lightboxPage(page: Page, linked = false) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mount(
+    page,
+    `<div id="gallery" style="width: 320px; display:flex; overflow: hidden">
+      <button data-carousel-slide id="opener" style="flex:none;width:320px">Photo 1</button>
+      <button data-carousel-slide id="second" style="flex:none;width:320px">Photo 2</button>
+    </div><button id="outside">Outside</button>`,
+    ["carousel/styles.css", "lightbox/base.css", "lightbox/theme.css"],
+  );
+  await page.evaluate(
+    async ({ photos, linked }) => {
+      const { createLightbox } = await import("/modules/lightbox/index.js");
+      const lightbox = createLightbox({ history: false });
+      if (linked) {
+        const { createCarousel } = await import("/modules/carousel/index.js");
+        const { connectCarousel } = await import(
+          "/modules/lightbox/carousel.js"
+        );
+        connectCarousel(
+          lightbox,
+          createCarousel(document.querySelector("#gallery")!),
+        );
+      }
+      const items = photos.map((src, index) => ({
+        src,
+        width: 1200,
+        height: 800,
+        caption: "Caption",
+        focusTarget: document.querySelector<HTMLElement>(
+          index ? "#second" : "#opener",
+        ),
+      }));
+      document
+        .querySelector("#opener")!
+        .addEventListener("click", () => lightbox.open(items));
+    },
+    { photos: [photo(0), photo(1)], linked },
+  );
+  await page.locator("#opener").press("Enter");
+  await expect(page.locator(".re-lightbox-close")).toBeFocused();
+}
+
+test("lightbox Tab wraps directly in both directions and keeps background inert", async ({
+  page,
+}) => {
+  await lightboxPage(page);
+  const viewport = page.locator(".re-lightbox-viewport");
+  const last = page.locator(".re-lightbox-next");
+  await viewport.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(viewport).toBeFocused();
+  await page
+    .locator("#outside")
+    .evaluate((button: HTMLElement) => button.focus());
+  await expect(viewport).toBeFocused();
+});
+
+for (const linked of [false, true]) {
+  test(`lightbox Escape returns to the visible ${linked ? "linked photo" : "opener when the current photo is clipped"}`, async ({
+    page,
+  }) => {
+    await lightboxPage(page, linked);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog")).toHaveCount(0);
+    const target = page.locator(linked ? "#second" : "#opener");
+    await expect(target).toBeFocused();
+    await visibleInside(target, page.locator("#gallery"));
+  });
+}
