@@ -23,7 +23,7 @@ export interface JustifiedGalleryOptions {
 }
 
 export interface JustifiedGallery {
-  /** Read the items, their proportions and the sizes again, and lay out from scratch. */
+  /** Read the items, their proportions and the sizes again, and lay out from scratch; items appended since keep the rows above them. */
   refresh(): void;
   destroy(): void;
 }
@@ -88,6 +88,8 @@ interface Layout {
   rows: Row[];
   metrics: RowMetrics;
   scrollbars: number;
+  /** The first item of the rows broken when items were first appended since a layout from scratch, or 0. */
+  appended: number;
 }
 
 function media(item: HTMLElement): Element | null {
@@ -212,13 +214,24 @@ export function createJustifiedGallery(
   }
 
   // A child out of the flow (a spinner, an overlay) takes no place in a row.
-  const readItems = () =>
-    Array.from(container.children).filter((child): child is HTMLElement => {
+  // A row the controller hid is read without its mark, so a child the page
+  // hid as well stays out.
+  const readItems = () => {
+    const children = Array.from(container.children);
+    const marked = children.flatMap((child) => {
+      const value = child.getAttribute(HIDDEN);
+      return value === null ? [] : [{ child, value }];
+    });
+    for (const { child } of marked) child.removeAttribute(HIDDEN);
+    const items = children.filter((child): child is HTMLElement => {
       if (!(child instanceof view.HTMLElement)) return false;
       const styles = view.getComputedStyle(child);
       if (/^(absolute|fixed)$/.test(styles.position)) return false;
-      return child.hasAttribute(HIDDEN) || styles.display !== "none";
+      return styles.display !== "none";
     });
+    for (const { child, value } of marked) child.setAttribute(HIDDEN, value);
+    return items;
+  };
 
   // Once the page sets the ratio itself, it is the page's from then on, even
   // when it later sets a value the controller once wrote.
@@ -297,6 +310,44 @@ export function createJustifiedGallery(
         ratios[index] === current.ratios[index],
     );
 
+  // Items added after the last ones are broken into rows from the last row
+  // on. The rows above keep their pictures, so a page appended under the
+  // reader does not move what they are looking at, and neither does an
+  // appended picture that gets its proportions when it loads.
+  const appendedFrom = (
+    items: HTMLElement[],
+    ratios: number[],
+    metrics: RowMetrics,
+    fresh: boolean,
+  ): number => {
+    const last = current?.rows.at(-1);
+    if (
+      !current ||
+      !last ||
+      items.length < current.items.length ||
+      current.metrics.width !== metrics.width ||
+      current.metrics.gap !== metrics.gap ||
+      current.metrics.rowHeight !== metrics.rowHeight
+    ) {
+      return 0;
+    }
+    let first = 0;
+    while (
+      first < current.items.length &&
+      items[first] === current.items[first] &&
+      ratios[first] === current.ratios[first]
+    ) {
+      first++;
+    }
+    if (first === current.items.length) {
+      return items.length > first ? last.start : 0;
+    }
+    // An appended picture that gets its proportions later is broken again
+    // from its own row.
+    if (fresh || current.appended === 0 || first < current.appended) return 0;
+    return current.rows.find((row) => row.end > first)?.start ?? 0;
+  };
+
   const layout = (fresh: boolean) => {
     if (destroyed) return;
     for (const item of [...owned.keys()]) {
@@ -318,8 +369,23 @@ export function createJustifiedGallery(
     const unchanged = !fresh && sameContent(items, ratios);
     const sameHeight = current?.metrics.rowHeight === metrics.rowHeight;
     const kept = unchanged && sameHeight ? current : undefined;
+    const from = appendedFrom(items, ratios, metrics, fresh);
     let rows: Row[];
-    if (kept && rowsHold(kept.rows, ratios, metrics)) {
+    if (current && from > 0) {
+      rows = [
+        ...current.rows.filter((row) => row.end <= from),
+        ...breakRows(ratios.slice(from), metrics, lastRow).map((row) => ({
+          ...row,
+          start: row.start + from,
+          end: row.end + from,
+        })),
+      ];
+    } else if (
+      kept &&
+      ((kept.metrics.width === metrics.width &&
+        kept.metrics.gap === metrics.gap) ||
+        rowsHold(kept.rows, ratios, metrics))
+    ) {
       rows = kept.rows;
     } else {
       const optimal = breakRows(ratios, metrics, lastRow);
@@ -348,7 +414,19 @@ export function createJustifiedGallery(
         rows = optimal;
       }
     }
-    const next = { items, ratios, rows, metrics, scrollbars };
+    const next = {
+      items,
+      ratios,
+      rows,
+      metrics,
+      scrollbars,
+      appended:
+        current && from > 0
+          ? current.appended || from
+          : kept && rows === kept.rows
+            ? kept.appended
+            : 0,
+    };
     if (kept && rows === kept.rows) {
       if (kept.metrics.gap !== metrics.gap) {
         container.style.setProperty(COLUMN_GAP, `${metrics.gap}px`);

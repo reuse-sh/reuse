@@ -131,6 +131,57 @@ describe("createJustifiedGallery", () => {
     expect(extra.style.getPropertyValue("--re-justified-share")).not.toBe("");
   });
 
+  it("keeps the rows above the last one when items are appended", async () => {
+    // On their own these break 3, 1 and 2; twice over, 3 and 2 from the top.
+    // A panorama alone is shorter than the range allows, so the rows do not
+    // hold and a layout at the same width must not take that for a reason to
+    // break them again.
+    const page = [1.5, 1.5, 2.4, 6, 1, 6];
+    expect(
+      breakRows([...page, ...page], {
+        width: 1000,
+        gap: 8,
+        rowHeight: 240,
+        tolerance: 0.25,
+      })[1].end,
+    ).toBe(5);
+    const { container, items } = gallery(page);
+    const instance = createJustifiedGallery(container);
+    expect(rows(container)).toEqual([[0, 1, 2], [3], [4, 5]]);
+    const shares = () =>
+      items()
+        .slice(0, 4)
+        .map((item) => item.style.getPropertyValue("--re-justified-share"));
+    const above = shares();
+    const append = () =>
+      container.append(
+        ...items()
+          .slice(0, page.length)
+          .map((item) => {
+            const copy = item.cloneNode(true) as HTMLElement;
+            copy.removeAttribute("style");
+            copy.removeAttribute("data-re-justified-row");
+            return copy;
+          }),
+      );
+
+    append();
+    await settle();
+    expect(rows(container).slice(0, 2)).toEqual([[0, 1, 2], [3]]);
+    expect(shares()).toEqual(above);
+    expect(rows(container).flat()).toHaveLength(12);
+
+    // A picture that loads at the same width changes nothing.
+    items()[8].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(shares()).toEqual(above);
+
+    append();
+    instance.refresh();
+    expect(rows(container).slice(0, 2)).toEqual([[0, 1, 2], [3]]);
+    expect(rows(container).flat()).toHaveLength(18);
+  });
+
   it("takes a picture's ratio once it has loaded", async () => {
     const { container, items } = gallery([1, 1, 1, 1, 1]);
     const image = items()[0].querySelector("img") as HTMLImageElement;
@@ -160,6 +211,87 @@ describe("createJustifiedGallery", () => {
       item.hasAttribute("data-re-justified-hidden"),
     );
     expect(hidden).toHaveLength(items().length - first.length);
+  });
+
+  it("keeps the rows above when an appended picture loads later", async () => {
+    const { container, items } = gallery([1.5, 1.5, 2.4, 2]);
+    createJustifiedGallery(container);
+    expect(rows(container)).toEqual([[0, 1, 2], [3]]);
+    const more = Array.from({ length: 3 }, () => {
+      const item = document.createElement("figure");
+      item.append(document.createElement("img"));
+      return item;
+    });
+    container.append(...more);
+    await settle();
+    expect(rows(container)[0]).toEqual([0, 1, 2]);
+    for (const item of more) {
+      const image = item.querySelector("img") as HTMLImageElement;
+      Object.defineProperty(image, "naturalWidth", { get: () => 6000 });
+      Object.defineProperty(image, "naturalHeight", { get: () => 1000 });
+    }
+    more[0].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(items()[4].style.getPropertyValue("--re-ratio")).toBe("6");
+    expect(rows(container)[0]).toEqual([0, 1, 2]);
+  });
+
+  it("keeps the rows above when a picture of an earlier page loads after the next", async () => {
+    const page = [1.5, 1.5, 2.4, 6, 1, 6];
+    const { container, items } = gallery(page);
+    const instance = createJustifiedGallery(container);
+    const appendBlank = (count: number) => {
+      const more = Array.from({ length: count }, () => {
+        const item = document.createElement("figure");
+        item.append(document.createElement("img"));
+        return item;
+      });
+      container.append(...more);
+      return more;
+    };
+    const second = appendBlank(6);
+    await settle();
+    appendBlank(1);
+    await settle();
+    const above = rows(container).slice(0, 2);
+    expect(above).toEqual([[0, 1, 2], [3]]);
+    second.forEach((item, index) => {
+      const image = item.querySelector("img") as HTMLImageElement;
+      Object.defineProperty(image, "naturalWidth", {
+        get: () => page[index] * 1000,
+      });
+      Object.defineProperty(image, "naturalHeight", { get: () => 1000 });
+    });
+    second[0].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(items()[6].style.getPropertyValue("--re-ratio")).toBe("1.5");
+    expect(rows(container).slice(0, 2)).toEqual(above);
+
+    // An explicit refresh after a ratio the page changed lays out anew.
+    items()[11].style.setProperty("--re-ratio", "6");
+    instance.refresh();
+    expect(rows(container)[1]).toEqual([3, 4]);
+  });
+
+  it("leaves out an item in a hidden row that the page hid too", () => {
+    const style = document.createElement("style");
+    style.textContent = `.re-justified > [data-re-justified-hidden] { display: none; }
+      .filtered figure:last-child { display: none; }`;
+    document.head.append(style);
+    const { container, items } = gallery([...shapes, ...shapes]);
+    const instance = createJustifiedGallery(container, { maxRows: 1 });
+    const counts = () =>
+      items()
+        .slice(0, -1)
+        .map((item) => item.style.getPropertyValue("--re-justified-count"));
+    document.body.classList.add("filtered");
+    instance.refresh();
+    const refreshed = counts();
+    instance.destroy();
+    createJustifiedGallery(container, { maxRows: 1 });
+    expect(refreshed).toEqual(counts());
+    document.body.classList.remove("filtered");
+    style.remove();
   });
 
   it("does not hide the only row for hide", () => {
