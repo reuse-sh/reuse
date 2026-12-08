@@ -132,8 +132,11 @@ describe("createJustifiedGallery", () => {
   });
 
   it("keeps the rows above the last one when items are appended", async () => {
-    // On their own these break 3, 2 and 1; twice over, 3 and 3 from the top.
-    const page = [1.5, 1.5, 1.5, 1.5, 2.4, 1];
+    // On their own these break 3, 1 and 2; twice over, 3 and 2 from the top.
+    // A panorama alone is shorter than the range allows, so the rows do not
+    // hold and a layout at the same width must not take that for a reason to
+    // break them again.
+    const page = [1.5, 1.5, 2.4, 6, 1, 6];
     expect(
       breakRows([...page, ...page], {
         width: 1000,
@@ -141,13 +144,13 @@ describe("createJustifiedGallery", () => {
         rowHeight: 240,
         tolerance: 0.25,
       })[1].end,
-    ).toBe(6);
+    ).toBe(5);
     const { container, items } = gallery(page);
     const instance = createJustifiedGallery(container);
-    expect(rows(container)).toEqual([[0, 1, 2], [3, 4], [5]]);
+    expect(rows(container)).toEqual([[0, 1, 2], [3], [4, 5]]);
     const shares = () =>
       items()
-        .slice(0, 5)
+        .slice(0, 4)
         .map((item) => item.style.getPropertyValue("--re-justified-share"));
     const above = shares();
     const append = () =>
@@ -164,19 +167,18 @@ describe("createJustifiedGallery", () => {
 
     append();
     await settle();
-    expect(rows(container).slice(0, 2)).toEqual([
-      [0, 1, 2],
-      [3, 4],
-    ]);
+    expect(rows(container).slice(0, 2)).toEqual([[0, 1, 2], [3]]);
     expect(shares()).toEqual(above);
     expect(rows(container).flat()).toHaveLength(12);
 
+    // A picture that loads at the same width changes nothing.
+    items()[8].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(shares()).toEqual(above);
+
     append();
     instance.refresh();
-    expect(rows(container).slice(0, 2)).toEqual([
-      [0, 1, 2],
-      [3, 4],
-    ]);
+    expect(rows(container).slice(0, 2)).toEqual([[0, 1, 2], [3]]);
     expect(rows(container).flat()).toHaveLength(18);
   });
 

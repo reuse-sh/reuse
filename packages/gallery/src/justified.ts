@@ -355,7 +355,12 @@ export function createJustifiedGallery(
     let rows: Row[];
     if (appended) {
       rows = appended;
-    } else if (kept && rowsHold(kept.rows, ratios, metrics)) {
+    } else if (
+      kept &&
+      ((kept.metrics.width === metrics.width &&
+        kept.metrics.gap === metrics.gap) ||
+        rowsHold(kept.rows, ratios, metrics))
+    ) {
       rows = kept.rows;
     } else {
       const optimal = breakRows(ratios, metrics, lastRow);
