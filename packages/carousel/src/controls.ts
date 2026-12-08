@@ -152,9 +152,20 @@ export function bindCarouselControls(
     const own = Array.from(container.querySelectorAll("button"));
     let dots = own;
     let start = 0;
-    const authorHidden = new Set(own.filter((dot) => dot.hidden));
     const usable = (dot: HTMLButtonElement) =>
-      !authorHidden.has(dot) && !dot.matches(":disabled, [aria-disabled=true]");
+      (dotsWindow !== undefined || !dot.hidden) &&
+      !dot.matches(":disabled, [aria-disabled=true]");
+    function nearestUsable(page: number) {
+      let nearest = -1;
+      for (const [index, dot] of dots.entries()) {
+        if (
+          usable(dot) &&
+          (nearest < 0 || Math.abs(index - page) < Math.abs(nearest - page))
+        )
+          nearest = index;
+      }
+      return nearest;
+    }
     for (const dot of own)
       keep(dot, "aria-current", "hidden", "data-edge", "tabindex");
     if (!own.length)
@@ -188,12 +199,14 @@ export function bindCarouselControls(
       const tabStop =
         dots[preferred] && usable(dots[preferred])
           ? preferred
-          : dots.findIndex(usable);
-      const reveal = tabStop < 0 ? active : tabStop;
+          : nearestUsable(preferred);
+      const reveal = focused < 0 ? active : focused;
       const margin = shown >= 3 ? 1 : 0;
       if (reveal < start + margin) start = reveal - margin;
       if (reveal > start + shown - 1 - margin)
         start = reveal - shown + 1 + margin;
+      if (tabStop >= 0)
+        start = Math.max(tabStop - shown + 1, Math.min(start, tabStop));
       start = Math.max(0, Math.min(start, dots.length - shown));
       const end = start + shown;
       dots.forEach((dot, page) => {
@@ -203,7 +216,7 @@ export function bindCarouselControls(
         if (page === active) setAttribute(dot, "aria-current", "true");
         else dot.removeAttribute("aria-current");
         if (dotsWindow === undefined) return;
-        dot.hidden = authorHidden.has(dot) || page < start || page >= end;
+        dot.hidden = page < start || page >= end;
         const edge =
           page === active
             ? null
@@ -229,20 +242,31 @@ export function bindCarouselControls(
         key.metaKey
       )
         return;
-      const stops = dots.filter(usable);
-      const at = stops.indexOf(dots[page]);
-      const last = stops.length - 1;
-      const direction = rtl(container) ? -1 : 1;
-      const next = {
-        Home: 0,
-        End: last,
-        ArrowRight: Math.max(0, Math.min(last, at + direction)),
-        ArrowLeft: Math.max(0, Math.min(last, at - direction)),
-      }[key.key];
-      const target = typeof next === "number" ? stops[next] : undefined;
-      if (!target) return;
+      const { key: pressed } = key;
+      if (
+        pressed !== "Home" &&
+        pressed !== "End" &&
+        pressed !== "ArrowLeft" &&
+        pressed !== "ArrowRight"
+      )
+        return;
+      const direction =
+        pressed === "Home" ||
+        (pressed !== "End" && (pressed === "ArrowRight") !== rtl(container))
+          ? 1
+          : -1;
+      let next =
+        pressed === "Home"
+          ? 0
+          : pressed === "End"
+            ? dots.length - 1
+            : page + direction;
+      while (next >= 0 && next < dots.length && !usable(dots[next]))
+        next += direction;
       key.preventDefault();
-      render(carousel.getState(), dots.indexOf(target));
+      const target = dots[next];
+      if (!target) return;
+      render(carousel.getState(), next);
       target.focus();
     });
     listen(container, "focusin", (event) =>

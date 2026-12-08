@@ -14,7 +14,7 @@ node scripts/measure-native.mjs imported every native entry without React or a b
 
 ## Reproduced defects and fixes
 
-Keyboard focus handling raises the matching minified browser entries from 2.92 to 3.30 KiB gzip for Carousel controls and from 42.10 to 42.69 KiB gzip for Lightbox. The main Carousel entry stays within its existing budget, moving from 9.99 to 10.22 KiB gzip. Measured with the repository's browser build script.
+Keyboard focus handling raises the matching minified browser entries from 2.92 to 3.34 KiB gzip for Carousel controls and from 42.10 to 42.70 KiB gzip for Lightbox. The main Carousel entry stays within its existing budget, moving from 9.99 to 10.22 KiB gzip. Measured with the repository's browser build script.
 
 The page carousel used to scroll when the lightbox settled on a slide that was already visible or closed onto it. The visibility check adds 81 gzip bytes to the standalone `carousel-link.js` build, from 283 to 364 bytes. The bundle budget is 0.36 KiB.
 

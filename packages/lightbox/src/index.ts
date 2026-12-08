@@ -5243,10 +5243,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           return;
         }
         if (
-          isElement(event.target) &&
-          event.target.closest(
-            "input,textarea,select,[contenteditable=true],[data-lightbox-interactive]",
-          )
+          (event.target === caption &&
+            caption.scrollHeight > caption.clientHeight) ||
+          (isElement(event.target) &&
+            event.target.closest(
+              "input,textarea,select,[contenteditable=true],[data-lightbox-interactive]",
+            ))
         )
           return;
         if (

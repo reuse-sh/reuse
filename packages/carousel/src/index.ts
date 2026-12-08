@@ -1953,19 +1953,22 @@ export function createCarousel(
     const target = key.target as HTMLElement;
     if (
       !enabled ||
-      taken ||
       key.defaultPrevented ||
-      target.closest(".re-carousel") !== viewport ||
-      key.composedPath()[0] !== target ||
       key.altKey ||
       key.ctrlKey ||
-      key.metaKey ||
-      target.closest(
-        "input, textarea, select, [contenteditable], [data-lightbox-interactive], [data-carousel-dots], [role=toolbar], [role=slider], [role=tablist], [role=menu], [role=listbox], [role=combobox], [role=grid], [role=tree], [role=spinbutton]",
-      )
-    ) {
+      key.metaKey
+    )
       return;
-    }
+    const owner = key
+      .composedPath()
+      .find(
+        (node) =>
+          node instanceof window.Element &&
+          node.matches(
+            ".re-carousel, input, textarea, select, [contenteditable], [data-lightbox-interactive], [data-carousel-dots], [role=toolbar], [role=slider], [role=tablist], [role=menu], [role=listbox], [role=combobox], [role=grid], [role=tree], [role=spinbutton]",
+          ),
+      );
+    if (owner !== viewport) return;
     const before = state.index;
     if (key.key === "Home") announced(() => goTo(0));
     else if (key.key === "End") announced(() => goTo(slides.length - 1));

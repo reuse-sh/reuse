@@ -1,7 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { mount, photo } from "./harness";
+import { framesUntilIdle, mount, photo } from "./harness";
 
-async function carouselPage(page: Page, loop = false, authored = false) {
+async function carouselPage(
+  page: Page,
+  loop = false,
+  authored = false,
+  dotsWindow = authored ? undefined : 2,
+  hiddenSecond = false,
+) {
   if (!loop) await page.emulateMedia({ reducedMotion: "reduce" });
   await mount(
     page,
@@ -12,7 +18,7 @@ async function carouselPage(page: Page, loop = false, authored = false) {
         ${Array.from({ length: 4 }, (_, i) => `<div data-carousel-slide><a href="#photo">${id} photo ${i + 1}</a>${i === 0 ? '<input aria-label="Edit caption">' : ""}</div>`).join("")}
       </div>
       <button data-carousel-prev>Previous</button>
-      <div data-carousel-dots aria-label="Choose a photo">${authored ? "<button disabled>One</button><button>Two</button><button disabled>Three</button><button>Four</button>" : ""}</div>
+      <div data-carousel-dots aria-label="Choose a photo"> ${authored ? `<button disabled>One</button><button ${hiddenSecond ? "hidden" : ""}>Two</button><button disabled>Three</button><button>Four</button>` : ""}</div>
       <button data-carousel-next>Next</button>
     </section>`,
       )
@@ -25,7 +31,7 @@ async function carouselPage(page: Page, loop = false, authored = false) {
       ".re-carousel { gap: 24px; overflow-y: hidden } .re-carousel [data-carousel-slide] > a { display: block; width: 100%; height: 100px }",
   });
   await page.evaluate(
-    async ({ loop, authored }) => {
+    async ({ loop, dotsWindow }) => {
       const { createCarousel } = await import("/modules/carousel/index.js");
       const { bindCarouselControls } = await import(
         "/modules/carousel/controls.js"
@@ -39,19 +45,16 @@ async function carouselPage(page: Page, loop = false, authored = false) {
           align: "start",
           moveMotion: loop ? "spring" : "native",
         });
-        const unbind = bindCarouselControls(
-          root,
-          carousel,
-          authored ? {} : { dotsWindow: 2 },
-        );
+        const unbind = bindCarouselControls(root, carousel, { dotsWindow });
         carousel.subscribe((state) => {
           root.dataset.index = String(state.index);
         });
         root.dataset.index = String(carousel.getState().index);
         root.addEventListener("unbind", unbind);
+        root.addEventListener("take", () => carousel.take("test-driver"));
       }
     },
-    { loop, authored },
+    { loop, dotsWindow },
   );
 }
 
@@ -89,6 +92,55 @@ test("carousel keyboard shortcuts keep the focus visible and leave fields and ot
       field.evaluate((input: HTMLInputElement) => input.selectionStart),
     )
     .toBe(2);
+});
+
+test("carousel shortcuts work on a shadow button and leave a shadow field in charge", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  await page
+    .locator("#a-strip [data-carousel-slide]")
+    .first()
+    .evaluate((slide) => {
+      const host = document.createElement("span");
+      slide.append(host);
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.innerHTML =
+        '<button>Show details</button><input aria-label="Shadow field">';
+    });
+  const button = page.getByRole("button", { name: "Show details" });
+  await button.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#a")).toHaveAttribute("data-index", "1");
+  await expect(page.locator("#a-strip")).toBeFocused();
+  const field = page.getByRole("textbox", { name: "Shadow field" });
+  await field.fill("abc");
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(() =>
+      field.evaluate((input: HTMLInputElement) => input.selectionStart),
+    )
+    .toBe(2);
+  await expect(field).toBeFocused();
+});
+
+test("carousel arrow keys leave the position where a driver put it", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const strip = page.locator("#a-strip");
+  await strip.focus();
+  await page.locator("#a").dispatchEvent("take");
+  await page.keyboard.press("ArrowRight");
+  expect(
+    (
+      await framesUntilIdle(
+        page,
+        'document.getElementById("a-strip").scrollLeft',
+      )
+    ).at(-1),
+  ).toBe(0);
 });
 
 test("Tab and Shift+Tab reveal clipped links in a looping carousel", async ({
@@ -221,6 +273,49 @@ test("carousel focuses and reveals usable authored dots without selecting them",
   await expect(row.getByRole("button", { name: "Two" })).toBeFocused();
 });
 
+test("carousel accepts an authored dot after the host reveals it", async ({
+  page,
+}) => {
+  await carouselPage(page, false, true, undefined, true);
+  const dot = page.locator("#a [data-carousel-dots] button").nth(1);
+  await dot.evaluate((button) => button.removeAttribute("hidden"));
+  await dot.click();
+  await expect(page.locator("#a")).toHaveAttribute("data-index", "1");
+});
+
+test("carousel moves in the requested direction when a focused dot becomes unavailable", async ({
+  page,
+}) => {
+  await carouselPage(page);
+  const dots = page.locator("#a [data-carousel-dots] button");
+  await dots.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dots.nth(1)).toBeFocused();
+  await dots
+    .nth(1)
+    .evaluate((dot) => dot.setAttribute("aria-disabled", "true"));
+  await page.keyboard.press("ArrowRight");
+  await expect(dots.nth(2)).toBeFocused();
+});
+
+test("a windowed row shows the unavailable current dot alongside a usable Tab stop", async ({
+  page,
+}) => {
+  await carouselPage(page, false, true, 2);
+  await page.locator("#a-strip").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const row = page.locator("#a [data-carousel-dots]");
+  await expect(
+    row.getByRole("button", { name: "Three", includeHidden: true }),
+  ).toHaveAttribute("aria-current", "true");
+  await expect(row.getByRole("button", { name: "Three" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Two" })).toHaveAttribute(
+    "tabindex",
+    "0",
+  );
+});
+
 test("unbinding carousel controls restores the author's state", async ({
   page,
 }) => {
@@ -240,7 +335,7 @@ async function lightboxPage(
   page: Page,
   linked = false,
   caption = "Caption",
-  extra?: "radios" | "fixed-target",
+  extra?: "radios" | "fixed-target" | "clipped-fixed-target",
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mount(
@@ -249,7 +344,7 @@ async function lightboxPage(
       <button data-carousel-slide id="opener" style="flex:none;width:320px">Photo 1</button>
       <button data-carousel-slide id="second" style="flex:none;width:320px">Photo 2</button>
     </div><button id="outside">Outside</button>
-    <div style="width:0;height:0;overflow:hidden">
+    <div style="width:0;height:0;overflow:hidden;${extra === "clipped-fixed-target" ? "transform:translateZ(0)" : ""}">
       <button id="fixed" style="position:fixed;top:200px;left:200px">Fixed target</button>
     </div>`,
     ["carousel/styles.css", "lightbox/base.css", "lightbox/theme.css"],
@@ -287,7 +382,11 @@ async function lightboxPage(
         height: 800,
         caption,
         focusTarget: document.querySelector<HTMLElement>(
-          index ? (extra === "fixed-target" ? "#fixed" : "#second") : "#opener",
+          index
+            ? extra?.endsWith("fixed-target")
+              ? "#fixed"
+              : "#second"
+            : "#opener",
         ),
       }));
       opener.addEventListener("click", () => lightbox.open(items));
@@ -336,7 +435,13 @@ test("lightbox Tab includes a scrollable caption as its final action", async ({
   const viewport = page.locator(".re-lightbox-viewport");
   await viewport.focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.locator(".re-lightbox-caption")).toBeFocused();
+  const caption = page.locator(".re-lightbox-caption");
+  await expect(caption).toBeFocused();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => caption.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await expect(viewport).toHaveAttribute("data-re-at-start", "");
   await page.keyboard.press("Tab");
   await expect(viewport).toBeFocused();
 });
@@ -380,4 +485,13 @@ test("lightbox returns focus to a fixed target that paints outside a clipping an
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Escape");
   await expect(page.locator("#fixed")).toBeFocused();
+});
+
+test("lightbox returns to the opener if a fixed target is inside a clipping containing block", async ({
+  page,
+}) => {
+  await lightboxPage(page, false, "Caption", "clipped-fixed-target");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#opener")).toBeFocused();
 });

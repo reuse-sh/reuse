@@ -478,7 +478,7 @@ export const libraries: Library[] = [
       ],
       [
         "Keep pagination in the Tab order",
-        "Previous and Next keep focus when they reach an end. Each dot row uses one Tab stop. Arrow keys, Home and End move focus among dots, and Enter or Space selects the focused page.",
+        "Previous and Next keep focus when they reach an end. Each dot row uses one Tab stop. Arrow keys, Home and End move focus to usable dots and scroll the focused dot into view. Enter or Space selects the focused page.",
         "tests/browser/keyboard-focus.spec.ts",
       ],
       [
