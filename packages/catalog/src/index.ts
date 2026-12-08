@@ -836,6 +836,10 @@ export const libraries: Library[] = [
         "Breaks change only when a row leaves the height range, so a scrollbar appearing does not move pictures.",
       ],
       [
+        "Appending keeps the rows above",
+        "Items added after the last ones are broken into rows from the last row on, so the rows above keep their pictures and a page loaded under the reader does not move them.",
+      ],
+      [
         "A resize paints the new layout",
         "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.",
       ],
@@ -864,7 +868,7 @@ export const libraries: Library[] = [
       ],
       [
         "refresh()",
-        "Reads the items, their proportions and the sizes again and lays out from scratch.",
+        "Reads the items, their proportions and the sizes again and lays out from scratch, except that items appended since keep the rows above them.",
       ],
       [
         "destroy()",

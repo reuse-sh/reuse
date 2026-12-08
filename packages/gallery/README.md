@@ -15,6 +15,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **The row height is the picture's.** A caption under a picture does not change breaks or picture height.
 - **Works before the script.** Server-rendered markup with ratios already lays out in rows.
 - **A resize keeps rows while they fit.** Breaks change only when a row leaves the height range, so a scrollbar appearing does not move pictures.
+- **Appending keeps the rows above.** Items added after the last ones are broken into rows from the last row on, so the rows above keep their pictures and a page loaded under the reader does not move them.
 - **A resize paints the new layout.** When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.
 - **Hidden keeps its layout.** Width 0 never lays out.
 - **Destroy puts back what it wrote.** Destroy disconnects its observers and restores every custom property, attribute and inline style it wrote.

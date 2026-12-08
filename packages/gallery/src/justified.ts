@@ -23,7 +23,7 @@ export interface JustifiedGalleryOptions {
 }
 
 export interface JustifiedGallery {
-  /** Read the items, their proportions and the sizes again, and lay out from scratch. */
+  /** Read the items, their proportions and the sizes again, and lay out from scratch; items appended since keep the rows above them. */
   refresh(): void;
   destroy(): void;
 }
@@ -297,6 +297,39 @@ export function createJustifiedGallery(
         ratios[index] === current.ratios[index],
     );
 
+  // Items added after the last ones are broken into rows from the last row
+  // on. The rows above keep their pictures, so a page appended under the
+  // reader does not move what they are looking at.
+  const appendedRows = (
+    items: HTMLElement[],
+    ratios: number[],
+    metrics: RowMetrics,
+  ): Row[] | undefined => {
+    const last = current?.rows.at(-1);
+    if (
+      !current ||
+      !last ||
+      items.length <= current.items.length ||
+      current.metrics.width !== metrics.width ||
+      current.metrics.gap !== metrics.gap ||
+      current.metrics.rowHeight !== metrics.rowHeight ||
+      !current.items.every(
+        (item, index) =>
+          item === items[index] && current?.ratios[index] === ratios[index],
+      )
+    ) {
+      return undefined;
+    }
+    const tail = breakRows(ratios.slice(last.start), metrics, lastRow).map(
+      (row) => ({
+        ...row,
+        start: row.start + last.start,
+        end: row.end + last.start,
+      }),
+    );
+    return [...current.rows.slice(0, -1), ...tail];
+  };
+
   const layout = (fresh: boolean) => {
     if (destroyed) return;
     for (const item of [...owned.keys()]) {
@@ -318,8 +351,11 @@ export function createJustifiedGallery(
     const unchanged = !fresh && sameContent(items, ratios);
     const sameHeight = current?.metrics.rowHeight === metrics.rowHeight;
     const kept = unchanged && sameHeight ? current : undefined;
+    const appended = appendedRows(items, ratios, metrics);
     let rows: Row[];
-    if (kept && rowsHold(kept.rows, ratios, metrics)) {
+    if (appended) {
+      rows = appended;
+    } else if (kept && rowsHold(kept.rows, ratios, metrics)) {
       rows = kept.rows;
     } else {
       const optimal = breakRows(ratios, metrics, lastRow);
