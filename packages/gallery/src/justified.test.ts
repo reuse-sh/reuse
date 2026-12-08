@@ -236,6 +236,43 @@ describe("createJustifiedGallery", () => {
     expect(rows(container)[0]).toEqual([0, 1, 2]);
   });
 
+  it("keeps the rows above when a picture of an earlier page loads after the next", async () => {
+    const page = [1.5, 1.5, 2.4, 6, 1, 6];
+    const { container, items } = gallery(page);
+    const instance = createJustifiedGallery(container);
+    const appendBlank = (count: number) => {
+      const more = Array.from({ length: count }, () => {
+        const item = document.createElement("figure");
+        item.append(document.createElement("img"));
+        return item;
+      });
+      container.append(...more);
+      return more;
+    };
+    const second = appendBlank(6);
+    await settle();
+    appendBlank(1);
+    await settle();
+    const above = rows(container).slice(0, 2);
+    expect(above).toEqual([[0, 1, 2], [3]]);
+    second.forEach((item, index) => {
+      const image = item.querySelector("img") as HTMLImageElement;
+      Object.defineProperty(image, "naturalWidth", {
+        get: () => page[index] * 1000,
+      });
+      Object.defineProperty(image, "naturalHeight", { get: () => 1000 });
+    });
+    second[0].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(items()[6].style.getPropertyValue("--re-ratio")).toBe("1.5");
+    expect(rows(container).slice(0, 2)).toEqual(above);
+
+    // An explicit refresh after a ratio the page changed lays out anew.
+    items()[11].style.setProperty("--re-ratio", "6");
+    instance.refresh();
+    expect(rows(container)[1]).toEqual([3, 4]);
+  });
+
   it("leaves out an item in a hidden row that the page hid too", () => {
     const style = document.createElement("style");
     style.textContent = `.re-justified > [data-re-justified-hidden] { display: none; }

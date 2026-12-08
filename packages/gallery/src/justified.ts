@@ -88,8 +88,8 @@ interface Layout {
   rows: Row[];
   metrics: RowMetrics;
   scrollbars: number;
-  /** The first item of the rows broken when items were last appended; the rows above it stay. */
-  from: number;
+  /** The first item of the rows broken when items were first appended since a layout from scratch, or 0. */
+  appended: number;
 }
 
 function media(item: HTMLElement): Element | null {
@@ -218,15 +218,18 @@ export function createJustifiedGallery(
   // hid as well stays out.
   const readItems = () => {
     const children = Array.from(container.children);
-    const marked = children.filter((child) => child.hasAttribute(HIDDEN));
-    for (const child of marked) child.removeAttribute(HIDDEN);
+    const marked = children.flatMap((child) => {
+      const value = child.getAttribute(HIDDEN);
+      return value === null ? [] : [{ child, value }];
+    });
+    for (const { child } of marked) child.removeAttribute(HIDDEN);
     const items = children.filter((child): child is HTMLElement => {
       if (!(child instanceof view.HTMLElement)) return false;
       const styles = view.getComputedStyle(child);
       if (/^(absolute|fixed)$/.test(styles.position)) return false;
       return styles.display !== "none";
     });
-    for (const child of marked) child.setAttribute(HIDDEN, "");
+    for (const { child, value } of marked) child.setAttribute(HIDDEN, value);
     return items;
   };
 
@@ -315,6 +318,7 @@ export function createJustifiedGallery(
     items: HTMLElement[],
     ratios: number[],
     metrics: RowMetrics,
+    fresh: boolean,
   ): number => {
     const last = current?.rows.at(-1);
     if (
@@ -338,7 +342,10 @@ export function createJustifiedGallery(
     if (first === current.items.length) {
       return items.length > first ? last.start : 0;
     }
-    return first >= current.from ? current.from : 0;
+    // An appended picture that gets its proportions later is broken again
+    // from its own row.
+    if (fresh || current.appended === 0 || first < current.appended) return 0;
+    return current.rows.find((row) => row.end > first)?.start ?? 0;
   };
 
   const layout = (fresh: boolean) => {
@@ -362,7 +369,7 @@ export function createJustifiedGallery(
     const unchanged = !fresh && sameContent(items, ratios);
     const sameHeight = current?.metrics.rowHeight === metrics.rowHeight;
     const kept = unchanged && sameHeight ? current : undefined;
-    const from = appendedFrom(items, ratios, metrics);
+    const from = appendedFrom(items, ratios, metrics, fresh);
     let rows: Row[];
     if (current && from > 0) {
       rows = [
@@ -413,7 +420,12 @@ export function createJustifiedGallery(
       rows,
       metrics,
       scrollbars,
-      from: from || (kept && rows === kept.rows ? kept.from : 0),
+      appended:
+        current && from > 0
+          ? current.appended || from
+          : kept && rows === kept.rows
+            ? kept.appended
+            : 0,
     };
     if (kept && rows === kept.rows) {
       if (kept.metrics.gap !== metrics.gap) {
