@@ -1,5 +1,11 @@
 # @reuse-sh/carousel
 
+## 0.2.4
+
+### Patch Changes
+
+- 42bceed: Keep carousel slide controls visible while tabbing, retain focus at the ends of the strip, and use one Tab stop per dot row. Wrap Tab directly inside the lightbox and return focus to a visible control when it closes.
+
 ## 0.2.3
 
 ### Patch Changes
