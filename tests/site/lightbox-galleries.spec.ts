@@ -69,9 +69,9 @@ test.describe("portfolio grid", () => {
     await expect(caption(page)).toHaveText("Afternoon shadow");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Open Afternoon shadow" }),
-    ).toBeFocused();
+    const opener = page.getByRole("button", { name: "Open Pink hour" });
+    await expect(opener).toBeInViewport();
+    await expect(opener).toBeFocused();
 
     await tiles(page).first().click();
     await expect(counter(page)).toHaveText("1 / 36");

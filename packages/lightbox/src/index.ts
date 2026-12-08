@@ -593,21 +593,36 @@ function corners(origin: HTMLElement, rect: Edges, win: Window) {
   return [0, 0, 0, 0];
 }
 
+function focusClipParent(element: HTMLElement, win: Window) {
+  return win.getComputedStyle(element).position === "fixed"
+    ? (element.offsetParent as HTMLElement | null)
+    : element.parentElement;
+}
+
 // A tile shows when part of it lies inside the window and inside every ancestor that clips it.
-function visibleCrop(origin: HTMLElement, rect: DOMRect, win: Window) {
+function visibleCrop(
+  origin: HTMLElement,
+  rect: DOMRect,
+  win: Window,
+  focusTarget = false,
+) {
   let left = Math.max(rect.left, 0);
   let top = Math.max(rect.top, 0);
   let right = Math.min(rect.right, win.innerWidth);
   let bottom = Math.min(rect.bottom, win.innerHeight);
   let projected = false;
   for (
-    let element = origin.parentElement;
+    let element = focusTarget
+      ? focusClipParent(origin, win)
+      : origin.parentElement;
     // The body's overflow belongs to the window, which the start already clips to.
     element &&
     element !== origin.ownerDocument.body &&
     right > left &&
     bottom > top;
-    element = element.parentElement
+    element = focusTarget
+      ? focusClipParent(element, win)
+      : element.parentElement
   ) {
     const style = win.getComputedStyle(element);
     if (!projected) {
@@ -886,24 +901,43 @@ function usableFocus(element: HTMLElement) {
   );
 }
 
-function focusOrder(root: ParentNode) {
+function namedRadio(
+  node: Element | null | undefined,
+): node is HTMLInputElement {
+  return node?.matches("input[type=radio][name]") ?? false;
+}
+
+function sameRadioGroup(first: HTMLInputElement, second: HTMLInputElement) {
+  return (
+    first.name !== "" &&
+    first.name === second.name &&
+    first.form === second.form
+  );
+}
+
+function focusOrder(root: ParentNode, focused?: Element | null) {
   const elements = [...root.querySelectorAll<HTMLElement>(focusControls)];
   return elements
-    .filter(
-      (element) =>
-        (element.tabIndex >= 0 ||
-          (!element.hasAttribute("tabindex") && element.isContentEditable)) &&
-        usableFocus(element) &&
-        (!element.matches("input[type=radio][name]:not(:checked)") ||
-          !elements.some(
-            (other) =>
-              other.matches("input[type=radio]:checked") &&
-              (other as HTMLInputElement).name ===
-                (element as HTMLInputElement).name &&
-              (other as HTMLInputElement).form ===
-                (element as HTMLInputElement).form,
-          )),
-    )
+    .filter((element) => {
+      if (
+        (element.tabIndex < 0 &&
+          (element.hasAttribute("tabindex") || !element.isContentEditable)) ||
+        !usableFocus(element)
+      )
+        return false;
+      if (!namedRadio(element)) return true;
+      if (namedRadio(focused) && sameRadioGroup(element, focused))
+        return element === focused;
+      return (
+        element.checked ||
+        !elements.some(
+          (other) =>
+            namedRadio(other) &&
+            other.checked &&
+            sameRadioGroup(element, other),
+        )
+      );
+    })
     .sort(
       (a, b) =>
         (a.tabIndex > 0 ? a.tabIndex : Infinity) -
@@ -3329,7 +3363,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       )
         return false;
       const rect = rendered(target);
-      if (!rect || !visibleCrop(target, rect, win)) return false;
+      if (!rect || !visibleCrop(target, rect, win, true)) return false;
       // Firefox's dialog close already restored focus here without a ring, and focus() on the
       // focused element changes nothing.
       if (
@@ -5200,7 +5234,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         ) {
           caption.tabIndex =
             caption.scrollHeight > caption.clientHeight ? 0 : -1;
-          const order = focusOrder(dialog);
+          const order = focusOrder(dialog, doc.activeElement);
           const edge = event.shiftKey ? order[0] : order.at(-1);
           if (doc.activeElement === edge) {
             event.preventDefault();

@@ -150,8 +150,11 @@ export function bindCarouselControls(
     keep(container, "data-re-static", "role");
     const namedRole = container.hasAttribute("role");
     const own = Array.from(container.querySelectorAll("button"));
-    let dots: HTMLElement[] = own;
+    let dots = own;
     let start = 0;
+    const authorHidden = new Set(own.filter((dot) => dot.hidden));
+    const usable = (dot: HTMLButtonElement) =>
+      !authorHidden.has(dot) && !dot.matches(":disabled, [aria-disabled=true]");
     for (const dot of own)
       keep(dot, "aria-current", "hidden", "data-edge", "tabindex");
     if (!own.length)
@@ -162,7 +165,7 @@ export function bindCarouselControls(
       dots.indexOf(target as HTMLButtonElement);
     listen(container, "click", (event) => {
       const page = dotOf((event.target as Element).closest("button"));
-      if (page >= 0) goToPage(page);
+      if (page >= 0 && usable(dots[page])) goToPage(page);
     });
     const render = (
       state: CarouselState,
@@ -181,11 +184,16 @@ export function bindCarouselControls(
       if (!namedRole)
         setAttribute(container, "role", dots.length >= 3 ? "toolbar" : "group");
       const active = state.pageIndex;
-      const tabStop = focused < 0 ? active : focused;
+      const preferred = focused < 0 ? active : focused;
+      const tabStop =
+        dots[preferred] && usable(dots[preferred])
+          ? preferred
+          : dots.findIndex(usable);
+      const reveal = tabStop < 0 ? active : tabStop;
       const margin = shown >= 3 ? 1 : 0;
-      if (tabStop < start + margin) start = tabStop - margin;
-      if (tabStop > start + shown - 1 - margin)
-        start = tabStop - shown + 1 + margin;
+      if (reveal < start + margin) start = reveal - margin;
+      if (reveal > start + shown - 1 - margin)
+        start = reveal - shown + 1 + margin;
       start = Math.max(0, Math.min(start, dots.length - shown));
       const end = start + shown;
       dots.forEach((dot, page) => {
@@ -195,7 +203,7 @@ export function bindCarouselControls(
         if (page === active) setAttribute(dot, "aria-current", "true");
         else dot.removeAttribute("aria-current");
         if (dotsWindow === undefined) return;
-        dot.hidden = page < start || page >= end;
+        dot.hidden = authorHidden.has(dot) || page < start || page >= end;
         const edge =
           page === active
             ? null
@@ -221,18 +229,21 @@ export function bindCarouselControls(
         key.metaKey
       )
         return;
-      const last = dots.length - 1;
+      const stops = dots.filter(usable);
+      const at = stops.indexOf(dots[page]);
+      const last = stops.length - 1;
       const direction = rtl(container) ? -1 : 1;
       const next = {
         Home: 0,
         End: last,
-        ArrowRight: Math.max(0, Math.min(last, page + direction)),
-        ArrowLeft: Math.max(0, Math.min(last, page - direction)),
+        ArrowRight: Math.max(0, Math.min(last, at + direction)),
+        ArrowLeft: Math.max(0, Math.min(last, at - direction)),
       }[key.key];
-      if (typeof next !== "number") return;
+      const target = typeof next === "number" ? stops[next] : undefined;
+      if (!target) return;
       key.preventDefault();
-      render(carousel.getState(), next);
-      dots[next].focus({ preventScroll: true });
+      render(carousel.getState(), dots.indexOf(target));
+      target.focus();
     });
     listen(container, "focusin", (event) =>
       render(carousel.getState(), dotOf(event.target)),

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { mount, photo } from "./harness";
 
-async function carouselPage(page: Page, loop = false) {
+async function carouselPage(page: Page, loop = false, authored = false) {
   if (!loop) await page.emulateMedia({ reducedMotion: "reduce" });
   await mount(
     page,
@@ -12,7 +12,7 @@ async function carouselPage(page: Page, loop = false) {
         ${Array.from({ length: 4 }, (_, i) => `<div data-carousel-slide><a href="#photo">${id} photo ${i + 1}</a>${i === 0 ? '<input aria-label="Edit caption">' : ""}</div>`).join("")}
       </div>
       <button data-carousel-prev>Previous</button>
-      <div data-carousel-dots aria-label="Choose a photo"></div>
+      <div data-carousel-dots aria-label="Choose a photo">${authored ? "<button disabled>One</button><button>Two</button><button disabled>Three</button><button>Four</button>" : ""}</div>
       <button data-carousel-next>Next</button>
     </section>`,
       )
@@ -24,28 +24,35 @@ async function carouselPage(page: Page, loop = false) {
     content:
       ".re-carousel { gap: 24px; overflow-y: hidden } .re-carousel [data-carousel-slide] > a { display: block; width: 100%; height: 100px }",
   });
-  await page.evaluate(async (loop) => {
-    const { createCarousel } = await import("/modules/carousel/index.js");
-    const { bindCarouselControls } = await import(
-      "/modules/carousel/controls.js"
-    );
-    for (const id of ["a", "b"]) {
-      const root = document.getElementById(id);
-      const strip = root?.querySelector<HTMLElement>(`#${id}-strip`);
-      if (!root || !strip) throw new Error("Missing carousel fixture");
-      const carousel = createCarousel(strip, {
-        loop,
-        align: "start",
-        moveMotion: loop ? "spring" : "native",
-      });
-      const unbind = bindCarouselControls(root, carousel, { dotsWindow: 2 });
-      carousel.subscribe((state) => {
-        root.dataset.index = String(state.index);
-      });
-      root.dataset.index = String(carousel.getState().index);
-      root.addEventListener("unbind", unbind);
-    }
-  }, loop);
+  await page.evaluate(
+    async ({ loop, authored }) => {
+      const { createCarousel } = await import("/modules/carousel/index.js");
+      const { bindCarouselControls } = await import(
+        "/modules/carousel/controls.js"
+      );
+      for (const id of ["a", "b"]) {
+        const root = document.getElementById(id);
+        const strip = root?.querySelector<HTMLElement>(`#${id}-strip`);
+        if (!root || !strip) throw new Error("Missing carousel fixture");
+        const carousel = createCarousel(strip, {
+          loop,
+          align: "start",
+          moveMotion: loop ? "spring" : "native",
+        });
+        const unbind = bindCarouselControls(
+          root,
+          carousel,
+          authored ? {} : { dotsWindow: 2 },
+        );
+        carousel.subscribe((state) => {
+          root.dataset.index = String(state.index);
+        });
+        root.dataset.index = String(carousel.getState().index);
+        root.addEventListener("unbind", unbind);
+      }
+    },
+    { loop, authored },
+  );
 }
 
 async function visibleInside(control: Locator, viewport: Locator) {
@@ -190,6 +197,30 @@ test("windowed carousel dots have one Tab stop and move focus before selection",
   await expect(root.locator("[data-carousel-next]")).toBeFocused();
 });
 
+test("carousel focuses and reveals usable authored dots without selecting them", async ({
+  page,
+}) => {
+  await carouselPage(page, false, true);
+  await page.addStyleTag({
+    content:
+      "[data-carousel-dots] { display: flex; width: 100px; overflow-x: auto } [data-carousel-dots] button { flex: 0 0 100px }",
+  });
+  const row = page.locator("#a [data-carousel-dots]");
+  await page.locator("#a [data-carousel-next]").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(row.getByRole("button", { name: "Two" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  const fourth = row.getByRole("button", { name: "Four" });
+  await expect(fourth).toBeFocused();
+  await visibleInside(fourth, row);
+  await expect(row.getByRole("button", { name: "One" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await page.keyboard.press("Home");
+  await expect(row.getByRole("button", { name: "Two" })).toBeFocused();
+});
+
 test("unbinding carousel controls restores the author's state", async ({
   page,
 }) => {
@@ -205,20 +236,41 @@ test("unbinding carousel controls restores the author's state", async ({
   await expect(row).not.toHaveAttribute("role");
 });
 
-async function lightboxPage(page: Page, linked = false, caption = "Caption") {
+async function lightboxPage(
+  page: Page,
+  linked = false,
+  caption = "Caption",
+  extra?: "radios" | "fixed-target",
+) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mount(
     page,
     `<div id="gallery" style="width: 320px; display:flex; overflow: hidden">
       <button data-carousel-slide id="opener" style="flex:none;width:320px">Photo 1</button>
       <button data-carousel-slide id="second" style="flex:none;width:320px">Photo 2</button>
-    </div><button id="outside">Outside</button>`,
+    </div><button id="outside">Outside</button>
+    <div style="width:0;height:0;overflow:hidden">
+      <button id="fixed" style="position:fixed;top:200px;left:200px">Fixed target</button>
+    </div>`,
     ["carousel/styles.css", "lightbox/base.css", "lightbox/theme.css"],
   );
   await page.evaluate(
-    async ({ photos, linked, caption }) => {
+    async ({ photos, linked, caption, extra }) => {
       const { createLightbox } = await import("/modules/lightbox/index.js");
-      const lightbox = createLightbox({ history: false });
+      const lightbox = createLightbox({
+        history: false,
+        slots:
+          extra === "radios"
+            ? {
+                footer: ({ document }) => {
+                  const node = document.createElement("div");
+                  node.innerHTML =
+                    '<label><input type="radio" name="choice">First</label><label><input type="radio" name="choice">Second</label>';
+                  return { node };
+                },
+              }
+            : undefined,
+      });
       const gallery = document.getElementById("gallery");
       const opener = document.getElementById("opener");
       if (!gallery || !opener) throw new Error("Missing lightbox fixture");
@@ -235,12 +287,12 @@ async function lightboxPage(page: Page, linked = false, caption = "Caption") {
         height: 800,
         caption,
         focusTarget: document.querySelector<HTMLElement>(
-          index ? "#second" : "#opener",
+          index ? (extra === "fixed-target" ? "#fixed" : "#second") : "#opener",
         ),
       }));
       opener.addEventListener("click", () => lightbox.open(items));
     },
-    { photos: [photo(0), photo(1)], linked, caption },
+    { photos: [photo(0), photo(1)], linked, caption, extra },
   );
   await page.locator("#opener").press("Enter");
   await expect(page.locator(".re-lightbox-close")).toBeFocused();
@@ -301,4 +353,31 @@ test("lightbox returns focus to another visible action if the opener disappears"
   });
   await page.keyboard.press("Escape");
   await expect(page.locator("#outside")).toBeFocused();
+});
+
+test("lightbox wraps forward from an unchecked radio group and keeps native radio keys", async ({
+  page,
+}) => {
+  await lightboxPage(page, false, "Caption", "radios");
+  await page.locator(".re-lightbox-next").focus();
+  await page.keyboard.press("Tab");
+  const first = page.getByRole("radio", { name: "First" });
+  const second = page.getByRole("radio", { name: "Second" });
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".re-lightbox-viewport")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeChecked();
+  await expect(first).toBeFocused();
+});
+
+test("lightbox returns focus to a fixed target that paints outside a clipping ancestor", async ({
+  page,
+}) => {
+  await lightboxPage(page, false, "Caption", "fixed-target");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#fixed")).toBeFocused();
 });
