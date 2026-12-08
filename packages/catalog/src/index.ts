@@ -837,7 +837,7 @@ export const libraries: Library[] = [
       ],
       [
         "Appending keeps the rows above",
-        "Items added after the last ones are broken into rows from the last row on, so the rows above keep their pictures and a page loaded under the reader does not move them.",
+        "Items added after the last ones are broken into rows from the last row on, so the rows above keep their pictures and a page loaded under the reader does not move them, even when its pictures get their proportions as they load.",
       ],
       [
         "A resize paints the new layout",

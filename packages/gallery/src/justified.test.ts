@@ -213,6 +213,29 @@ describe("createJustifiedGallery", () => {
     expect(hidden).toHaveLength(items().length - first.length);
   });
 
+  it("keeps the rows above when an appended picture loads later", async () => {
+    const { container, items } = gallery([1.5, 1.5, 2.4, 2]);
+    createJustifiedGallery(container);
+    expect(rows(container)).toEqual([[0, 1, 2], [3]]);
+    const more = Array.from({ length: 3 }, () => {
+      const item = document.createElement("figure");
+      item.append(document.createElement("img"));
+      return item;
+    });
+    container.append(...more);
+    await settle();
+    expect(rows(container)[0]).toEqual([0, 1, 2]);
+    for (const item of more) {
+      const image = item.querySelector("img") as HTMLImageElement;
+      Object.defineProperty(image, "naturalWidth", { get: () => 6000 });
+      Object.defineProperty(image, "naturalHeight", { get: () => 1000 });
+    }
+    more[0].querySelector("img")?.dispatchEvent(new Event("load"));
+    await frame();
+    expect(items()[4].style.getPropertyValue("--re-ratio")).toBe("6");
+    expect(rows(container)[0]).toEqual([0, 1, 2]);
+  });
+
   it("leaves out an item in a hidden row that the page hid too", () => {
     const style = document.createElement("style");
     style.textContent = `.re-justified > [data-re-justified-hidden] { display: none; }

@@ -88,6 +88,8 @@ interface Layout {
   rows: Row[];
   metrics: RowMetrics;
   scrollbars: number;
+  /** The first item of the rows broken when items were last appended; the rows above it stay. */
+  from: number;
 }
 
 function media(item: HTMLElement): Element | null {
@@ -307,35 +309,36 @@ export function createJustifiedGallery(
 
   // Items added after the last ones are broken into rows from the last row
   // on. The rows above keep their pictures, so a page appended under the
-  // reader does not move what they are looking at.
-  const appendedRows = (
+  // reader does not move what they are looking at, and neither does an
+  // appended picture that gets its proportions when it loads.
+  const appendedFrom = (
     items: HTMLElement[],
     ratios: number[],
     metrics: RowMetrics,
-  ): Row[] | undefined => {
+  ): number => {
     const last = current?.rows.at(-1);
     if (
       !current ||
       !last ||
-      items.length <= current.items.length ||
+      items.length < current.items.length ||
       current.metrics.width !== metrics.width ||
       current.metrics.gap !== metrics.gap ||
-      current.metrics.rowHeight !== metrics.rowHeight ||
-      !current.items.every(
-        (item, index) =>
-          item === items[index] && current?.ratios[index] === ratios[index],
-      )
+      current.metrics.rowHeight !== metrics.rowHeight
     ) {
-      return undefined;
+      return 0;
     }
-    const tail = breakRows(ratios.slice(last.start), metrics, lastRow).map(
-      (row) => ({
-        ...row,
-        start: row.start + last.start,
-        end: row.end + last.start,
-      }),
-    );
-    return [...current.rows.slice(0, -1), ...tail];
+    let first = 0;
+    while (
+      first < current.items.length &&
+      items[first] === current.items[first] &&
+      ratios[first] === current.ratios[first]
+    ) {
+      first++;
+    }
+    if (first === current.items.length) {
+      return items.length > first ? last.start : 0;
+    }
+    return first >= current.from ? current.from : 0;
   };
 
   const layout = (fresh: boolean) => {
@@ -359,10 +362,17 @@ export function createJustifiedGallery(
     const unchanged = !fresh && sameContent(items, ratios);
     const sameHeight = current?.metrics.rowHeight === metrics.rowHeight;
     const kept = unchanged && sameHeight ? current : undefined;
-    const appended = appendedRows(items, ratios, metrics);
+    const from = appendedFrom(items, ratios, metrics);
     let rows: Row[];
-    if (appended) {
-      rows = appended;
+    if (current && from > 0) {
+      rows = [
+        ...current.rows.filter((row) => row.end <= from),
+        ...breakRows(ratios.slice(from), metrics, lastRow).map((row) => ({
+          ...row,
+          start: row.start + from,
+          end: row.end + from,
+        })),
+      ];
     } else if (
       kept &&
       ((kept.metrics.width === metrics.width &&
@@ -397,7 +407,14 @@ export function createJustifiedGallery(
         rows = optimal;
       }
     }
-    const next = { items, ratios, rows, metrics, scrollbars };
+    const next = {
+      items,
+      ratios,
+      rows,
+      metrics,
+      scrollbars,
+      from: from || (kept && rows === kept.rows ? kept.from : 0),
+    };
     if (kept && rows === kept.rows) {
       if (kept.metrics.gap !== metrics.gap) {
         container.style.setProperty(COLUMN_GAP, `${metrics.gap}px`);
