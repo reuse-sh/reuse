@@ -142,7 +142,8 @@ export const libraries: Library[] = [
       ],
       [
         "Keep focus inside and give it back",
-        "The viewer is a native modal dialog, and closing it returns focus to the current photo's tile, or else to the element that opened it.",
+        "Tab and Shift+Tab wrap directly between the first and last usable controls in the native modal dialog. Escape returns focus to the current photo's visible target, the visible opener, or another visible control.",
+        "tests/browser/keyboard-focus.spec.ts",
       ],
       [
         "Leave the page as it was",
@@ -472,7 +473,13 @@ export const libraries: Library[] = [
       ],
       [
         "Keep keys local",
-        "Arrow keys act only inside the focused strip and swap sides in right-to-left layouts.",
+        "The viewport is one Tab stop for arrow keys, Home and End. Tab keeps the document order of links and other slide controls and reveals them when focused. Keys respect right-to-left layouts and leave nested widgets and fields in charge of their own keys.",
+        "tests/browser/keyboard-focus.spec.ts",
+      ],
+      [
+        "Keep pagination in the Tab order",
+        "Previous and Next keep focus when they reach an end. Each dot row uses one Tab stop. Arrow keys, Home and End move focus to usable dots and scroll the focused dot into view. Enter or Space selects the focused page.",
+        "tests/browser/keyboard-focus.spec.ts",
       ],
       [
         "Put back what it moved",

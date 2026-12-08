@@ -4,7 +4,7 @@
       "carousel": "dist/index.js",
       "controls": "dist/controls.js"
     },
-    "budgets": { "carousel.js": 10.69, "controls.js": 3.16 }
+    "budgets": { "carousel.js": 10.69, "controls.js": 3.36 }
   },
   "lightbox": {
     "entries": {
@@ -17,7 +17,7 @@
       "embed": "dist/embed.js"
     },
     "budgets": {
-      "lightbox.js": 42.11,
+      "lightbox.js": 42.71,
       "carousel-link.js": 0.36,
       "video.js": 0.57,
       "audio.js": 0.34,
