@@ -213,6 +213,27 @@ describe("createJustifiedGallery", () => {
     expect(hidden).toHaveLength(items().length - first.length);
   });
 
+  it("leaves out an item in a hidden row that the page hid too", () => {
+    const style = document.createElement("style");
+    style.textContent = `.re-justified > [data-re-justified-hidden] { display: none; }
+      .filtered figure:last-child { display: none; }`;
+    document.head.append(style);
+    const { container, items } = gallery([...shapes, ...shapes]);
+    const instance = createJustifiedGallery(container, { maxRows: 1 });
+    const counts = () =>
+      items()
+        .slice(0, -1)
+        .map((item) => item.style.getPropertyValue("--re-justified-count"));
+    document.body.classList.add("filtered");
+    instance.refresh();
+    const refreshed = counts();
+    instance.destroy();
+    createJustifiedGallery(container, { maxRows: 1 });
+    expect(refreshed).toEqual(counts());
+    document.body.classList.remove("filtered");
+    style.remove();
+  });
+
   it("does not hide the only row for hide", () => {
     const { container, items } = gallery([1.5, 1]);
     createJustifiedGallery(container, { lastRow: "hide" });

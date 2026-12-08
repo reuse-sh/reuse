@@ -212,13 +212,21 @@ export function createJustifiedGallery(
   }
 
   // A child out of the flow (a spinner, an overlay) takes no place in a row.
-  const readItems = () =>
-    Array.from(container.children).filter((child): child is HTMLElement => {
+  // A row the controller hid is read without its mark, so a child the page
+  // hid as well stays out.
+  const readItems = () => {
+    const children = Array.from(container.children);
+    const marked = children.filter((child) => child.hasAttribute(HIDDEN));
+    for (const child of marked) child.removeAttribute(HIDDEN);
+    const items = children.filter((child): child is HTMLElement => {
       if (!(child instanceof view.HTMLElement)) return false;
       const styles = view.getComputedStyle(child);
       if (/^(absolute|fixed)$/.test(styles.position)) return false;
-      return child.hasAttribute(HIDDEN) || styles.display !== "none";
+      return styles.display !== "none";
     });
+    for (const child of marked) child.setAttribute(HIDDEN, "");
+    return items;
+  };
 
   // Once the page sets the ratio itself, it is the page's from then on, even
   // when it later sets a value the controller once wrote.
