@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb for this repository. Amp runs it before saving a project snapshot and
+# again on top of an older snapshot, so every step skips work that is already done.
+set -euo pipefail
+
+step() {
+	local name=$1 start=$SECONDS
+	shift
+	echo "==> $name"
+	"$@"
+	echo "<== $name ($((SECONDS - start))s)"
+}
+
+browsers=(chromium webkit firefox)
+
+install_browser_deps() {
+	# The dry run exits non-zero and lists the packages when any are missing, so apt runs only then.
+	if ! pnpm exec playwright install-deps --dry-run "${browsers[@]}"; then
+		pnpm exec playwright install-deps "${browsers[@]}"
+	fi
+}
+
+export CI=1
+step "pnpm install" pnpm install --frozen-lockfile
+step "Playwright system packages" install_browser_deps
+step "Playwright browsers" pnpm exec playwright install "${browsers[@]}"
