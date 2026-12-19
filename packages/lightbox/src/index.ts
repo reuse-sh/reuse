@@ -533,6 +533,8 @@ type Session = {
   autoplay: boolean;
   rest?: Zoom;
   resizeFrame?: number;
+  // A drag pages inside pointermove, so it reuses the slide width read before it.
+  stride?: number;
   sharpTimer?: ReturnType<typeof setTimeout>;
   fade?: {
     animation?: Animation;
@@ -2413,11 +2415,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function visibleRange(s: Session) {
     const count = s.slides.length;
-    const size = count ? s.slides[0].getBoundingClientRect().width : 0;
+    const { isLooping: looped, isDragging } = s.carousel.getState();
+    if (count && !(isDragging && s.stride))
+      s.stride = s.slides[0].getBoundingClientRect().width;
+    const size = s.stride;
     if (!size) return [];
     const width = s.viewport.clientWidth;
     const start = Math.abs(s.viewport.scrollLeft);
-    const looped = s.carousel.getState().isLooping;
     const visible = new Set<number>();
     for (
       let k = Math.floor((start + 1) / size) - 1;

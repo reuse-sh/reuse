@@ -17,11 +17,9 @@ const tiles = Array.from(
     `<a href="${photo(index)}"><img src="${photo(index)}" alt="Photo ${index + 1}" width="120" height="80"></a>`,
 ).join("");
 
-async function browseTenPhotos(
+async function mountGallery(
   page: Page,
-  ready: () => Promise<unknown> = async () => {},
   styles = ["lightbox/base.css", "lightbox/theme.css"],
-  opened: () => Promise<unknown> = async () => {},
 ) {
   await mount(page, `<div id="gallery">${tiles}</div>`, styles);
   await page.evaluate(async () => {
@@ -35,6 +33,15 @@ async function browseTenPhotos(
     );
     Object.assign(window, { gallery });
   });
+}
+
+async function browseTenPhotos(
+  page: Page,
+  ready: () => Promise<unknown> = async () => {},
+  styles = ["lightbox/base.css", "lightbox/theme.css"],
+  opened: () => Promise<unknown> = async () => {},
+) {
+  await mountGallery(page, styles);
   await ready();
   await page.locator("#gallery img").first().click();
   await page.waitForTimeout(500);
@@ -237,6 +244,33 @@ test.describe("lightbox performance", { tag: "@desktop" }, () => {
     expect(eventsHandled.scroll).toBeGreaterThan(0);
     expect(insideListener.pointermove ?? 0).toBe(0);
     expect(insideListener.scroll ?? 0).toBe(0);
+  });
+
+  test("reads no layout inside the pointer move that pages mid-drag", async ({
+    page,
+  }) => {
+    const reads = await countLayoutReads(page);
+    await mountGallery(page);
+    await page.locator("#gallery img").first().click();
+    await page.waitForTimeout(500);
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const y = (height - 800) / 4;
+    // Past half a slide, the drag itself makes the next photo current.
+    await swipe(
+      page,
+      { x: width * 0.8, y },
+      { x: width * 0.1, y },
+      { hold: 100 },
+    );
+    const index = await page.evaluate(
+      () =>
+        (
+          window as unknown as { gallery: { getState(): { index: number } } }
+        ).gallery.getState().index,
+    );
+    const { insideListener } = await reads.read();
+    expect(index).toBe(1);
+    expect(insideListener.pointermove ?? 0).toBe(0);
   });
 
   test("reads no layout inside a scroll listener while a mouse drag scrubs the thumbnail strip", async ({
