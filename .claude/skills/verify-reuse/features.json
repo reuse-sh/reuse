@@ -27,7 +27,7 @@
       "url": "^/$",
       "proof": "role=heading[level=1][name=\"Parts you stop writing twice\"]",
       "code": [
-        "apps/site/app/[framework]/page.tsx",
+        "apps/site/app/page.tsx",
         "apps/site/components/home/**",
         "apps/site/components/demos/**",
         "apps/site/components/copy-control.tsx",
