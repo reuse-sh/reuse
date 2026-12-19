@@ -68,7 +68,13 @@ function Menu({ framework, pathname }: ChooserProps) {
             aria-current={framework === option ? "true" : undefined}
             className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1 text-muted-foreground aria-[current=true]:text-foreground"
             onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
               event.preventDefault();
               showFramework(event.currentTarget.href);
               if (root.current) root.current.open = false;

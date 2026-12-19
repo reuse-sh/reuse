@@ -27,7 +27,7 @@
       "url": "^/$",
       "proof": "role=heading[level=1][name=\"Parts you stop writing twice\"]",
       "code": [
-        "apps/site/app/page.tsx",
+        "apps/site/app/[framework]/page.tsx",
         "apps/site/components/home/**",
         "apps/site/components/demos/**",
         "apps/site/components/copy-control.tsx",
@@ -54,7 +54,7 @@
       "route": "/for-agents",
       "url": "^/for-agents$",
       "proof": "role=heading[level=1]",
-      "code": ["apps/site/app/for-agents/**"]
+      "code": ["apps/site/app/[framework]/for-agents/**"]
     },
     {
       "id": "tools",
@@ -63,7 +63,7 @@
       "route": "/tools",
       "url": "^/tools$",
       "proof": "role=heading[level=1]",
-      "code": ["apps/site/app/tools/**"]
+      "code": ["apps/site/app/[framework]/tools/**"]
     },
     {
       "id": "not-found",
@@ -82,8 +82,8 @@
       "route": "/[library]",
       "proof": "role=heading[level=1]",
       "code": [
-        "apps/site/app/[library]/page.tsx",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/page.tsx",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**",
         "apps/site/components/demos/**",
         "apps/site/components/library-demo.tsx",
@@ -97,8 +97,8 @@
       "route": "/[library]/getting-started",
       "proof": "role=heading[level=1][name=\"Getting started\"]",
       "code": [
-        "apps/site/app/[library]/getting-started/**",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/getting-started/**",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**"
       ]
     },
@@ -109,8 +109,8 @@
       "route": "/[library]/examples/[page]",
       "proof": "role=heading[level=1]",
       "code": [
-        "apps/site/app/[library]/examples/**",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/examples/**",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**",
         "apps/site/examples/**"
       ]
@@ -122,8 +122,8 @@
       "route": "/[library]/guides/[page]",
       "proof": "role=heading[level=1]",
       "code": [
-        "apps/site/app/[library]/guides/**",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/guides/**",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**"
       ]
     },
@@ -134,8 +134,8 @@
       "route": "/[library]/looks",
       "proof": "role=heading[level=1][name=\"Looks\"]",
       "code": [
-        "apps/site/app/[library]/looks/page.tsx",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/looks/page.tsx",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**",
         "packages/lightbox/src/theme.css",
         "packages/lightbox/src/themes/**"
@@ -149,7 +149,7 @@
       "url": "^/lightbox/looks/[^/]+$",
       "proof": "role=main >> role=link >> nth=0",
       "code": [
-        "apps/site/app/[library]/looks/[look]/**",
+        "apps/site/app/[framework]/[library]/looks/[look]/**",
         "apps/site/components/docs/lightbox-look*",
         "apps/site/components/docs/lightbox-launch.tsx",
         "apps/site/components/docs/lightbox-styles.ts",
@@ -163,8 +163,8 @@
       "route": "/[library]/gestures",
       "proof": "role=heading[level=1][name=\"Gestures\"]",
       "code": [
-        "apps/site/app/[library]/gestures/**",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/gestures/**",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**"
       ]
     },
@@ -175,8 +175,8 @@
       "route": "/[library]/api",
       "proof": "role=heading[level=1]",
       "code": [
-        "apps/site/app/[library]/api/**",
-        "apps/site/app/[library]/layout.tsx",
+        "apps/site/app/[framework]/[library]/api/**",
+        "apps/site/app/[framework]/[library]/layout.tsx",
         "apps/site/components/docs/**"
       ]
     }
