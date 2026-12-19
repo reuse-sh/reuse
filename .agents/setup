@@ -20,7 +20,18 @@ install_browser_deps() {
 	fi
 }
 
+# WebKit asks D-Bus to start rtkit-daemon, which the browser packages pull in. It exits at once in
+# an orb, and about every other WebKit launch then waits out D-Bus's 25s timeout. A masked unit
+# makes D-Bus refuse the start right away.
+mask_rtkit() {
+	if [[ -e /usr/lib/systemd/system/rtkit-daemon.service &&
+		$(systemctl is-enabled rtkit-daemon.service 2>/dev/null) != masked ]]; then
+		sudo systemctl mask rtkit-daemon.service
+	fi
+}
+
 export CI=1
 step "pnpm install" pnpm install --frozen-lockfile
 step "Playwright system packages" install_browser_deps
 step "Playwright browsers" pnpm exec playwright install "${browsers[@]}"
+step "Mask rtkit-daemon" mask_rtkit
