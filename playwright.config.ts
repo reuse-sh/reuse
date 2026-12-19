@@ -1,5 +1,22 @@
+import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { availableParallelism } from "node:os";
 import { defineConfig, devices } from "@playwright/test";
+
+// Playwright sizes its workers by the machine's cores, but a container's CPU quota can be far
+// lower (an Amp orb sees 18 cores and may use 4). Browsers crowded onto too few CPUs draw a
+// frame every 200ms, and tests that sample frames miss what they watch.
+function cpus() {
+  const cores = availableParallelism();
+  try {
+    const [quota, period] = readFileSync("/sys/fs/cgroup/cpu.max", "utf8")
+      .trim()
+      .split(" ");
+    if (quota !== "max")
+      return Math.max(1, Math.min(cores, Math.floor(+quota / +period)));
+  } catch {}
+  return cores;
+}
 
 function freePort(): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -18,6 +35,7 @@ const laptop = { width: 1440, height: 900 };
 
 export default defineConfig({
   fullyParallel: true,
+  workers: Math.max(1, Math.floor(cpus() / 2)),
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "github" : "list",
   use: { ...devices["Desktop Chrome"], viewport: { width: 1000, height: 700 } },
