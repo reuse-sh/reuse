@@ -1,8 +1,8 @@
-import "../styles/docs.css";
+import "../../styles/docs.css";
 import { findLibrary } from "@reuse-sh/catalog";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { libraryParams } from "../../components/docs/doc-route";
+import { libraryParams } from "../../../components/docs/doc-route";
 
 export const dynamicParams = false;
 export const generateStaticParams = libraryParams;

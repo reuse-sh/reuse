@@ -5,10 +5,10 @@ import {
   createMovingHighlight,
 } from "@reuse-sh/interactions";
 import { isStageEvent } from "@reuse-sh/stage";
-import { usePathname } from "next/navigation";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useQuietPointerFocus } from "@/lib/use-quiet-pointer-focus";
 import { cn } from "@/lib/utils";
+import { usePagePathname } from "../../lib/framework-context";
 import { libraryAt } from "../../lib/menu";
 import { DocLink as Link } from "../docs/doc-link";
 import { Icon, type IconName } from "../icons";
@@ -18,7 +18,7 @@ import { Logo } from "./logo";
 const MENU_ID = "library-menu";
 
 export function SiteHeader() {
-  const pathname = usePathname();
+  const pathname = usePagePathname();
   const library = libraryAt(pathname);
   const [open, setOpen] = useState(false);
   const [quietFocus, setQuietFocus] = useQuietPointerFocus();

@@ -9,7 +9,7 @@ import {
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { recipeId } from "../../lib/example-manifest";
-import { type DocSearch, frameworkFrom } from "../../lib/framework";
+import { frameworkFrom } from "../../lib/framework";
 import { SiteFrame } from "../site-frame";
 import { DocActions } from "./doc-actions";
 import { ExamplePanel } from "./example-panel";
@@ -20,7 +20,11 @@ import { Install, Pager, PageTitle, Section } from "./parts";
 import { docBody } from "./registry";
 import { UsageContent } from "./usage-content";
 
-export type DocParams = Promise<{ library: string; page?: string }>;
+export type DocParams = Promise<{
+  framework: string;
+  library: string;
+  page?: string;
+}>;
 
 function resolve(slug: string, path: string) {
   const library = findLibrary(slug);
@@ -30,7 +34,11 @@ function resolve(slug: string, path: string) {
 
 const pathOf = async (params: DocParams, prefix: string) => {
   const values = await params;
-  return { slug: values.library, path: prefix + (values.page ?? "") };
+  return {
+    framework: frameworkFrom(values.framework),
+    slug: values.library,
+    path: prefix + (values.page ?? ""),
+  };
 };
 
 export const libraryParams = () =>
@@ -56,17 +64,13 @@ export async function docMetadata(
 export async function DocRoute({
   params,
   prefix,
-  searchParams,
 }: {
   params: DocParams;
   prefix: string;
-  searchParams: Promise<DocSearch>;
 }) {
-  const { slug, path } = await pathOf(params, prefix);
+  const { framework, slug, path } = await pathOf(params, prefix);
   const found = resolve(slug, path);
   if (!found) notFound();
-  const query = await searchParams;
-  const framework = frameworkFrom(query.framework);
   const pathname = docHref(found.library, path);
   const id = recipeId(slug, path || "getting-started");
   const example = id ? <ExamplePanel id={id} /> : null;

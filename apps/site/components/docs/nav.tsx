@@ -6,8 +6,8 @@ import {
   isDocGroup,
   type Library,
 } from "@reuse-sh/catalog";
-import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef } from "react";
+import { usePagePathname } from "../../lib/framework-context";
 import { Icon } from "../icons";
 import { DocLink } from "./doc-link";
 
@@ -70,7 +70,7 @@ export function DocsSidebar({
   slug: string;
   before?: ReactNode;
 }) {
-  const pathname = usePathname();
+  const pathname = usePagePathname();
   const library = findLibrary(slug);
   if (!library) return null;
   return (
@@ -89,7 +89,7 @@ export function DocsDisclosure({
   slug: string;
   before?: ReactNode;
 }) {
-  const pathname = usePathname();
+  const pathname = usePagePathname();
   const details = useRef<HTMLDetailsElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: route changes close the mobile disclosure.
   useEffect(() => {

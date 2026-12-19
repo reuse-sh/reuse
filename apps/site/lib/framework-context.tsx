@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -54,4 +55,9 @@ export function FrameworkOnly({
   children: ReactNode;
 }) {
   return useFramework() === value ? children : null;
+}
+
+/** The public path: a prerendered page sees its internal /react or /html prefix. */
+export function usePagePathname() {
+  return usePathname().replace(/^\/(react|html)(?=\/|$)/, "") || "/";
 }

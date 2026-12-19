@@ -2,16 +2,16 @@ import { buttonVariants } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { FeatureGrid } from "@/components/ui/features";
 import { Heading, Text } from "@/components/ui/typography";
-import { SiteFrame } from "../components/site-frame";
-import { type DocSearch, frameworkFrom } from "../lib/framework";
-import "./styles/home.css";
+import { SiteFrame } from "../../components/site-frame";
+import { type FrameworkParams, frameworkFrom } from "../../lib/framework";
+import "../styles/home.css";
 import { collectionPrinciples } from "@reuse-sh/catalog";
-import { PromptButton } from "../components/copy-control";
-import { DocLink as Link } from "../components/docs/doc-link";
-import { PhotoStrip } from "../components/home/photo-strip";
-import { SmallDemos } from "../components/home/small-demos";
-import { Icon, type IconName } from "../components/icons";
-import { agentPrompt } from "../lib/prompt";
+import { PromptButton } from "../../components/copy-control";
+import { DocLink as Link } from "../../components/docs/doc-link";
+import { PhotoStrip } from "../../components/home/photo-strip";
+import { SmallDemos } from "../../components/home/small-demos";
+import { Icon, type IconName } from "../../components/icons";
+import { agentPrompt } from "../../lib/prompt";
 
 const icons: IconName[] = [
   "terminal",
@@ -23,11 +23,11 @@ const icons: IconName[] = [
 ];
 
 export default async function HomePage({
-  searchParams,
+  params,
 }: {
-  searchParams: Promise<DocSearch>;
+  params: FrameworkParams;
 }) {
-  const framework = frameworkFrom((await searchParams).framework);
+  const framework = frameworkFrom((await params).framework);
   return (
     <SiteFrame framework={framework}>
       <main id="main">

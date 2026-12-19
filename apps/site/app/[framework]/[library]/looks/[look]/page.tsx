@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { LightboxLaunch } from "../../../../components/docs/lightbox-launch";
-import { LightboxLookOpen } from "../../../../components/docs/lightbox-look-open";
-import { lookPreview, looks } from "../../../../components/docs/lightbox-looks";
+import { LightboxLaunch } from "../../../../../components/docs/lightbox-launch";
+import { LightboxLookOpen } from "../../../../../components/docs/lightbox-look-open";
+import {
+  lookPreview,
+  looks,
+} from "../../../../../components/docs/lightbox-looks";
 
 type Params = Promise<{ library: string; look: string }>;
 
