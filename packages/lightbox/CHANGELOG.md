@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.5
+
+### Patch Changes
+
+- 20a929f: Fix a jump at the end of the close animation when gallery styles force a thumbnail's width or height with `!important`.
+
 ## 0.4.4
 
 ### Patch Changes
