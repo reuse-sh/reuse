@@ -118,7 +118,7 @@ export const libraries: Library[] = [
       ],
       [
         "Open from the thumbnail and return to it",
-        "The image grows out of its cropped preview with the tile's rounded corners and shrinks back into the current photo's tile on close.",
+        "The image grows out of its cropped preview with the tile's rounded corners and shrinks back into the current photo's tile on close. The gallery's thumbnail width and height rules cannot resize the returning photo.",
       ],
       [
         "Carry what is drawn on the photo",

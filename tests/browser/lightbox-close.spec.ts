@@ -405,6 +405,23 @@ async function tilePage(
   );
 }
 
+test("thumbnail sizing rules cannot shift the photo inside its landing frame", async ({
+  page,
+}) => {
+  await tilePage(
+    page,
+    `<style>figure img { width: 100% !important; height: auto !important; aspect-ratio: 17/20; object-fit: cover }</style>
+     <figure style="width:255px;overflow:hidden">${tile(0)}</figure>`,
+  );
+  await openAt(page, 0);
+  const landing = await closeAtLastFrame(page);
+  expectOn(
+    await page.locator(".re-lightbox-landing img").boundingBox(),
+    landing.frame,
+  );
+  await finishClose(page);
+});
+
 test("with a side caption on a right-to-left page the close lands on the tile", async ({
   page,
 }) => {

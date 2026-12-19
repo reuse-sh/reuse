@@ -1957,12 +1957,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     )
       return undefined;
     const reset =
-      "position:absolute;left:0;top:0;right:auto;bottom:auto;display:block;box-sizing:content-box;min-width:0;min-height:0;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;outline:0;opacity:1;visibility:visible;filter:none;transition:none;animation:none;transform:none;translate:none;rotate:none;scale:none;pointer-events:none";
+      "position:absolute;inset:0 auto auto 0;display:block;box-sizing:content-box;min-width:0;min-height:0;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;outline:0;opacity:1;visibility:visible;filter:none;transition:none;animation:none;transform:none;translate:none;rotate:none;scale:none;pointer-events:none";
     const photo = doc.createElement("img");
     photo.alt = "";
     photo.draggable = false;
     photo.src = src;
-    photo.style.cssText = `${reset};position:relative;width:100%;height:100%;object-fit:contain`;
+    // The copy sits inside the gallery, where thumbnail rules can force height: auto !important.
+    photo.style.cssText = `${reset};position:relative;width:100%!important;height:100%!important;object-fit:contain`;
     // A photo's copy carries what renderContent drew, so the picture lands whole.
     let copy: HTMLElement = photo;
     if (!entry.media) {
@@ -1975,7 +1976,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
     copy.classList.add("re-lightbox-landing");
     copy.setAttribute("aria-hidden", "true");
-    copy.style.cssText = `${reset};box-sizing:border-box;padding:${entry.frame.style.padding || 0};width:${size.width}px;height:${size.height}px;object-fit:fill;transform-origin:center`;
+    copy.style.cssText = `${reset};box-sizing:border-box;padding:${entry.frame.style.padding || 0};width:${size.width}px!important;height:${size.height}px!important;object-fit:fill;transform-origin:center`;
     // The box covers the tile and clips the copy, so the full-size copy adds no scrollable
     // overflow to a strip whose tiles have no position of their own.
     const holder = doc.createElement("span");
