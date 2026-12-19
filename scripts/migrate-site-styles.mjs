@@ -7,7 +7,7 @@ const require = createRequire(
 const postcss = require("postcss");
 const root = new URL("../", import.meta.url);
 const owned = [
-  "apps/site/app/[framework]/page.tsx",
+  "apps/site/app/page.tsx",
   "apps/site/app/[framework]/tools/page.tsx",
   "apps/site/app/[framework]/for-agents/page.tsx",
   "apps/site/components/shell/site-header.tsx",
