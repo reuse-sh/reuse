@@ -41,10 +41,15 @@ export function FrameworkScope({
   return <Context value={framework}>{children}</Context>;
 }
 
+/** The page's framework hydrates first; the URL decides after, as the chooser only pushes it. */
 export function useFramework() {
-  const context = useContext(Context);
-  const browser = useSyncExternalStore(subscribe, read, () => "react" as const);
-  return context ?? browser;
+  const page = useContext(Context);
+  return useSyncExternalStore(subscribe, read, () => page ?? "react");
+}
+
+export function showFramework(href: string) {
+  window.history.pushState(null, "", href);
+  window.dispatchEvent(new CustomEvent(EVENT));
 }
 
 export function FrameworkOnly({

@@ -8,8 +8,10 @@ import {
 } from "@reuse-sh/catalog";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { recipeId } from "../../lib/example-manifest";
-import { frameworkFrom } from "../../lib/framework";
+import { type Framework, frameworkFrom, frameworks } from "../../lib/framework";
+import { FrameworkOnly } from "../../lib/framework-context";
 import { SiteFrame } from "../site-frame";
 import { DocActions } from "./doc-actions";
 import { ExamplePanel } from "./example-panel";
@@ -74,11 +76,19 @@ export async function DocRoute({
   const pathname = docHref(found.library, path);
   const id = recipeId(slug, path || "getting-started");
   const example = id ? <ExamplePanel id={id} /> : null;
-  const sections = path ? getUsage(slug, path, framework) : undefined;
+  // Both variants render, so the framework chooser swaps them without remounting the example.
+  const byFramework = (render: (framework: Framework) => ReactNode) =>
+    frameworks.map((option) => (
+      <FrameworkOnly key={option} value={option}>
+        {render(option)}
+      </FrameworkOnly>
+    ));
   const body =
     path === "getting-started" ? (
-      <GettingStarted library={found.library} framework={framework} />
-    ) : sections ? (
+      byFramework((option) => (
+        <GettingStarted library={found.library} framework={option} />
+      ))
+    ) : path && getUsage(slug, path, "react") ? (
       <>
         {path.startsWith("examples/") || path.startsWith("guides/")
           ? example
@@ -88,7 +98,9 @@ export async function DocRoute({
             <Install library={found.library} />
           </Section>
         ) : null}
-        <UsageContent sections={sections} />
+        {byFramework((option) => (
+          <UsageContent sections={getUsage(slug, path, option) ?? []} />
+        ))}
       </>
     ) : (
       docBody(found.library, path, path === "" ? example : undefined)
@@ -97,17 +109,13 @@ export async function DocRoute({
     <SiteFrame framework={framework} layout="docs">
       <LibraryFrame
         slug={slug}
-        before={<FrameworkChooser framework={framework} pathname={pathname} />}
+        before={<FrameworkChooser pathname={pathname} />}
       >
         <PageTitle
           title={path ? found.page.title : found.library.name}
           lead={found.page.lead}
         >
-          <DocActions
-            library={found.library}
-            path={path}
-            framework={framework}
-          />
+          <DocActions library={found.library} path={path} />
         </PageTitle>
         <article className="space-y-10" data-slot="doc-content">
           {body}
