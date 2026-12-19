@@ -9,6 +9,24 @@ const nextConfig: NextConfig = {
       destination: "/lightbox/looks",
       permanent: true,
     },
+    { source: "/react", destination: "/", permanent: true },
+    { source: "/react/:path+", destination: "/:path+", permanent: true },
+    { source: "/html", destination: "/?framework=html", permanent: true },
+    {
+      source: "/html/:path+",
+      destination: "/:path+?framework=html",
+      permanent: true,
+    },
+  ],
+  // Pages live under app/[framework] so each framework prerenders and caches on its own;
+  // the public URL keeps choosing it with ?framework=.
+  rewrites: async () => [
+    {
+      source: "/:path*",
+      has: [{ type: "query", key: "framework", value: "html" }],
+      destination: "/html/:path*",
+    },
+    { source: "/:path*", destination: "/react/:path*" },
   ],
 };
 export default withCn(nextConfig, {

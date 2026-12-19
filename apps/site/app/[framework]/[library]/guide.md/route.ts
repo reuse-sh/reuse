@@ -1,9 +1,12 @@
 import { findLibrary, libraries } from "@reuse-sh/catalog";
-import { libraryGuide } from "../../../lib/guides";
+import { frameworks } from "../../../../lib/framework";
+import { libraryGuide } from "../../../../lib/guides";
 export const dynamic = "force-static";
 export const dynamicParams = false;
 export function generateStaticParams() {
-  return libraries.map((library) => ({ library: library.slug }));
+  return frameworks.flatMap((framework) =>
+    libraries.map((library) => ({ framework, library: library.slug })),
+  );
 }
 export async function GET(
   _request: Request,

@@ -4,11 +4,11 @@ import type { Metadata } from "next";
 import { Card, CardContent } from "@/components/ui/card";
 import { FeatureCopy } from "@/components/ui/features";
 import { Heading, Text } from "@/components/ui/typography";
-import { PromptButton } from "../../components/copy-control";
-import { Icon, type IconName } from "../../components/icons";
-import { SiteFrame } from "../../components/site-frame";
-import { type DocSearch, frameworkFrom } from "../../lib/framework";
-import { agentPrompt } from "../../lib/prompt";
+import { PromptButton } from "../../../components/copy-control";
+import { Icon, type IconName } from "../../../components/icons";
+import { SiteFrame } from "../../../components/site-frame";
+import { type FrameworkParams, frameworkFrom } from "../../../lib/framework";
+import { agentPrompt } from "../../../lib/prompt";
 
 export const metadata: Metadata = { title: "Agent guides" };
 
@@ -28,11 +28,11 @@ const steps = [
 ];
 
 export default async function AgentGuidesPage({
-  searchParams,
+  params,
 }: {
-  searchParams: Promise<DocSearch>;
+  params: FrameworkParams;
 }) {
-  const framework = frameworkFrom((await searchParams).framework);
+  const framework = frameworkFrom((await params).framework);
   return (
     <SiteFrame framework={framework}>
       <main id="main" className="mx-auto w-page pt-7 sm:pt-14">

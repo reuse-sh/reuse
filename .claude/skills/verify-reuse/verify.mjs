@@ -193,7 +193,9 @@ function routeFiles() {
       if (statSync(full).isDirectory()) walk(full);
       else if (/^(page\.tsx|route\.ts)$/.test(entry)) {
         const route =
-          `/${relative(app, dirname(full))}`.replace(/\/$/, "") || "/";
+          `/${relative(app, dirname(full))}`
+            .replace(/^\/\[framework\]/, "")
+            .replace(/\/$/, "") || "/";
         routes.push(route === "" ? "/" : route);
       } else if (entry === "sitemap.ts") routes.push("/sitemap.xml");
       else if (entry === "not-found.tsx" && dir === app)

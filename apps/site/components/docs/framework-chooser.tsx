@@ -1,10 +1,10 @@
 "use client";
 import { createMovingHighlight } from "@reuse-sh/interactions";
-import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { MenuSurface } from "@/components/ui/surfaces";
 import { useQuietPointerFocus } from "@/lib/use-quiet-pointer-focus";
 import type { Framework } from "../../lib/framework";
+import { showFramework, useFramework } from "../../lib/framework-context";
 import { Icon } from "../icons";
 
 interface ChooserProps {
@@ -61,14 +61,22 @@ function Menu({ framework, pathname }: ChooserProps) {
         className="absolute top-full -left-2 z-20 mt-1.5 min-w-48 rounded-xl p-1.5"
       >
         {(["react", "html"] as const).map((option) => (
-          <Link
+          <a
             key={option}
             data-re-row
             href={`${pathname}?framework=${option}`}
-            scroll={false}
             aria-current={framework === option ? "true" : undefined}
             className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1 text-muted-foreground aria-[current=true]:text-foreground"
             onClick={(event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              showFramework(event.currentTarget.href);
               if (root.current) root.current.open = false;
               const mobile = event.currentTarget.closest<HTMLDetailsElement>(
                 '[data-slot="docs-disclosure"]',
@@ -84,12 +92,19 @@ function Menu({ framework, pathname }: ChooserProps) {
             {framework === option ? (
               <Icon name="check" className="ml-auto size-3" />
             ) : null}
-          </Link>
+          </a>
         ))}
       </MenuSurface>
     </details>
   );
 }
-export function FrameworkChooser(props: ChooserProps) {
-  return <Menu key={`${props.framework}:${props.pathname}`} {...props} />;
+export function FrameworkChooser({ pathname }: { pathname: string }) {
+  const framework = useFramework();
+  return (
+    <Menu
+      key={`${framework}:${pathname}`}
+      framework={framework}
+      pathname={pathname}
+    />
+  );
 }

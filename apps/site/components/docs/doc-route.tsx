@@ -8,8 +8,10 @@ import {
 } from "@reuse-sh/catalog";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { recipeId } from "../../lib/example-manifest";
-import { type DocSearch, frameworkFrom } from "../../lib/framework";
+import { type Framework, frameworkFrom, frameworks } from "../../lib/framework";
+import { FrameworkOnly } from "../../lib/framework-context";
 import { SiteFrame } from "../site-frame";
 import { DocActions } from "./doc-actions";
 import { ExamplePanel } from "./example-panel";
@@ -20,7 +22,11 @@ import { Install, Pager, PageTitle, Section } from "./parts";
 import { docBody } from "./registry";
 import { UsageContent } from "./usage-content";
 
-export type DocParams = Promise<{ library: string; page?: string }>;
+export type DocParams = Promise<{
+  framework: string;
+  library: string;
+  page?: string;
+}>;
 
 function resolve(slug: string, path: string) {
   const library = findLibrary(slug);
@@ -30,7 +36,11 @@ function resolve(slug: string, path: string) {
 
 const pathOf = async (params: DocParams, prefix: string) => {
   const values = await params;
-  return { slug: values.library, path: prefix + (values.page ?? "") };
+  return {
+    framework: frameworkFrom(values.framework),
+    slug: values.library,
+    path: prefix + (values.page ?? ""),
+  };
 };
 
 export const libraryParams = () =>
@@ -56,25 +66,29 @@ export async function docMetadata(
 export async function DocRoute({
   params,
   prefix,
-  searchParams,
 }: {
   params: DocParams;
   prefix: string;
-  searchParams: Promise<DocSearch>;
 }) {
-  const { slug, path } = await pathOf(params, prefix);
+  const { framework, slug, path } = await pathOf(params, prefix);
   const found = resolve(slug, path);
   if (!found) notFound();
-  const query = await searchParams;
-  const framework = frameworkFrom(query.framework);
   const pathname = docHref(found.library, path);
   const id = recipeId(slug, path || "getting-started");
   const example = id ? <ExamplePanel id={id} /> : null;
-  const sections = path ? getUsage(slug, path, framework) : undefined;
+  // Both variants render, so the framework chooser swaps them without remounting the example.
+  const byFramework = (render: (framework: Framework) => ReactNode) =>
+    frameworks.map((option) => (
+      <FrameworkOnly key={option} value={option}>
+        {render(option)}
+      </FrameworkOnly>
+    ));
   const body =
     path === "getting-started" ? (
-      <GettingStarted library={found.library} framework={framework} />
-    ) : sections ? (
+      byFramework((option) => (
+        <GettingStarted library={found.library} framework={option} />
+      ))
+    ) : path && getUsage(slug, path, "react") ? (
       <>
         {path.startsWith("examples/") || path.startsWith("guides/")
           ? example
@@ -84,7 +98,9 @@ export async function DocRoute({
             <Install library={found.library} />
           </Section>
         ) : null}
-        <UsageContent sections={sections} />
+        {byFramework((option) => (
+          <UsageContent sections={getUsage(slug, path, option) ?? []} />
+        ))}
       </>
     ) : (
       docBody(found.library, path, path === "" ? example : undefined)
@@ -93,17 +109,13 @@ export async function DocRoute({
     <SiteFrame framework={framework} layout="docs">
       <LibraryFrame
         slug={slug}
-        before={<FrameworkChooser framework={framework} pathname={pathname} />}
+        before={<FrameworkChooser pathname={pathname} />}
       >
         <PageTitle
           title={path ? found.page.title : found.library.name}
           lead={found.page.lead}
         >
-          <DocActions
-            library={found.library}
-            path={path}
-            framework={framework}
-          />
+          <DocActions library={found.library} path={path} />
         </PageTitle>
         <article className="space-y-10" data-slot="doc-content">
           {body}

@@ -1,8 +1,7 @@
-export type Framework = "react" | "html";
+export const frameworks = ["react", "html"] as const;
+export type Framework = (typeof frameworks)[number];
 
-export type DocSearch = {
-  framework?: string | string[];
-};
+export type FrameworkParams = Promise<{ framework: string }>;
 
 export function frameworkFrom(value: unknown): Framework {
   return value === "html" ? "html" : "react";

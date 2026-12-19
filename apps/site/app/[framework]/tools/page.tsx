@@ -2,9 +2,9 @@ import { toolGroups, tools } from "@reuse-sh/catalog";
 import { MovingHighlight } from "@reuse-sh/interactions/react";
 import type { Metadata } from "next";
 import { Heading, Text } from "@/components/ui/typography";
-import { Icon } from "../../components/icons";
-import { SiteFrame } from "../../components/site-frame";
-import { type DocSearch, frameworkFrom } from "../../lib/framework";
+import { Icon } from "../../../components/icons";
+import { SiteFrame } from "../../../components/site-frame";
+import { type FrameworkParams, frameworkFrom } from "../../../lib/framework";
 
 export const metadata: Metadata = {
   title: "Tools we trust",
@@ -17,11 +17,11 @@ const groupId = (group: string) =>
   `tools-${group.toLowerCase().replaceAll(" ", "-")}`;
 
 export default async function ToolsPage({
-  searchParams,
+  params,
 }: {
-  searchParams: Promise<DocSearch>;
+  params: FrameworkParams;
 }) {
-  const framework = frameworkFrom((await searchParams).framework);
+  const framework = frameworkFrom((await params).framework);
   return (
     <SiteFrame framework={framework}>
       <main id="main" className="mx-auto w-page pt-7 sm:pt-14">
