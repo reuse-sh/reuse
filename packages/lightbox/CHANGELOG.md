@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.4
+
+### Patch Changes
+
+- fd09e94: A drag that pages to the next photo no longer measures a slide during the pointer move, so the frame where the photo changes does not force a layout.
+
 ## 0.4.3
 
 ### Patch Changes
