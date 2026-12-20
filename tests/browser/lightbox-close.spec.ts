@@ -463,8 +463,12 @@ test("a tile scrolled out of its own clipping container fades in place", async (
     `<div style="display:flex;width:300px;overflow:hidden;margin:100px">${[0, 1, 2].map((i) => `<div style="flex:0 0 300px">${tile(i)}</div>`).join("")}</div>`,
   );
   await openAt(page, 2);
+  const frame = await page
+    .locator('.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame')
+    .boundingBox();
   const landing = await closeAtLastFrame(page);
   expect(landing.copy).toBeNull();
+  expect(landing.frame).toEqual(frame);
   expect(landing.frame.width).toBeGreaterThan(600);
   expect(landing.frameOpacity).toBe(0);
   await finishClose(page);
