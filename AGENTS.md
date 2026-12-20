@@ -17,5 +17,6 @@ Read DESIGN.md before visible UI work and docs/catalogue.md before expanding the
 - Test behavior and observable output. Cover failure, teardown, repeated input, reduced motion, keyboard access, and narrow layouts where relevant.
 - Use synthetic examples. Do not copy customer data, credentials, environment files, or product-specific services into this repository.
 - Original code is MIT. Packages publish to npm through Changesets. Every user-visible package change adds a changeset with pnpm changeset.
+- For a quick check from the repo root after setup, run `node_modules/.bin/vitest run --root packages/core src/core.test.ts`. This tests core source without a site build. Rebuild just core with `pnpm --filter @reuse-sh/core build`.
 - Run pnpm lint, pnpm type-check, pnpm test, pnpm build, and pnpm test:browser after relevant changes. Verify visible changes in a running browser.
 - The local site uses port 4300. Reuse its server when it already belongs to this checkout.

@@ -12,11 +12,12 @@ step() {
 }
 
 browsers=(chromium webkit firefox)
+playwright=./node_modules/.bin/playwright
 
 install_browser_deps() {
 	# The dry run exits non-zero and lists the packages when any are missing, so apt runs only then.
-	if ! pnpm exec playwright install-deps --dry-run "${browsers[@]}"; then
-		pnpm exec playwright install-deps "${browsers[@]}"
+	if ! "$playwright" install-deps --dry-run "${browsers[@]}"; then
+		"$playwright" install-deps "${browsers[@]}"
 	fi
 }
 
@@ -33,5 +34,5 @@ mask_rtkit() {
 export CI=1
 step "pnpm install" pnpm install --frozen-lockfile
 step "Playwright system packages" install_browser_deps
-step "Playwright browsers" pnpm exec playwright install "${browsers[@]}"
+step "Playwright browsers" "$playwright" install "${browsers[@]}"
 step "Mask rtkit-daemon" mask_rtkit
