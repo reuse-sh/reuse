@@ -531,11 +531,13 @@ test.describe("masonry", () => {
       const native = await masonryRects(page);
       await masonry(page, { tolerance, forceFallback: true, fontSize: 40 });
       const fallback = await masonryRects(page);
-      // WebKit 27.2 places this mixed min() like 40px; the fallback resolves the percentage to 0.
-      // Reproduction: https://github.com/reuse-sh/reuse/pull/171
+      // WebKit 27.2 uses the grid-axis size; the fallback still resolves percentages against zero.
+      // https://bugs.webkit.org/show_bug.cgi?id=331709
       test.fail(
-        browser.version() === "27.2" && tolerance === "min(10%, 40px)",
-        "WebKit 27.2 and the fallback place mixed min() differently",
+        browser.version() === "27.2" &&
+          (tolerance === "min(10%, 40px)" ||
+            tolerance === "clamp(0px, 10%, 40px)"),
+        "WebKit 27.2 uses the grid-axis size for percentage fit-tolerance",
       );
       expect(fallback).toEqual(native);
     });
