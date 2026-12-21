@@ -4,13 +4,12 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=22.13"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "turbo watch dev --filter=@reuse-sh/site",
     "build": "turbo run build",
     "type-check": "turbo run type-check && bun check --no-script -p tests",
-    "type-check:tsc": "pnpm -r exec tsc --noEmit -p tsconfig.json && tsc -p tests",
     "test": "turbo run test",
     "lint": "biome check . --error-on-warnings && node scripts/check-design-system.mjs && pnpm --filter @reuse-sh/catalog build && node scripts/sync-principles.mjs --check && node scripts/sync-example-readmes.mjs --check",
     "principles": "node scripts/sync-principles.mjs",

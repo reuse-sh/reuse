@@ -11,6 +11,12 @@ step() {
 	echo "<== $name ($((SECONDS - start))s)"
 }
 
+node_version=$(<.nvmrc)
+if [[ $(node --version) != v"${node_version%%.*}".* ]]; then
+	echo "The orb needs Node.js ${node_version%%.*}.x (see .nvmrc)." >&2
+	exit 1
+fi
+
 browsers=(chromium webkit firefox)
 playwright=./node_modules/.bin/playwright
 

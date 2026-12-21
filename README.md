@@ -72,7 +72,7 @@ Every guide opens with the library's principles, then covers the markup, the opt
 
 ## Develop
 
-Use Node.js 22.13 or newer and pnpm.
+Use Node.js 26 (see `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install

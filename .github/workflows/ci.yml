@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ${{ inputs.check-script == 'check:timing' && 'blacksmith-2vcpu-ubuntu-2604' || 'blacksmith-8vcpu-ubuntu-2604' }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-resolute
       options: --ipc=host
@@ -42,7 +42,3 @@ jobs:
         env:
           CHECK_SCRIPT: ${{ inputs.check-script || 'check' }}
           REUSE_BROWSER_TEST_PATH: ${{ inputs.browser-test-path }}
-      # pnpm type-check uses bun check; tsc stays as a control until the two have agreed for a while.
-      # It runs after a failed check too, and its build replays from the Turbo cache.
-      - if: ${{ !cancelled() && inputs.check-script != 'check:timing' }}
-        run: pnpm build && pnpm type-check:tsc

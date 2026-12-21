@@ -6,6 +6,8 @@ const portal = URL.parse(process.env.PUBLIC_URL ?? "")?.hostname;
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bun checks the generated route types in pnpm type-check.
+  typescript: { ignoreBuildErrors: true },
   allowedDevOrigins: portal ? [portal] : [],
   redirects: async () => [
     {

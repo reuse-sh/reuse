@@ -20,7 +20,7 @@ Read DESIGN.md before visible UI work and docs/catalogue.md before expanding the
 - For a quick check from the repo root after setup, run `node_modules/.bin/vitest run --root packages/core src/core.test.ts` (under 1s). This tests core source without a site build. Rebuild just core with `pnpm --filter @reuse-sh/core build`.
 - Run these after relevant changes. Times are from a 4-CPU Amp orb; Turbo replays a task whose inputs did not change in under a second.
   - `pnpm lint`: Biome, the design-system check, and the README sync checks. About 1s.
-  - `pnpm type-check`: builds the packages, then `bun check` per project. About 2s. CI also runs `pnpm type-check:tsc` (about 1s) as a control.
+  - `pnpm type-check`: builds the packages, then `bun check` per project. About 2s. `next build` skips its duplicate type check.
   - `pnpm test`: Vitest in every package. About 15s.
   - `pnpm build`: packages and the site. About 5s, up to 15s without the Next.js cache.
   - `pnpm test:browser`: Playwright in Chromium, WebKit, and Firefox against the built site, so run `pnpm build` first. About 13 minutes; pass a file, such as `pnpm test:browser tests/browser/gallery.spec.ts`, to run part of it.
