@@ -33,8 +33,9 @@ function shownZoom() {
   const frame = document.querySelector<HTMLElement>(
     '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame',
   );
-  const [, x, y, scale] =
-    /translate\((\S+)px, (\S+)px\) scale\((\S+)\)/.exec(
+  // translate(x) is how jsdom serializes translate(x, 0).
+  const [, x, y = "0", scale] =
+    /translate\((\S+?)px(?:, (\S+?)px)?\) scale\((\S+)\)/.exec(
       frame?.style.transform ?? "",
     ) ?? [];
   return { scale: Number(scale), x: Number(x), y: Number(y) };
@@ -318,7 +319,7 @@ describe("lightbox lifecycle", () => {
     controller.zoomTo(2);
     vi.advanceTimersByTime(1000);
     const frame = dialog().querySelector<HTMLElement>(".re-lightbox-frame");
-    expect(frame?.style.transform).toBe("translate(0px, 0px) scale(2)");
+    expect(frame?.style.transform).toBe("translate(0px) scale(2)");
     controller.destroy();
     delete (HTMLElement.prototype as { animate?: unknown }).animate;
     vi.useRealTimers();
@@ -345,7 +346,7 @@ describe("lightbox lifecycle", () => {
     const backdrop = dialog().querySelector<HTMLElement>(
       ".re-lightbox-backdrop",
     );
-    expect(frame?.style.transform).toBe("translate(0px, 0px) scale(1)");
+    expect(frame?.style.transform).toBe("translate(0px) scale(1)");
     expect(frame?.style.opacity).toBe("1");
     expect(backdrop?.style.opacity).toBe("1");
     controller.destroy();
@@ -388,7 +389,7 @@ describe("lightbox lifecycle", () => {
     expect(shownZoom().scale).toBeCloseTo(3);
     for (const finish of finishes) finish();
     await Promise.resolve();
-    expect(frame.style.transform).toBe("translate(0px, 0px) scale(3)");
+    expect(frame.style.transform).toBe("translate(0px) scale(3)");
     controller.destroy();
     delete (HTMLElement.prototype as { animate?: unknown }).animate;
   });
@@ -1020,6 +1021,8 @@ describe("lightbox lifecycle", () => {
       ".re-lightbox-viewport",
     );
     if (!viewport) throw new Error("Missing viewport");
+    // jsdom rejects capture for these synthetic pointers, which it never saw go down.
+    viewport.setPointerCapture = () => {};
     const pointer = (type: string, id: number, x: number, y: number) => {
       const event = new MouseEvent(type, {
         bubbles: true,

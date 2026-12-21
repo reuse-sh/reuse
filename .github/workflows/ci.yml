@@ -20,7 +20,7 @@ jobs:
   check:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-resolute
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
       options: --ipc=host
     timeout-minutes: 30
     env:
@@ -42,3 +42,6 @@ jobs:
         env:
           CHECK_SCRIPT: ${{ inputs.check-script || 'check' }}
           REUSE_BROWSER_TEST_PATH: ${{ inputs.browser-test-path }}
+      # pnpm type-check uses bun check; tsc stays as a control until the two have agreed for a while.
+      - if: inputs.check-script != 'check:timing'
+        run: pnpm type-check:tsc

@@ -70,7 +70,6 @@ function Card({
   return (
     <template
       id={`menu-card-${id}`}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: fixed synthetic markup, cloned by the preview.
       dangerouslySetInnerHTML={{
         __html: `<span class="re-preview-menu-card"><img src="${src}" alt="" width="${width}" height="${height}"${position ? ` style="object-position: ${position}"` : ""}><b>${name}</b><small>${line}</small></span>`,
       }}

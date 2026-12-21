@@ -1,5 +1,7 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, type Page, test } from "@playwright/test";
-import { framesUntilIdle, mount } from "./harness";
+import { framesUntilIdle, html, moduleFile } from "./harness";
 
 type Lightbox = {
   open(items: unknown[], index?: number): void;
@@ -16,30 +18,79 @@ type Window = globalThis.Window &
   };
 
 type Reply = { delay?: number; status?: number };
+type Answer = {
+  status?: number;
+  contentType?: string;
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+};
+// Answers a request, or returns nothing to leave it to the handler added before it.
+type Handler = (
+  url: URL,
+  method: string,
+) => Answer | undefined | Promise<Answer | undefined>;
+
+// Chromium 161 fetches an image again on every use while a Playwright route is registered, so
+// this file serves its pages through a proxy instead, and the browser keeps its image cache.
+let handlers: Handler[] = [];
+let body = "";
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? "/", "http://reuse.test");
+  const method = request.method ?? "GET";
+  let reply: Answer | undefined;
+  for (const handler of handlers.toReversed()) {
+    reply = await handler(url, method);
+    if (reply) break;
+  }
+  if (!reply && url.pathname === "/")
+    reply = { contentType: "text/html", body };
+  reply ??= (await moduleFile(url.pathname)) ?? { status: 404 };
+  response.writeHead(reply.status ?? 200, {
+    ...(reply.contentType && { "content-type": reply.contentType }),
+    ...reply.headers,
+  });
+  response.end(method === "HEAD" ? undefined : reply.body);
+});
+await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+server.unref();
+test.use({
+  proxy: {
+    server: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  },
+});
+test.beforeEach(() => {
+  handlers = [];
+});
+
+function route(handler: Handler) {
+  handlers.push(handler);
+}
+
+async function mount(page: Page, content: string, styles: string[]) {
+  body = html(content, styles);
+  await page.goto("http://reuse.test/");
+}
 
 // Serves /img/<name>-<width>x<height>.jpg as an image of that size, so a test reads which file a
 // request asked for and can slow or fail it.
-async function serveImages(page: Page, reply: (path: string) => Reply) {
+function serveImages(reply: (path: string) => Reply) {
   const requests: string[] = [];
-  await page.route("http://reuse.test/img/**", async (route) => {
-    const { pathname } = new URL(route.request().url());
+  route(async ({ pathname }) => {
+    if (!pathname.startsWith("/img/")) return undefined;
     requests.push(pathname);
     const { delay = 0, status = 200 } = reply(pathname);
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    if (status !== 200) {
-      await route.fulfill({ status, body: "" });
-      return;
-    }
+    if (status !== 200) return { status, body: "" };
     const [, width, height] = /(\d+)x(\d+)/.exec(pathname) ?? [
       "",
       "1200",
       "800",
     ];
-    await route.fulfill({
+    return {
       contentType: "image/svg+xml",
       headers: { "cache-control": "max-age=3600" },
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#5a8"/></svg>`,
-    });
+    };
   });
   return requests;
 }
@@ -79,7 +130,7 @@ test.describe("responsive sources on a 390px screen at 3x", () => {
   }) => {
     await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
     let slow = 0;
-    const requests = await serveImages(page, (path) => ({
+    const requests = serveImages((path) => ({
       delay: path.includes("3600") ? slow : 0,
     }));
     await create(page);
@@ -113,7 +164,7 @@ test("shows the spinner only after 300ms of loading, and never for a cached file
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  await serveImages(page, () => ({ delay: 1000 }));
+  serveImages(() => ({ delay: 1000 }));
   await create(page);
   await page.evaluate(() => {
     new MutationObserver(() => {
@@ -164,7 +215,7 @@ test("a failed image offers a retry that loads the same file, while paging goes 
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
   let status = 404;
-  const requests = await serveImages(page, (path) => ({
+  const requests = serveImages((path) => ({
     status: path.includes("broken") ? status : 200,
   }));
   await create(page);
@@ -210,7 +261,7 @@ test("the open flight shows the tile's pixels on every frame when the item has n
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  await serveImages(page, (path) => ({
+  serveImages((path) => ({
     delay: path.includes("full") ? 1500 : 0,
   }));
   await page.evaluate(async () => {
@@ -268,10 +319,10 @@ test("without a size the frame fits the screen at the tile's proportions, then t
   const arrived = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await serveImages(page, () => ({}));
-  await page.route("http://reuse.test/img/wide-1200x600.jpg", async (route) => {
-    await arrived;
-    await route.fallback();
+  serveImages(() => ({}));
+  route(async ({ pathname }) => {
+    if (pathname === "/img/wide-1200x600.jpg") await arrived;
+    return undefined;
   });
   await page.evaluate(async () => {
     const tile = document.createElement("img");
@@ -317,7 +368,7 @@ test("a file without a size that is smaller than the screen shrinks the frame to
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  await serveImages(page, () => ({}));
+  serveImages(() => ({}));
   await create(page);
   await open(page, [
     {
@@ -342,7 +393,7 @@ test("bindLightboxGallery opens the file a link points to", async ({
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  const requests = await serveImages(page, () => ({}));
+  const requests = serveImages(() => ({}));
   await page.evaluate(async () => {
     const root = document.createElement("div");
     root.innerHTML = `<a href="/img/large-1200x800.jpg"><img src="/img/small-300x200.jpg" alt="Small" style="width:300px"></a>`;
@@ -380,7 +431,7 @@ test.describe("sizes from a srcset on a 1440px screen", () => {
     page,
   }) => {
     await mount(page, "", ["lightbox/base.css"]);
-    const requests = await serveImages(page, () => ({}));
+    const requests = serveImages(() => ({}));
     await page.evaluate(async () => {
       const tile = document.createElement("img");
       tile.className = "tile";
@@ -411,7 +462,7 @@ test.describe("sizes from a srcset on a 1440px screen", () => {
     page,
   }) => {
     await mount(page, "", ["lightbox/base.css"]);
-    await serveImages(page, () => ({}));
+    serveImages(() => ({}));
     await create(page);
     await open(page, [{ ...responsive, sizes: "300px" }]);
     const frame = page.locator(".re-lightbox-frame");
@@ -432,7 +483,7 @@ test.describe("a responsive tile at 2x", () => {
     page,
   }) => {
     await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-    await serveImages(page, () => ({}));
+    serveImages(() => ({}));
     const item = await page.evaluate(async () => {
       const image = document.createElement("img");
       image.srcset = "/img/a-300x200.jpg 300w, /img/a-1200x800.jpg 1200w";
@@ -465,10 +516,10 @@ test("a sharper file that decodes during a drag waits for the release before it 
   const arrived = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await serveImages(page, () => ({}));
-  await page.route("http://reuse.test/img/p-3600x2700.jpg", async (route) => {
-    await arrived;
-    await route.fallback();
+  serveImages(() => ({}));
+  route(async ({ pathname }) => {
+    if (pathname === "/img/p-3600x2700.jpg") await arrived;
+    return undefined;
   });
   await create(page);
   await open(page, [
@@ -524,11 +575,13 @@ test("an SVG at a URL without an extension takes its viewBox size and zooms like
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  await page.route("http://reuse.test/vector", (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#5a8"/></svg>',
-    }),
+  route(({ pathname }) =>
+    pathname === "/vector"
+      ? {
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#5a8"/></svg>',
+        }
+      : undefined,
   );
   await create(page);
   await open(page, [{ src: "/vector" }]);
@@ -552,12 +605,14 @@ test("a photo at a URL without an extension costs no HEAD request", async ({
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
   const methods: string[] = [];
-  await page.route("http://reuse.test/cdn/photo?w=1200", (route) => {
-    methods.push(route.request().method());
-    return route.fulfill({
+  route((url, method) => {
+    if (`${url.pathname}${url.search}` !== "/cdn/photo?w=1200")
+      return undefined;
+    methods.push(method);
+    return {
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#5a8"/></svg>',
-    });
+    };
   });
   await create(page);
   await open(page, [
@@ -586,11 +641,13 @@ test("a raster at a URL without an extension replaces its preview after one GET"
     "base64",
   );
   const methods: string[] = [];
-  await page.route("http://reuse.test/cdn/raster?w=1200", async (route) => {
-    methods.push(route.request().method());
-    if (route.request().method() === "HEAD")
+  route(async (url, method) => {
+    if (`${url.pathname}${url.search}` !== "/cdn/raster?w=1200")
+      return undefined;
+    methods.push(method);
+    if (method === "HEAD")
       await new Promise((resolve) => setTimeout(resolve, 3000));
-    return route.fulfill({ contentType: "image/png", body: png });
+    return { contentType: "image/png", body: png };
   });
   await create(page);
   await open(page, [
@@ -616,7 +673,7 @@ test("neighbors load only after the current photo has decoded", async ({
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  const requests = await serveImages(page, (path) => ({
+  const requests = serveImages((path) => ({
     delay: path.includes("photo-5") ? 600 : 0,
   }));
   await create(page);
@@ -636,7 +693,7 @@ test("neighbors load nearest first in the direction of the last move", async ({
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  const requests = await serveImages(page, () => ({}));
+  const requests = serveImages(() => ({}));
   await create(page, { preload: 2 });
   const gallery = Array.from({ length: 30 }, (_, index) => ({
     src: `/img/photo-${index + 1}-1200x800.jpg`,
@@ -667,7 +724,7 @@ test("Save-Data loads only the current photo", async ({ page }) => {
     }),
   );
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  const requests = await serveImages(page, () => ({}));
+  const requests = serveImages(() => ({}));
   await create(page);
   await open(page, photos, 4);
   await expect.poll(() => shown(page)).toBe("/img/photo-5-1200x800.jpg");

@@ -1,11 +1,6 @@
 export type UsagePlatform = "react" | "html";
 export type UsageLanguage =
-  | "tsx"
-  | "html"
-  | "css"
-  | "javascript"
-  | "bash"
-  | "json";
+  "tsx" | "html" | "css" | "javascript" | "bash" | "json";
 export type UsageBlock =
   | { kind: "prose"; text: string }
   | {

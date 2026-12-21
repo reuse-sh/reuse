@@ -129,7 +129,7 @@
 }
 /* Repeats base.css's zoomed fade, which the transitions above replace. */
 :where(.re-lightbox[data-zoomed="true"] .re-lightbox-toolbar-end)
-> :not(.re-lightbox-zoom, .re-lightbox-close) {
+  > :not(.re-lightbox-zoom, .re-lightbox-close) {
   transition:
     opacity 300ms ease,
     visibility 0s 300ms;

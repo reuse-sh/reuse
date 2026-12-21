@@ -38,7 +38,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json && node ../../scripts/generate-css-integrations.mjs gradients",
-    "type-check": "tsc -p tsconfig.json --noEmit",
+    "type-check": "bun check -p tsconfig.json",
     "test": "vitest run"
   },
   "publishConfig": {

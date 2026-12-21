@@ -17,7 +17,6 @@ function Code({ runs }: { runs: CodeRun[] }) {
     <code>
       {runs.map((run, index) =>
         run.color ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: runs are derived from fixed text and never reorder.
           <span key={index} style={{ color: run.color }}>
             {run.text}
           </span>
