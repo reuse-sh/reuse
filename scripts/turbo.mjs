@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
+const api = "https://api.vercel.com";
 const team = "nk-crew";
 const args = process.argv.slice(2);
 const env = { ...process.env };
@@ -24,7 +25,7 @@ async function requestJson(url, options) {
 }
 
 async function exchangeToken(subjectToken) {
-  const result = await requestJson("https://api.vercel.com/login/oauth/token", {
+  const result = await requestJson(`${api}/login/oauth/token`, {
     method: "POST",
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
@@ -91,7 +92,7 @@ if (github || (orb && !customCache)) {
     env.TURBO_TOKEN = await exchangeToken(
       github ? await githubIdentity() : orbIdentity(),
     );
-    env.TURBO_API = "https://vercel.com";
+    env.TURBO_API = api;
     env.TURBO_TEAM = team;
     delete env.TURBO_TEAMID;
     env.TURBO_CACHE = github ? "local:rw,remote:rw" : "local:rw,remote:r";
