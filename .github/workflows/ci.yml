@@ -18,13 +18,19 @@ permissions:
 
 jobs:
   check:
-    runs-on: ${{ inputs.check-script == 'check:timing' && 'blacksmith-2vcpu-ubuntu-2604' || 'blacksmith-8vcpu-ubuntu-2604' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    strategy:
+      fail-fast: false
+      matrix:
+        # Shard 0 runs the timing suite alone; shard 1 also runs the source checks.
+        shard: ${{ fromJSON(inputs.check-script == 'check:timing' && '[0]' || inputs.check-script == 'check:standard' && '[1,2,3,4]' || '[0,1,2,3,4]') }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-resolute
       options: --ipc=host
     timeout-minutes: 30
     env:
       TURBO_CONCURRENCY: "1"
+      TURBO_CACHE: local:rw
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: pnpm/action-setup@v6
@@ -33,12 +39,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: inputs.check-script == 'check:timing'
-        run: pnpm build
       - run: |
           # Firefox requires the container user to own the home directory mounted by GitHub.
           chown "$(id -u):$(id -g)" /github/home
-          pnpm run "$CHECK_SCRIPT"
+          case "$SHARD" in
+            0) pnpm build && pnpm check:timing ;;
+            1) pnpm check:standard --shard="$SHARD/4" ;;
+            *) pnpm build && pnpm test:browser "$REUSE_BROWSER_TEST_PATH" --grep-invert @timing --shard="$SHARD/4" ;;
+          esac
         env:
-          CHECK_SCRIPT: ${{ inputs.check-script || 'check' }}
+          SHARD: ${{ matrix.shard }}
           REUSE_BROWSER_TEST_PATH: ${{ inputs.browser-test-path }}
