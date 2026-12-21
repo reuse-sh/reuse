@@ -10,6 +10,10 @@ Every library lists its principles in packages/catalog. They are the rules the c
 
 Do not change an entry to available until it has working code, a demo, usage, an agent guide, and verification. Do not publish packages or create a deployment as part of a local component change.
 
+## Build cache
+
+The Checks workflow uses GitHub OIDC to read and write the `nk-crew` Vercel Remote Cache. In an Amp orb, the root `pnpm` scripts get a short-lived token using the orb's workspace identity and only read the remote cache. Cache misses still write to the local cache. Use `TURBO_CACHE=local:rw` to work without remote access. Release checks use only the local cache, and the npm publish step builds from source without restoring any cached output.
+
 ## Browser tests
 
 `pnpm test:browser` runs Playwright. Untagged tests in tests/browser run in the `packages` project, desktop Chromium at 1000×700. Tag a test `@touch` to run it in `chromium-touch` and `webkit-touch`, phones at 390×844 with touch, and `@desktop` to run it in `chromium-desktop` and `firefox-desktop`, laptops at 1440×900 with a mouse. Run `pnpm exec playwright install chromium firefox webkit` once.

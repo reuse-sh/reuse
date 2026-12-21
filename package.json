@@ -7,10 +7,10 @@
     "node": "26.x"
   },
   "scripts": {
-    "dev": "turbo watch dev --filter=@reuse-sh/site",
-    "build": "turbo run build",
-    "type-check": "turbo run type-check && bun check --no-script -p tests",
-    "test": "turbo run test",
+    "dev": "node scripts/turbo.mjs watch dev --filter=@reuse-sh/site",
+    "build": "node scripts/turbo.mjs run build",
+    "type-check": "node scripts/turbo.mjs run type-check && bun check --no-script -p tests",
+    "test": "node scripts/turbo.mjs run test",
     "lint": "biome check . --error-on-warnings && node scripts/check-design-system.mjs && pnpm --filter @reuse-sh/catalog build && node scripts/sync-principles.mjs --check && node scripts/sync-example-readmes.mjs --check",
     "principles": "node scripts/sync-principles.mjs",
     "lint:fix": "biome check --write .",
@@ -20,7 +20,7 @@
     "check:timing": "pnpm test:browser \"$REUSE_BROWSER_TEST_PATH\" --grep @timing --workers=1",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only",
-    "release": "pnpm build && changeset publish"
+    "release": "turbo run build --cache=local:w && changeset publish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

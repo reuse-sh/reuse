@@ -2,6 +2,12 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "build": {
+      "env": ["PUBLIC_URL", "REUSE_TURBO_PLATFORM"]
+    },
+    "dev": {
+      "passThroughEnv": ["PUBLIC_URL"]
+    },
     "type-check": {
       "outputs": [".cn/**", ".next/types/**"]
     }
