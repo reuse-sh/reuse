@@ -1,8 +1,14 @@
 import { withCn } from "cn/next";
 import type { NextConfig } from "next";
 
+// An Amp orb portal opens next dev from its own host, which Amp passes in PUBLIC_URL.
+const portal = URL.parse(process.env.PUBLIC_URL ?? "")?.hostname;
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Bun checks the generated route types in pnpm type-check.
+  typescript: { ignoreBuildErrors: true },
+  allowedDevOrigins: portal ? [portal] : [],
   redirects: async () => [
     {
       source: "/lightbox/:page(themes|controls/.*)",

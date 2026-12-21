@@ -8,19 +8,9 @@ const types: Record<string, string> = {
   ".css": "text/css",
 };
 
-// Serves the built packages at /modules/<package>/<file>, the way a plain page would load them.
-export async function mount(
-  page: Page,
-  body: string,
-  styles: string[] = [],
-  origin = "http://reuse.test",
-) {
-  await page.route(`${origin}/**`, async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/") {
-      await route.fulfill({
-        contentType: "text/html",
-        body: `<!doctype html><html><head><meta charset="utf-8">
+// The page every browser test starts from: an import map to the built packages and the given styles.
+export function html(body: string, styles: string[] = []) {
+  return `<!doctype html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{
   "@reuse-sh/carousel":"/modules/carousel/index.js",
   "@reuse-sh/carousel/controls":"/modules/carousel/controls.js",
@@ -38,19 +28,37 @@ export async function mount(
   "@reuse-sh/core/escape-html":"/modules/core/escape-html.js"
 }}</script>
 ${styles.map((href) => `<link rel="stylesheet" href="/modules/${href}">`).join("")}
-<style>body{margin:0}</style></head><body>${body}</body></html>`,
+<style>body{margin:0}</style></head><body>${body}</body></html>`;
+}
+
+// Reads the built packages at /modules/<package>/<file>, the way a plain page would load them.
+export async function moduleFile(pathname: string) {
+  const match = /^\/modules\/([a-z-]+)\/(.+)$/.exec(pathname);
+  if (!match) return undefined;
+  const file = normalize(join(root, "packages", match[1], "dist", match[2]));
+  if (!file.startsWith(join(root, "packages"))) return undefined;
+  return {
+    contentType: types[extname(file)] ?? "application/octet-stream",
+    body: await readFile(file),
+  };
+}
+
+export async function mount(
+  page: Page,
+  body: string,
+  styles: string[] = [],
+  origin = "http://reuse.test",
+) {
+  await page.route(`${origin}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: html(body, styles),
       });
       return;
     }
-    const match = /^\/modules\/([a-z-]+)\/(.+)$/.exec(pathname);
-    if (!match) return route.fulfill({ status: 404 });
-    const file = normalize(join(root, "packages", match[1], "dist", match[2]));
-    if (!file.startsWith(join(root, "packages")))
-      return route.fulfill({ status: 404 });
-    await route.fulfill({
-      contentType: types[extname(file)] ?? "application/octet-stream",
-      body: await readFile(file),
-    });
+    await route.fulfill((await moduleFile(pathname)) ?? { status: 404 });
   });
   await page.goto(`${origin}/`);
 }

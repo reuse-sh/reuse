@@ -119,10 +119,7 @@ const defaultStrings: LightboxStrings = {
 };
 
 export type LightboxSlotName =
-  | "toolbarStart"
-  | "toolbarEnd"
-  | "footer"
-  | "aside";
+  "toolbarStart" | "toolbarEnd" | "footer" | "aside";
 
 export type LightboxSlot<Item extends LightboxItem = LightboxItem> = (context: {
   lightbox: Lightbox<Item>;

@@ -505,33 +505,43 @@ test.describe("masonry", () => {
     expect(await masonryRects(page)).toEqual(nativeRects);
   });
 
-  test("native grid lanes and the fallback agree at every tolerance", async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== "webkit", "grid lanes ship in WebKit only");
-    for (const tolerance of [
-      "1em",
-      "0px",
-      "40px",
-      "infinite",
-      "1rem",
-      "3vw",
-      "5%",
-      "calc(1em + 30px)",
-      "-20px",
-      "calc(5% - 100px)",
-      "min(10%, 40px)",
-      "max(5%, 10px)",
-      "clamp(0px, 10%, 40px)",
-    ]) {
+  for (const tolerance of [
+    "1em",
+    "0px",
+    "40px",
+    "infinite",
+    "1rem",
+    "3vw",
+    "5%",
+    "calc(1em + 30px)",
+    "-20px",
+    "calc(5% - 100px)",
+    "min(10%, 40px)",
+    "max(5%, 10px)",
+    "clamp(0px, 10%, 40px)",
+  ]) {
+    test(`native grid lanes and the fallback agree at ${tolerance}`, async ({
+      page,
+      browser,
+      browserName,
+    }) => {
+      test.skip(browserName !== "webkit", "grid lanes ship in WebKit only");
       // A font size other than the root's tells em, rem and the default apart.
       expect(await masonry(page, { tolerance, fontSize: 40 })).toBe(true);
       const native = await masonryRects(page);
       await masonry(page, { tolerance, forceFallback: true, fontSize: 40 });
-      expect(await masonryRects(page), tolerance).toEqual(native);
-    }
-  });
+      const fallback = await masonryRects(page);
+      // WebKit 27.2 uses the grid-axis size; the fallback still resolves percentages against zero.
+      // https://bugs.webkit.org/show_bug.cgi?id=331709
+      test.fail(
+        browser.version() === "27.2" &&
+          (tolerance === "min(10%, 40px)" ||
+            tolerance === "clamp(0px, 10%, 40px)"),
+        "WebKit 27.2 uses the grid-axis size for percentage fit-tolerance",
+      );
+      expect(fallback).toEqual(native);
+    });
+  }
 
   test("measures items in their own lane under auto-fit, and reads a percentage row gap as none", async ({
     page,

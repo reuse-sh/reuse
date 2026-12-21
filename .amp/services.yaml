@@ -1,0 +1,8 @@
+services:
+  site:
+    # pnpm dev builds the packages the site imports, rebuilds them on change, and runs next dev.
+    command: REUSE_PORT="$PORT" pnpm dev
+    port: 4300
+    health: /
+    portal:
+      title: Reuse site

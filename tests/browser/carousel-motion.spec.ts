@@ -153,11 +153,25 @@ test.describe("carousel spring", { tag: "@desktop" }, () => {
       page,
       `<div id="strip" style="width:600px;--re-carousel-gap:0px">${slideRow(20)}</div>`,
     );
+    const viewport = page.locator("#strip");
+    await viewport.evaluate((strip) => {
+      let delta = 0;
+      strip.addEventListener(
+        "wheel",
+        (event: Event) => {
+          delta += (event as WheelEvent).deltaX;
+          strip.setAttribute("data-wheel-delta", String(delta));
+        },
+        { passive: true },
+      );
+    });
     await page.mouse.move(300, 100);
     for (let notch = 0; notch < 6; notch++) {
       await page.mouse.wheel(60, 0);
       await page.waitForTimeout(16);
     }
+    // mouse.wheel() can return before the final event reaches the carousel.
+    await expect(viewport).toHaveAttribute("data-wheel-delta", "360");
     const { from, target, values } = await page.evaluate(
       () =>
         new Promise<{ from: number; target: number; values: number[] }>(

@@ -308,7 +308,7 @@
 @media (hover: hover) {
   /* WebKit routes native wheel scrolling through a hit-testable scroll container. */
   .re-lightbox[data-thumbnails="bottom"]
-  .re-lightbox-thumbnails:has(> button:hover) {
+    .re-lightbox-thumbnails:has(> button:hover) {
     pointer-events: auto;
   }
 }
