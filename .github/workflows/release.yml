@@ -28,7 +28,7 @@ jobs:
   check-packages:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/check.yml
     with:
       browser-test-path: tests/browser
       check-script: check:standard
@@ -36,7 +36,7 @@ jobs:
   check-package-timing:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/check.yml
     with:
       browser-test-path: tests/browser
       check-script: check:timing
@@ -44,7 +44,7 @@ jobs:
   check-site:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/check.yml
     with:
       browser-test-path: tests/site
 
