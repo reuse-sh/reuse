@@ -17,6 +17,12 @@ Read DESIGN.md before visible UI work and docs/catalogue.md before expanding the
 - Test behavior and observable output. Cover failure, teardown, repeated input, reduced motion, keyboard access, and narrow layouts where relevant.
 - Use synthetic examples. Do not copy customer data, credentials, environment files, or product-specific services into this repository.
 - Original code is MIT. Packages publish to npm through Changesets. Every user-visible package change adds a changeset with pnpm changeset.
-- For a quick check from the repo root after setup, run `node_modules/.bin/vitest run --root packages/core src/core.test.ts`. This tests core source without a site build. Rebuild just core with `pnpm --filter @reuse-sh/core build`.
-- Run pnpm lint, pnpm type-check, pnpm test, pnpm build, and pnpm test:browser after relevant changes. Verify visible changes in a running browser.
-- The local site uses port 4300. Reuse its server when it already belongs to this checkout.
+- For a quick check from the repo root after setup, run `node_modules/.bin/vitest run --root packages/core src/core.test.ts` (under 1s). This tests core source without a site build. Rebuild just core with `pnpm --filter @reuse-sh/core build`.
+- Run these after relevant changes. Times are from a 4-CPU Amp orb; Turbo replays a task whose inputs did not change in under a second.
+  - `pnpm lint`: Biome, the design-system check, and the README sync checks. About 1s.
+  - `pnpm type-check`: builds the packages, then `bun check` per project. About 2s. CI also runs `pnpm type-check:tsc` (about 1s) as a control.
+  - `pnpm test`: Vitest in every package. About 15s.
+  - `pnpm build`: packages and the site. About 5s, up to 15s without the Next.js cache.
+  - `pnpm test:browser`: Playwright in Chromium, WebKit, and Firefox against the built site, so run `pnpm build` first. About 13 minutes; pass a file, such as `pnpm test:browser tests/browser/gallery.spec.ts`, to run part of it.
+  - `pnpm check`: all of the above plus the timing tests, which run alone. About 15 minutes.
+- Verify visible changes in a running browser. The local site uses port 4300. In an orb, `amp orb services ensure` starts it from .amp/services.yaml and prints its portal link. Reuse its server when it already belongs to this checkout.
