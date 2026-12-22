@@ -25,7 +25,7 @@ export function Analytics() {
         id="openpanel"
         strategy="afterInteractive"
         dangerouslySetInnerHTML={{
-          __html: `window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:"call"===r||"apply"===r||"bind"===r?t[r]:function(){n.push([r].concat([].slice.call(arguments)))}},has:function(t,r){return"q"===r}})}();window.op("init",{clientId:"530f0266-3342-416c-9b2e-71a5cb911605",trackScreenViews:true,trackOutgoingLinks:true,trackAttributes:true});`,
+          __html: `window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:"call"===r||"apply"===r||"bind"===r?t[r]:function(){n.push([r].concat([].slice.call(arguments)))}},has:function(t,r){return"q"===r}})}();window.op("init",{clientId:"530f0266-3342-416c-9b2e-71a5cb911605",trackScreenViews:true,trackAttributes:true});`,
         }}
       />
       <Script src="https://openpanel.dev/op1.js" strategy="afterInteractive" />
