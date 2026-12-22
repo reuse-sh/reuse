@@ -292,6 +292,21 @@ describe("createMasonry", () => {
     expect(items()[3].style.gridColumn).toBe("3 / span 1");
   });
 
+  it("moves nothing when a picture loads into the room its item keeps", async () => {
+    const { container, items } = masonry([100, 50, 80, 40]);
+    const image = document.createElement("img");
+    items()[1].append(image);
+    createMasonry(container);
+    const writes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(container, { attributes: true, subtree: true });
+    image.dispatchEvent(new Event("load"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => setTimeout(resolve));
+    observer.disconnect();
+    expect(writes).toEqual([]);
+  });
+
   it("leaves out a child taken out of the flow, such as a spinner", () => {
     const { container, items } = masonry([100, 50, 80]);
     const spinner = document.createElement("li");

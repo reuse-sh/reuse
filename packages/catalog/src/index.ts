@@ -960,7 +960,7 @@ export const libraries: Library[] = [
       ["DOM order is reading order", "Items are never moved in the document."],
       [
         "A resize paints the new layout",
-        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.",
+        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame, and a picture that loads into the room its width and height keep moves nothing.",
       ],
       ["Hidden keeps its layout", "Width 0 never lays out."],
       [

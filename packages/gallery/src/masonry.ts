@@ -81,6 +81,9 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
+  // The lanes and every child's box as the last placement measured them, unless
+  // the lanes differ in width and an item's size depends on its lane.
+  let settled: { lanes: string; boxes: Map<HTMLElement, DOMRect> } | undefined;
   let frame = 0;
   let destroyed = false;
 
@@ -127,8 +130,36 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
   }
 
+  const readLanes = () => {
+    const styles = view.getComputedStyle(container);
+    return [
+      container.clientWidth,
+      styles.gridTemplateColumns,
+      styles.rowGap,
+      styles.fontSize,
+      styles.getPropertyValue("--re-masonry-tolerance"),
+    ].join("|");
+  };
+
+  // A picture that loads into the room its size attributes keep, and the
+  // container's own new height, move nothing.
+  const isSettled = () => {
+    if (!settled || settled.lanes !== readLanes()) return false;
+    for (const [item, before] of settled.boxes) {
+      const now = item.getBoundingClientRect();
+      // Equal lanes still differ by a rounding step, and so do their items.
+      if (
+        Math.abs(now.width - before.width) > 1 / 8 ||
+        Math.abs(now.height - before.height) > 1 / 8
+      )
+        return false;
+    }
+    return true;
+  };
+
   const place = () => {
     if (destroyed) return;
+    settled = undefined;
     for (const item of [...owned.keys()]) {
       if (item.parentElement !== container) release(item);
     }
@@ -229,10 +260,16 @@ export function createMasonry(container: HTMLElement): Masonry {
     // Tracks that differ by a layout rounding step are equal lanes.
     const even = tracks.every((track) => Math.abs(track - tracks[0]) <= 1 / 32);
     const sizes = items.map(() => [] as number[]);
-    const outer = (item: HTMLElement, index: number) =>
-      item.getBoundingClientRect().height +
-      authored[index].margin +
-      (Number.parseFloat(view.getComputedStyle(item).marginBottom) || 0);
+    const boxes = new Map<HTMLElement, DOMRect>();
+    const outer = (item: HTMLElement, index: number) => {
+      const box = item.getBoundingClientRect();
+      boxes.set(item, box);
+      return (
+        box.height +
+        authored[index].margin +
+        (Number.parseFloat(view.getComputedStyle(item).marginBottom) || 0)
+      );
+    };
     // Measured with every lane holding an item, as the widths were read:
     // equal lanes once, in place; lanes of different widths once per lane,
     // each pass turning every item one lane further round, so each item is
@@ -286,6 +323,12 @@ export function createMasonry(container: HTMLElement): Masonry {
     } else {
       container.setAttribute("style", heldStyle);
     }
+    if (even) {
+      for (const child of children) {
+        if (!boxes.has(child)) boxes.set(child, child.getBoundingClientRect());
+      }
+      settled = { lanes: readLanes(), boxes };
+    }
     mutation?.takeRecords();
   };
 
@@ -297,7 +340,7 @@ export function createMasonry(container: HTMLElement): Masonry {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
       frame = 0;
-      place();
+      if (!isSettled()) place();
     });
   };
   const resize = observeLayout(
