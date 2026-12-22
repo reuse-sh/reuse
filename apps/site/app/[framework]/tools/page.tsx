@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: "Tools we trust",
   description:
     "The interface tools we use beside Reuse: icons, components, motion and code highlighting.",
+  alternates: { canonical: "/tools" },
 };
 
 const host = (url: string) => new URL(url).host;

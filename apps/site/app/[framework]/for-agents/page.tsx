@@ -10,7 +10,12 @@ import { SiteFrame } from "../../../components/site-frame";
 import { type FrameworkParams, frameworkFrom } from "../../../lib/framework";
 import { agentPrompt } from "../../../lib/prompt";
 
-export const metadata: Metadata = { title: "Agent guides" };
+export const metadata: Metadata = {
+  title: "Agent guides",
+  description:
+    "Every Reuse library has a guide for coding agents. It opens with the principles to keep, then covers the markup, the options, the cleanup and the checks to run.",
+  alternates: { canonical: "/for-agents" },
+};
 
 const steps = [
   [
