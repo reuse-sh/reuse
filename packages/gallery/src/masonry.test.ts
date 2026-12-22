@@ -315,6 +315,32 @@ describe("createMasonry", () => {
     expect(items()[3].style.gridColumn).toBe("3 / span 1");
   });
 
+  it.each([
+    ["margin below", "margin-bottom: 80px"],
+    ["margin above", "margin-top: 80px"],
+  ])(
+    "places the items again when a load changes only an item's %s",
+    async (_, rule) => {
+      const style = document.createElement("style");
+      style.textContent = `.loaded { ${rule} }`;
+      document.head.append(style);
+      const { container, items } = masonry([100, 50, 80, 40, 30]);
+      const image = document.createElement("img");
+      items()[1].append(image);
+      image.addEventListener("load", () => {
+        items()[1].classList.add("loaded");
+      });
+      createMasonry(container);
+      image.dispatchEvent(new Event("load"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      style.remove();
+      expect(placed(items()).slice(3)).toEqual([
+        ["3 / span 1", "90px"],
+        ["1 / span 1", "110px"],
+      ]);
+    },
+  );
+
   it("leaves out a child taken out of the flow, such as a spinner", () => {
     const { container, items } = masonry([100, 50, 80]);
     const spinner = document.createElement("li");

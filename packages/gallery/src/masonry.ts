@@ -22,6 +22,13 @@ interface Owned {
   wroteMargin?: string;
 }
 
+/** What a placement takes from an item. */
+interface Taken {
+  box: DOMRect;
+  below: string;
+  written: string;
+}
+
 function spanOf(value: string): number {
   const match = /span\s+(\d+)/.exec(value);
   return match ? Number(match[1]) : 1;
@@ -81,9 +88,9 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
-  // Every child's box as the last placement measured it, unless lanes of
-  // different widths gave an item more than one.
-  let boxes: Map<HTMLElement, DOMRect> | undefined;
+  // What the last placement took from every child, unless lanes of different
+  // widths gave an item more than one size.
+  let taken: Map<HTMLElement, Taken> | undefined;
   let frame = 0;
   let resized = false;
   let destroyed = false;
@@ -131,14 +138,24 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
   }
 
-  const keepsBoxes = () => {
-    if (!boxes) return false;
-    for (const [item, before] of boxes) {
-      const now = item.getBoundingClientRect();
+  const take = (item: HTMLElement, box = item.getBoundingClientRect()) => ({
+    box,
+    below: view.getComputedStyle(item).marginBottom,
+    // The fallback's own styles hide a new span or margin above from the
+    // computed ones, so any change here counts as one.
+    written: `${item.getAttribute("class")} ${item.getAttribute("style")}`,
+  });
+
+  const isUnchanged = () => {
+    if (!taken) return false;
+    for (const [item, before] of taken) {
+      const now = take(item);
       // Equal lanes, and so their items, still differ by a rounding step.
       if (
-        Math.abs(now.width - before.width) > 1 / 32 ||
-        Math.abs(now.height - before.height) > 1 / 32
+        Math.abs(now.box.width - before.box.width) > 1 / 32 ||
+        Math.abs(now.box.height - before.box.height) > 1 / 32 ||
+        now.below !== before.below ||
+        now.written !== before.written
       )
         return false;
     }
@@ -147,7 +164,7 @@ export function createMasonry(container: HTMLElement): Masonry {
 
   const place = () => {
     if (destroyed) return;
-    boxes = undefined;
+    taken = undefined;
     for (const item of [...owned.keys()]) {
       if (item.parentElement !== container) release(item);
     }
@@ -312,11 +329,9 @@ export function createMasonry(container: HTMLElement): Masonry {
       container.setAttribute("style", heldStyle);
     }
     if (even) {
-      for (const child of children) {
-        if (!measured.has(child))
-          measured.set(child, child.getBoundingClientRect());
-      }
-      boxes = measured;
+      taken = new Map(
+        children.map((child) => [child, take(child, measured.get(child))]),
+      );
     }
     mutation?.takeRecords();
   };
@@ -325,13 +340,13 @@ export function createMasonry(container: HTMLElement): Masonry {
   // on the next frame, where items that change in one frame share one
   // placement. A picture's load schedules from its own task, so the placement
   // lands before the frame that would show the taller item paints. A picture
-  // that loads into the room its size attributes keep changes no box, so its
-  // load places nothing.
+  // that loads into the room its size attributes keep changes nothing a
+  // placement takes from its item, so its load places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
       frame = 0;
-      if (resized || !keepsBoxes()) place();
+      if (resized || !isUnchanged()) place();
       resized = false;
     });
   };
