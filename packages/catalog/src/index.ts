@@ -1874,11 +1874,11 @@ export const libraries: Library[] = [
       ],
       [
         "Cancel on any doubt",
-        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold. A release from another pointer does not.",
+        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold, and the fill falls back fast at first, then slows. A release from another pointer does not.",
       ],
       [
         "Accept pointer and keys",
-        "A pointer, Space or Enter can hold, and keyboard auto-repeat never starts a new hold.",
+        "A pointer, Space or Enter can hold, a long press never selects the label, and keyboard auto-repeat never starts a new hold.",
       ],
       [
         "Let assistive technology click",

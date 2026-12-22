@@ -100,7 +100,7 @@ export function createMovingHighlight(
   };
   const selected = () =>
     Array.from(root.querySelectorAll<HTMLElement>(rowSelector)).find(
-      (row) => eligible(row) && row.matches(selectedSelector),
+      (row) => row.matches(selectedSelector) && eligible(row),
     ) ?? null;
   const pick = () => {
     if (!followsPointer) return selected();
