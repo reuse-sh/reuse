@@ -150,6 +150,14 @@
 .re-lightbox-media[data-lightbox-interactive] {
   touch-action: pan-y;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .re-lightbox-frame[data-media="iframe"][data-loading] .re-lightbox-media {
+    opacity: 0;
+  }
+  .re-lightbox-frame[data-media="iframe"] .re-lightbox-media {
+    transition: opacity var(--re-lightbox-fade-duration, 240ms) ease;
+  }
+}
 .re-lightbox-media > :is(video, iframe, .re-lightbox-html) {
   display: block;
   width: 100%;

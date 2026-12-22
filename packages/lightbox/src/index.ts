@@ -1743,6 +1743,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function hideOrigin(s: Session) {
     restoreOrigin(s);
+    if (items[state.index]?.type === "iframe") return;
     const origin = originOf(state.index);
     if (!origin?.isConnected) return;
     s.hiddenOrigin = { element: origin, visibility: origin.style.visibility };
@@ -2089,7 +2090,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const size = fit(state.index, s);
     const duration = flightDuration(s, closing);
     const ease = s.timing.ease;
-    if (prefersReducedMotion(s))
+    if (item.type === "iframe" || prefersReducedMotion(s))
       return animate(
         s,
         entry.frame,
@@ -2608,7 +2609,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         );
         if (!content) continue;
         frame.dataset.media = content.type;
-        const poster = previewOf(index);
+        const poster = item.type === "iframe" ? undefined : previewOf(index);
         if (poster) image.src = poster;
         frame.append(image);
         s.slides[index].append(frame);
