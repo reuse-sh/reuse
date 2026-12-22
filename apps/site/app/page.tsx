@@ -5,6 +5,7 @@ import { Heading, Text } from "@/components/ui/typography";
 import { SiteFrame } from "../components/site-frame";
 import "./styles/home.css";
 import { collectionPrinciples } from "@reuse-sh/catalog";
+import type { Metadata } from "next";
 import { PromptButton } from "../components/copy-control";
 import { DocLink as Link } from "../components/docs/doc-link";
 import { PhotoStrip } from "../components/home/photo-strip";
@@ -20,6 +21,8 @@ const icons: IconName[] = [
   "loaders",
   "book",
 ];
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function HomePage() {
   return (

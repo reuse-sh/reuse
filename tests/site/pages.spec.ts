@@ -65,6 +65,38 @@ test("unavailable analytics does not prevent page navigation", async ({
   ).toBeVisible();
 });
 
+test("every sitemap page names one canonical address for both frameworks", async ({
+  request,
+}) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(
+    ([, loc]) => loc,
+  );
+  expect(locations.length).toBeGreaterThan(0);
+
+  const found: string[] = [];
+  for (const location of locations) {
+    const { pathname } = new URL(location);
+    for (const path of [pathname, `${pathname}?framework=html`]) {
+      const html = await (await request.get(path)).text();
+      const canonicals = [
+        ...html.matchAll(/<link rel="canonical" href="([^"]*)"/g),
+      ].map(([, href]) => href);
+      if (canonicals.length !== 1 || canonicals[0] !== location)
+        found.push(`${path} canonical: ${canonicals.join(", ") || "none"}`);
+    }
+  }
+  expect(found).toEqual([]);
+});
+
+test("robots.txt points crawlers to the sitemap", async ({ request }) => {
+  const response = await request.get("/robots.txt");
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toContain(
+    "Sitemap: https://reuse.sh/sitemap.xml",
+  );
+});
+
 for (const viewport of viewports) {
   test.describe(`${viewport.width}px`, () => {
     test.use({ viewport });

@@ -60,6 +60,7 @@ export async function docMetadata(
   return {
     title: path ? `${page.title} · ${library.name}` : library.name,
     description: page.lead,
+    alternates: { canonical: docHref(library, path) },
   };
 }
 
