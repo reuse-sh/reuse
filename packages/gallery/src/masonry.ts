@@ -81,10 +81,11 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
-  // The lanes and every child's box as the last placement measured them, unless
-  // the lanes differ in width and an item's size depends on its lane.
-  let settled: { lanes: string; boxes: Map<HTMLElement, DOMRect> } | undefined;
+  // Every child's box as the last placement measured it, unless lanes of
+  // different widths gave an item more than one.
+  let boxes: Map<HTMLElement, DOMRect> | undefined;
   let frame = 0;
+  let resized = false;
   let destroyed = false;
 
   const own = (item: HTMLElement) => {
@@ -130,27 +131,14 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
   }
 
-  const readLanes = () => {
-    const styles = view.getComputedStyle(container);
-    return [
-      container.clientWidth,
-      styles.gridTemplateColumns,
-      styles.rowGap,
-      styles.fontSize,
-      styles.getPropertyValue("--re-masonry-tolerance"),
-    ].join("|");
-  };
-
-  // A picture that loads into the room its size attributes keep, and the
-  // container's own new height, move nothing.
-  const isSettled = () => {
-    if (!settled || settled.lanes !== readLanes()) return false;
-    for (const [item, before] of settled.boxes) {
+  const keepsBoxes = () => {
+    if (!boxes) return false;
+    for (const [item, before] of boxes) {
       const now = item.getBoundingClientRect();
-      // Equal lanes still differ by a rounding step, and so do their items.
+      // Equal lanes, and so their items, still differ by a rounding step.
       if (
-        Math.abs(now.width - before.width) > 1 / 8 ||
-        Math.abs(now.height - before.height) > 1 / 8
+        Math.abs(now.width - before.width) > 1 / 32 ||
+        Math.abs(now.height - before.height) > 1 / 32
       )
         return false;
     }
@@ -159,7 +147,7 @@ export function createMasonry(container: HTMLElement): Masonry {
 
   const place = () => {
     if (destroyed) return;
-    settled = undefined;
+    boxes = undefined;
     for (const item of [...owned.keys()]) {
       if (item.parentElement !== container) release(item);
     }
@@ -260,10 +248,10 @@ export function createMasonry(container: HTMLElement): Masonry {
     // Tracks that differ by a layout rounding step are equal lanes.
     const even = tracks.every((track) => Math.abs(track - tracks[0]) <= 1 / 32);
     const sizes = items.map(() => [] as number[]);
-    const boxes = new Map<HTMLElement, DOMRect>();
+    const measured = new Map<HTMLElement, DOMRect>();
     const outer = (item: HTMLElement, index: number) => {
       const box = item.getBoundingClientRect();
-      boxes.set(item, box);
+      measured.set(item, box);
       return (
         box.height +
         authored[index].margin +
@@ -325,9 +313,10 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
     if (even) {
       for (const child of children) {
-        if (!boxes.has(child)) boxes.set(child, child.getBoundingClientRect());
+        if (!measured.has(child))
+          measured.set(child, child.getBoundingClientRect());
       }
-      settled = { lanes: readLanes(), boxes };
+      boxes = measured;
     }
     mutation?.takeRecords();
   };
@@ -335,12 +324,15 @@ export function createMasonry(container: HTMLElement): Masonry {
   // A width change places in its own frame; an item that changes size places
   // on the next frame, where items that change in one frame share one
   // placement. A picture's load schedules from its own task, so the placement
-  // lands before the frame that would show the taller item paints.
+  // lands before the frame that would show the taller item paints. A picture
+  // that loads into the room its size attributes keep changes no box, so its
+  // load places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
       frame = 0;
-      if (!isSettled()) place();
+      if (resized || !keepsBoxes()) place();
+      resized = false;
     });
   };
   const resize = observeLayout(
@@ -348,7 +340,10 @@ export function createMasonry(container: HTMLElement): Masonry {
     container,
     () => container.clientWidth,
     place,
-    schedule,
+    () => {
+      resized = true;
+      schedule();
+    },
   );
   // Hiding, showing or re-spanning an item changes its size, which the resize
   // observer reports; only items coming and going need watching here.

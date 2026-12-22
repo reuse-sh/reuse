@@ -441,22 +441,7 @@ export function createJustifiedGallery(
   // A width change lays out in its own frame. Pictures that load in one frame
   // share one layout on the next.
   let frame = 0;
-  const loaded = new Set<Element>();
-  const loadChangedRatio = () => {
-    for (const target of loaded) {
-      let item: Element | null = target;
-      while (item && item.parentElement !== container)
-        item = item.parentElement;
-      const index = current?.items.indexOf(item as HTMLElement) ?? -1;
-      if (
-        !current ||
-        index < 0 ||
-        readRatio(current.items[index]) !== current.ratios[index]
-      )
-        return true;
-    }
-    return false;
-  };
+  let loaded = false;
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
@@ -470,10 +455,10 @@ export function createJustifiedGallery(
         next.width !== last.width ||
         next.gap !== last.gap ||
         next.rowHeight !== last.rowHeight;
-      if (next.width <= 0) return;
-      const stale = pending || changed || loadChangedRatio();
-      loaded.clear();
-      if (stale) layout(false);
+      if (next.width > 0 && (loaded || pending || changed)) {
+        loaded = false;
+        layout(false);
+      }
     });
   };
   const resize = observeLayout(
@@ -504,7 +489,7 @@ export function createJustifiedGallery(
     : undefined;
   const onLoad = (event: Event) => {
     if (event.target === container) return;
-    loaded.add(event.target as Element);
+    loaded = true;
     schedule();
   };
 

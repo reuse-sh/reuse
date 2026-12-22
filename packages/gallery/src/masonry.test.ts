@@ -307,6 +307,14 @@ describe("createMasonry", () => {
     expect(writes).toEqual([]);
   });
 
+  it("places the items again when a margin grows the container and no item", async () => {
+    const { container, items } = masonry([100, 50, 80, 40]);
+    createMasonry(container);
+    items()[1].style.marginBottom = "60px";
+    await resized(container);
+    expect(items()[3].style.gridColumn).toBe("3 / span 1");
+  });
+
   it("leaves out a child taken out of the flow, such as a spinner", () => {
     const { container, items } = masonry([100, 50, 80]);
     const spinner = document.createElement("li");

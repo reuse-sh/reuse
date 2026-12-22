@@ -257,63 +257,32 @@ function boxRelativeTo(
     : null;
 }
 
-export function enhanceAvatar(root: HTMLElement) {
-  const controller = watchAvatar(root);
-  controller.refresh();
-  return controller;
-}
-
 interface Cut {
   measure(): string | null;
   write(clip: string | null): void;
 }
 
-interface Watch {
-  observer: ResizeObserver;
-  cuts: Map<Element, Set<Cut>>;
-}
+let created: Cut[] = [];
 
-const watches = new WeakMap<Window, Watch>();
-
-// One observer for every avatar in a window, so a list of them is measured
-// first and written second instead of laying the page out once per avatar.
-function watchSize(
-  view: Window & typeof globalThis,
-  targets: Element[],
-  cut: Cut,
-) {
-  const watch = watches.get(view) ?? createWatch(view);
-  for (const target of targets) {
-    const cuts = watch.cuts.get(target) ?? new Set();
-    watch.cuts.set(target, cuts.add(cut));
-    watch.observer.observe(target);
-  }
-  return () => {
-    for (const target of targets) {
-      const cuts = watch.cuts.get(target);
-      cuts?.delete(cut);
-      if (cuts?.size) continue;
-      watch.cuts.delete(target);
-      watch.observer.unobserve(target);
-    }
-    if (watch.cuts.size) return;
-    watch.observer.disconnect();
-    if (watches.get(view) === watch) watches.delete(view);
-  };
-}
-
-function createWatch(view: Window & typeof globalThis) {
-  const cuts: Watch["cuts"] = new Map();
-  const observer = new view.ResizeObserver((entries) => {
-    const resized = new Set(
-      entries.flatMap(({ target }) => [...(cuts.get(target) ?? [])]),
-    );
-    const clips = [...resized].map((cut) => [cut, cut.measure()] as const);
-    for (const [cut, clip] of clips) cut.write(clip);
+// Cuts every avatar created in one task together, before anything paints:
+// measuring each as it is created lays the page out once per avatar.
+function cutSoon(cut: Cut) {
+  created.push(cut);
+  if (created.length > 1) return;
+  queueMicrotask(() => {
+    const cuts = created;
+    created = [];
+    const clips = cuts.map((cut) => cut.measure());
+    cuts.forEach((cut, index) => {
+      cut.write(clips[index]);
+    });
   });
-  const watch = { observer, cuts };
-  watches.set(view, watch);
-  return watch;
+}
+
+export function enhanceAvatar(root: HTMLElement) {
+  const { cut, ...controller } = watchAvatar(root);
+  controller.refresh();
+  return controller;
 }
 
 function watchAvatar(root: HTMLElement) {
@@ -359,17 +328,20 @@ function watchAvatar(root: HTMLElement) {
     image.addEventListener("error", error);
     if (image.complete) load();
   }
-  const unwatch =
-    badge && typeof view.ResizeObserver === "function"
-      ? watchSize(view, [root, badge], cut)
-      : undefined;
+  const observer =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver(refresh)
+      : null;
+  observer?.observe(root);
+  if (badge) observer?.observe(badge);
   view.addEventListener("resize", refresh);
   return {
+    cut,
     refresh,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      unwatch?.();
+      observer?.disconnect();
       view.removeEventListener("resize", refresh);
       image?.removeEventListener("load", load);
       image?.removeEventListener("error", error);
@@ -436,9 +408,7 @@ export function createAvatar(root: HTMLElement, options: AvatarOptions) {
     root.append(indicator);
   }
   const controller = watchAvatar(root);
-  // The resize observer reports a new avatar before it first paints. Measuring
-  // here instead would lay the page out once for every avatar in a list.
-  if (!root.ownerDocument.defaultView?.ResizeObserver) controller.refresh();
+  cutSoon(controller.cut);
   let destroyed = false;
   return {
     refresh: controller.refresh,
