@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.6
+
+### Patch Changes
+
+- ce2015c: Drag a photo up or down with the mouse to close the viewer, just as with a touch swipe.
+
 ## 0.4.5
 
 ### Patch Changes
