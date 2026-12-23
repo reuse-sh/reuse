@@ -511,10 +511,12 @@ type Session = {
     focus: Point;
     moved: boolean;
     touch: boolean;
+    mouseOnPhoto?: boolean;
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
     half: number;
+    reducedMotion?: boolean;
     buzzed?: boolean;
     samples: Sample[];
   };
@@ -3678,11 +3680,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     applyZoom(s);
   }
 
-  function dismissDrag(s: Session, dx: number, dy: number, half: number) {
-    const progress = clamp(Math.abs(dy) / half, 0, 1);
+  function dismissDrag(
+    s: Session,
+    dx: number,
+    dy: number,
+    gesture: NonNullable<Session["gesture"]>,
+  ) {
+    const progress = clamp(Math.abs(dy) / gesture.half, 0, 1);
     const frame = s.loaded.get(state.index)?.frame;
     const { scale, x, y } = state.zoom;
-    const shrink = 1 - progress * 0.25;
+    const shrink = gesture.reducedMotion ? 1 : 1 - progress * 0.25;
     if (frame)
       frame.style.transform = `translate(${x * shrink + dx}px, ${y * shrink + dy}px) scale(${scale * shrink})`;
     s.backdrop.style.opacity = String(1 - progress);
@@ -3951,6 +3958,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         resetGesture();
         if (s.gesture) {
           s.gesture.touch = event.pointerType !== "mouse";
+          s.gesture.mouseOnPhoto =
+            !s.gesture.touch &&
+            !items[state.index]?.type &&
+            event.target === s.loaded.get(state.index)?.image;
           s.gesture.samples.push({
             time: event.timeStamp,
             x: event.clientX,
@@ -4010,13 +4021,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           updateState({ zoom });
           applyZoom(s, false);
         } else {
+          const horizontal = Math.abs(dx);
+          const vertical = Math.abs(dy);
           if (
-            gesture.touch &&
             points.length === 1 &&
             gesture.zoom.scale <= 1 &&
             !gesture.pinched &&
             !gesture.axis &&
-            Math.hypot(dx, dy) >= 10
+            // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
+            (gesture.touch
+              ? Math.hypot(dx, dy) >= 10
+              : gesture.mouseOnPhoto && Math.max(horizontal, vertical) >= 5)
           ) {
             const range = panRange(
               gesture.zoom.scale,
@@ -4024,18 +4039,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               area(s, gesture.zoom.scale),
             ).y;
             gesture.axis =
-              Math.abs(dy) <= Math.abs(dx)
+              vertical <= horizontal
                 ? "x"
                 : range.max - range.min > 1 &&
                     !(dy > 0 && gesture.zoom.y >= range.max - 0.5)
                   ? "pan"
                   : "y";
             if (gesture.axis !== "x") {
+              gesture.moved = true;
               s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
             if (gesture.axis === "y") {
               gesture.half = view(s).height / 2;
+              gesture.reducedMotion = prefersReducedMotion(s);
               setPhase(s, "dragging");
             }
           }
@@ -4061,8 +4078,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             applyZoom(s, false);
           } else if (gesture.axis === "y") {
             event.preventDefault();
-            dismissDrag(s, dx, dy, gesture.half);
-            if (!gesture.buzzed && Math.abs(dy) > DISMISS_DISTANCE) {
+            dismissDrag(s, dx, dy, gesture);
+            if (
+              gesture.touch &&
+              !gesture.buzzed &&
+              vertical > DISMISS_DISTANCE
+            ) {
               gesture.buzzed = true;
               s.dialog.ownerDocument.defaultView?.navigator.vibrate?.(10);
             }

@@ -514,6 +514,78 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
   });
 });
 
+test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
+  for (const [direction, distance] of [
+    ["up", -160],
+    ["down", 160],
+  ] as const)
+    test(`a drag ${direction} carries the photo and closes on release`, async ({
+      page,
+    }) => {
+      await open(page, { count: direction === "up" ? 6 : 1 });
+      await expect(page.locator("dialog")).toHaveAttribute(
+        "data-phase",
+        "open",
+      );
+      const from = await photoCenter(page);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      // This first step is vertical, even though it crosses carousel's 5px horizontal slop.
+      await page.mouse.move(from.x - 6, from.y + Math.sign(distance) * 7);
+      await page.mouse.move(from.x - 45, from.y + distance, { steps: 12 });
+      expect((await photoCenter(page)).y - from.y).toBeCloseTo(distance, 0);
+      expect(await opacity(page, ".re-lightbox-backdrop")).toBeCloseTo(
+        1 - Math.abs(distance) / 450,
+        2,
+      );
+      expect(
+        await page
+          .locator(".re-lightbox-viewport")
+          .evaluate((el) => el.scrollLeft),
+      ).toBe(0);
+      await page.waitForTimeout(120);
+      await page.mouse.up();
+      await expect(page.locator("dialog")).toHaveCount(0);
+    });
+
+  test("a short pull returns the photo and the next horizontal drag can page", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const frame = page.locator(
+      '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame',
+    );
+    const before = await frame.boundingBox();
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, from.y + 75, { steps: 10 });
+    expect((await frame.boundingBox())?.width).toBe(before?.width);
+    expect((await photoCenter(page)).y - from.y).toBeCloseTo(75, 0);
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    expect(await frame.boundingBox()).toEqual(before);
+    expect(await opacity(page, ".re-lightbox-backdrop")).toBe(1);
+    expect((await state(page)).zoom.scale).toBe(1);
+
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 9, from.y + 6);
+    await page.mouse.move(8, from.y + 150, { steps: 12 });
+    await expect
+      .poll(() =>
+        page.locator(".re-lightbox-viewport").evaluate((el) => el.scrollLeft),
+      )
+      .toBeGreaterThan(500);
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    expect((await state(page)).isOpen).toBe(true);
+  });
+});
+
 test.describe("lightbox paging during a held mouse drag", {
   tag: "@desktop",
 }, () => {

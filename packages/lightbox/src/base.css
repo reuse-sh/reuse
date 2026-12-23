@@ -124,9 +124,16 @@
   :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
   cursor: grabbing;
 }
-.re-lightbox[data-chrome="hidden"]:not([data-zoomed="true"])
+.re-lightbox[data-chrome="hidden"]:not(
+    [data-zoomed="true"],
+    [data-phase="dragging"]
+  )
   :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
   cursor: none;
+}
+.re-lightbox[data-phase="dragging"]
+  :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
+  cursor: grabbing;
 }
 .re-lightbox-image {
   display: block;
