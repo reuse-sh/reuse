@@ -25,7 +25,7 @@ export function Analytics() {
         id="openpanel"
         strategy="afterInteractive"
         dangerouslySetInnerHTML={{
-          __html: `window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:"call"===r||"apply"===r||"bind"===r?t[r]:function(){n.push([r].concat([].slice.call(arguments)))}},has:function(t,r){return"q"===r}})}();window.op("init",{clientId:"4d330511-e7d8-4548-8a12-94ef2578b579",trackScreenViews:true,trackAttributes:true});`,
+          __html: `window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:"call"===r||"apply"===r||"bind"===r?t[r]:function(){n.push([r].concat([].slice.call(arguments)))}},has:function(t,r){return"q"===r}})}();window.op("init",{clientId:"c98a096f-6514-4f43-9b3d-5df531a8d434",trackScreenViews:true,trackAttributes:true,filter:function(){return!(window._phantom||window.__nightmare||navigator.webdriver||window.Cypress)}});`,
         }}
       />
       <Script src="https://openpanel.dev/op1.js" strategy="afterInteractive" />
