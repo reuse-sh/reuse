@@ -514,6 +514,114 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
   });
 });
 
+test.describe("vertical dismiss on release", {
+  tag: ["@desktop", "@touch"],
+}, () => {
+  for (const [name, points, closes] of [
+    [
+      "a short flick after a gap between move events",
+      [
+        [0, 0],
+        [45, 12],
+        [110, 77],
+        [129, 77],
+      ],
+      true,
+    ],
+    [
+      "a short slow pull",
+      [
+        [0, 0],
+        [45, 9],
+        [110, 25],
+        [129, 25],
+      ],
+      false,
+    ],
+    [
+      "a short flick followed by a pause",
+      [
+        [0, 0],
+        [45, 12],
+        [110, 77],
+        [250, 77],
+      ],
+      false,
+    ],
+    [
+      "a long pull released immediately",
+      [
+        [0, 0],
+        [45, 48],
+        [110, 150],
+        [129, 150],
+      ],
+      true,
+    ],
+    [
+      "a long pull followed by a pause",
+      [
+        [0, 0],
+        [45, 48],
+        [110, 150],
+        [250, 150],
+      ],
+      true,
+    ],
+  ] as const) {
+    test(`${name} ${closes ? "closes" : "returns the photo"}`, async ({
+      page,
+      browserName,
+    }, info) => {
+      test.skip(
+        browserName !== "chromium",
+        "CDP sends trusted events with known input timestamps.",
+      );
+      await open(page);
+      const dialog = page.locator("dialog");
+      await expect(dialog).toHaveAttribute("data-phase", "open");
+      const { x, y } = await photoCenter(page);
+      const touch = info.project.use.hasTouch;
+      const cdp = await page.context().newCDPSession(page);
+      const start = Date.now();
+      for (const [index, [offset, dy]] of points.entries()) {
+        const press = index === 0;
+        const release = index === points.length - 1;
+        const wait = start + offset - Date.now();
+        if (wait > 0) await page.waitForTimeout(wait);
+        const timestamp = (start + offset) / 1000;
+        if (touch) {
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: press ? "touchStart" : release ? "touchEnd" : "touchMove",
+            touchPoints: release ? [] : [{ x, y: y + dy }],
+            timestamp,
+          });
+        } else {
+          await cdp.send("Input.dispatchMouseEvent", {
+            type: press
+              ? "mousePressed"
+              : release
+                ? "mouseReleased"
+                : "mouseMoved",
+            x,
+            y: y - dy,
+            button: "left",
+            buttons: release ? 0 : 1,
+            clickCount: press || release ? 1 : 0,
+            timestamp,
+          });
+        }
+      }
+      expect((await state(page)).isClosing).toBe(closes);
+      if (closes) await expect(dialog).toHaveCount(0);
+      else {
+        await expect(dialog).toHaveAttribute("data-phase", "open");
+        expect((await photoCenter(page)).y).toBeCloseTo(y, 0);
+      }
+    });
+  }
+});
+
 test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
   for (const [direction, distance] of [
     ["up", -160],

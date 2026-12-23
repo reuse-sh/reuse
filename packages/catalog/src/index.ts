@@ -162,7 +162,7 @@ export const libraries: Library[] = [
       ],
       [
         "Dismiss like a photos app",
-        "A vertical swipe or mouse drag carries the photo, fades the backdrop and the controls, and closes past a distance or a speed. Sideways drags still page, zoomed photos still pan, and a long photo scrolls before a pull down can close it from its top edge. A cancelled pointer never closes, a second finger leaves the swipe with the first, and a close ends the gesture.",
+        "A vertical swipe or mouse drag carries the photo, fades the backdrop and the controls, and closes past a distance or a speed. A short, fast flick closes even when the browser reports few moves, and a short pull that ends in a pause returns. Sideways drags still page, zoomed photos still pan, and a long photo scrolls before a pull down can close it from its top edge. A cancelled pointer never closes, a second finger leaves the swipe with the first, and a close ends the gesture.",
         "tests/browser/lightbox-gestures.spec.ts",
       ],
       [
