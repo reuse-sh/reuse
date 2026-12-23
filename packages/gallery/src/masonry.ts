@@ -22,19 +22,9 @@ interface Owned {
   wroteMargin?: string;
 }
 
-// Equal lanes, and so their items, still differ by a rounding step.
-const ROUNDING = 1 / 32;
-// The noise of the same size read twice.
-const EXACT = 1 / 1024;
-
-/** What the last placement found, to tell whether anything changed since. */
+/** What the last placement found, to tell whether a load changed any of it. */
 interface Found {
   above: string;
-  /** The container's content box, as tall as the lanes make it. */
-  width: number;
-  height: number;
-  /** Whether the items were read in their own lanes, not the measuring ones. */
-  settled: boolean;
   items: Map<HTMLElement, { box: DOMRect; below: string; attributes: string }>;
 }
 
@@ -111,7 +101,8 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
-  // Unset when lanes of different widths gave an item more than one size.
+  // Unset without pictures, or when lanes of different widths gave an item
+  // more than one size.
   let found: Found | undefined;
   let frame = 0;
   let resized = false;
@@ -168,41 +159,19 @@ export function createMasonry(container: HTMLElement): Masonry {
     attributes: attributesOf(item),
   });
 
-  /** What the items look like now, unless something changed. */
-  const lookAgain = (within: number) => {
-    if (!found || found.above !== attributesAbove(container)) return;
-    const items: Found["items"] = new Map();
+  const isUnchanged = () => {
+    if (!found || found.above !== attributesAbove(container)) return false;
     for (const [item, before] of found.items) {
       const now = look(item);
+      // Equal lanes, and so their items, still differ by a rounding step.
       if (
-        Math.abs(now.box.width - before.box.width) > within ||
-        Math.abs(now.box.height - before.box.height) > within ||
+        Math.abs(now.box.width - before.box.width) > 1 / 32 ||
+        Math.abs(now.box.height - before.box.height) > 1 / 32 ||
         now.below !== before.below ||
         now.attributes !== before.attributes
       )
-        return;
-      items.set(item, now);
-    }
-    return items;
-  };
-
-  // A placement resizes the container and the items it starts to observe or
-  // gives a new width, and the observer then reports the sizes it just set.
-  const isOwnResize = (entries: ResizeObserverEntry[]) => {
-    if (!found || entries.length === 0) return false;
-    for (const { target, contentRect } of entries) {
-      if (target !== container) {
-        if (!found.items.has(target as HTMLElement)) return false;
-      } else if (
-        Math.abs(contentRect.width - found.width) >= 1 ||
-        Math.abs(contentRect.height - found.height) > ROUNDING
-      )
         return false;
     }
-    const items = lookAgain(found.settled ? EXACT : ROUNDING);
-    if (!items) return false;
-    found.items = items;
-    found.settled = true;
     return true;
   };
 
@@ -306,9 +275,8 @@ export function createMasonry(container: HTMLElement): Masonry {
       heldTemplate = container.style.gridTemplateColumns;
     }
     const spans = authored.map((item) => Math.min(lanes, item.span));
-    const even = tracks.every(
-      (track) => Math.abs(track - tracks[0]) <= ROUNDING,
-    );
+    // Tracks that differ by a layout rounding step are equal lanes.
+    const even = tracks.every((track) => Math.abs(track - tracks[0]) <= 1 / 32);
     const sizes = items.map(() => [] as number[]);
     const measured = new Map<HTMLElement, DOMRect>();
     const outer = (item: HTMLElement, index: number) => {
@@ -336,7 +304,7 @@ export function createMasonry(container: HTMLElement): Masonry {
         sizes[index][even ? 0 : starts[index]] = outer(item, index);
       });
     }
-    const { placements, size } = placeLanes(
+    const { placements } = placeLanes(
       items.map((_, index) => ({
         size: even ? sizes[index][0] : sizes[index],
         span: spans[index],
@@ -373,12 +341,10 @@ export function createMasonry(container: HTMLElement): Masonry {
     } else {
       container.setAttribute("style", heldStyle);
     }
-    if (even) {
+    // Only a picture's load reads this, so items without one skip its cost.
+    if (even && container.querySelector("img")) {
       found = {
         above: attributesAbove(container),
-        width: contentWidth,
-        height: size,
-        settled: false,
         items: new Map(
           children.map((child) => [child, look(child, measured.get(child))]),
         ),
@@ -397,7 +363,7 @@ export function createMasonry(container: HTMLElement): Masonry {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
       frame = 0;
-      if (resized || !lookAgain(ROUNDING)) place();
+      if (resized || !isUnchanged()) place();
       resized = false;
     });
   };
@@ -406,8 +372,7 @@ export function createMasonry(container: HTMLElement): Masonry {
     container,
     () => container.clientWidth,
     place,
-    (entries) => {
-      if (isOwnResize(entries)) return;
+    () => {
       resized = true;
       schedule();
     },

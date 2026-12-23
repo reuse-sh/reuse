@@ -17,7 +17,7 @@ export function observeLayout(
   container: HTMLElement,
   width: () => number,
   layout: () => void,
-  schedule: (entries: ResizeObserverEntry[]) => void,
+  schedule: () => void,
 ): LayoutObserver {
   let seen = width();
   const onResize = (event: Event) => {
@@ -29,9 +29,9 @@ export function observeLayout(
   };
   const observer =
     typeof view.ResizeObserver === "function"
-      ? new view.ResizeObserver((entries) => {
+      ? new view.ResizeObserver(() => {
           seen = width();
-          schedule(entries);
+          schedule();
         })
       : undefined;
   observer?.observe(container);
