@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mount, photo, swipe, synthesizeTouches, tap } from "./harness";
+import { mount, photo, pull, swipe, synthesizeTouches, tap } from "./harness";
 
 type Lightbox = {
   close(): Promise<void>;
@@ -425,16 +425,6 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
     expect((await state(page)).isOpen).toBe(true);
   });
 
-  test("a flick that pauses 150ms before lifting stays open", async ({
-    page,
-  }) => {
-    await open(page);
-    await page.waitForTimeout(500);
-    await swipe(page, center, { x: 195, y: 482 }, { speed: 0.8, hold: 150 });
-    await page.waitForTimeout(700);
-    expect((await state(page)).isOpen).toBe(true);
-  });
-
   test("a quarter of the way down the backdrop is at 0.75 and the controls at 0.5, with no settle while held", async ({
     page,
   }) => {
@@ -514,6 +504,81 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
   });
 });
 
+test.describe("lightbox dismiss by the hand's movement", {
+  tag: ["@desktop", "@touch"],
+}, () => {
+  for (const [name, legs, hold, closes] of [
+    ["a 60px swipe that stops 90ms before the release", [[60, 200]], 90, true],
+    [
+      "a 100px swipe that stops 60ms before the release",
+      [[100, 100]],
+      60,
+      true,
+    ],
+    ["a 119px swipe released as it stops", [[119, 200]], 0, true],
+    ["a 150px pull held for 300ms", [[150, 600]], 300, true],
+    [
+      "a 160px pull after a 5px tremble",
+      [
+        [160, 500],
+        [155, 100],
+      ],
+      30,
+      true,
+    ],
+    ["a 100px pull over 500ms", [[100, 500]], 0, false],
+    ["a 100px swipe held for 300ms", [[100, 100]], 300, false],
+    [
+      "a 100px swipe taken back to 40px",
+      [
+        [100, 120],
+        [40, 100],
+      ],
+      60,
+      false,
+    ],
+    [
+      "a 200px pull taken back to 140px",
+      [
+        [200, 200],
+        [140, 150],
+      ],
+      0,
+      false,
+    ],
+    [
+      "a 60px pull taken back 3px past the start",
+      [
+        [60, 300],
+        [-3, 150],
+      ],
+      60,
+      false,
+    ],
+    ["a 15px twitch", [[15, 40]], 0, false],
+  ] as const)
+    test(`${name} ${closes ? "closes" : "returns the photo"}`, async ({
+      page,
+    }, info) => {
+      await open(page);
+      const dialog = page.locator("dialog");
+      await expect(dialog).toHaveAttribute("data-phase", "open");
+      const from = await photoCenter(page);
+      const direction = info.project.use.hasTouch ? 1 : -1;
+      await pull(
+        page,
+        from,
+        legs.map(([offset, time]) => [offset * direction, time] as const),
+        hold,
+      );
+      if (closes) await expect(dialog).toHaveCount(0);
+      else {
+        await expect(dialog).toHaveAttribute("data-phase", "open");
+        expect((await photoCenter(page)).y).toBeCloseTo(from.y, 0);
+      }
+    });
+});
+
 test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
   for (const [direction, distance] of [
     ["up", -160],
@@ -564,7 +629,7 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     await page.mouse.move(from.x, from.y + 75, { steps: 10 });
     expect((await frame.boundingBox())?.width).toBe(before?.width);
     expect((await photoCenter(page)).y - from.y).toBeCloseTo(75, 0);
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(300);
     await page.mouse.up();
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
     expect(await frame.boundingBox()).toEqual(before);
