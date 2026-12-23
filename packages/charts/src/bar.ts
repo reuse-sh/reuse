@@ -1,0 +1,287 @@
+import type { Chart } from "./chart.js";
+import { soft } from "./color.js";
+import type { Mark } from "./marks.js";
+import {
+  base,
+  chart,
+  percent,
+  row,
+  seriesOf,
+  type TimeOptions,
+} from "./options.js";
+import {
+  axisLabels,
+  axisPill,
+  bar,
+  circle,
+  columns,
+  frame,
+  isNumber,
+  label,
+  lastIndex,
+  line,
+  niceTicks,
+  total,
+} from "./scale.js";
+
+export interface BarOptions extends TimeOptions {
+  /**
+   * How an amount is drawn. bar suits most data, pin a few exact values, stroke forty or more
+   * points, dot things people count.
+   */
+  form?: "bar" | "pin" | "stroke" | "dot";
+  /** The bar in full colour while the others step back: the last one by default, "high", an index, or none. */
+  highlight?: "last" | "high" | "none" | number;
+  /** The level to reach. Bars below it step back further. */
+  goal?: { value: number; label?: string };
+  /** A track behind each bar up to this value, for progress toward the same goal every day. */
+  track?: number;
+  /** How much one dot stands for, in the dot form. A round number that fits by default. */
+  unit?: number;
+}
+
+/** Amounts by day, week or category, whole or split into parts. */
+export function barChart(options: BarOptions): Chart {
+  const own = base(options);
+  const { labels, goal, track, form = "bar", highlight = "last" } = options;
+  const names = options.ticks ?? labels;
+  const series = seriesOf(options);
+  const single = series.length === 1 ? series[0] : undefined;
+  const ups = labels.map((_, at) =>
+    total(series.map((entry) => Math.max(0, entry.values[at] ?? 0))),
+  );
+  const downs = labels.map((_, at) =>
+    total(series.map((entry) => Math.min(0, entry.values[at] ?? 0))),
+  );
+  const sums = labels.map((_, at) =>
+    series.every((entry) => entry.values[at] === null)
+      ? null
+      : total(series.map((entry) => entry.values[at])),
+  );
+  const last = lastIndex(sums);
+  const hasData = last >= 0;
+  const high = Math.max(0, ...ups, goal?.value ?? 0, track ?? 0);
+  const low = Math.min(0, ...downs, goal?.value ?? 0);
+  const bright =
+    highlight === "last"
+      ? last
+      : highlight === "high"
+        ? sums.reduce<number>(
+            (best, value, at) =>
+              value !== null && (best < 0 || value > (sums[best] ?? 0))
+                ? at
+                : best,
+            -1,
+          )
+        : highlight === "none"
+          ? -1
+          : highlight;
+
+  return chart(options, hasData, {
+    height: 160,
+    fits: "stretch",
+    grows: true,
+    legend: series.map((entry) => ({
+      name: entry.name,
+      color: entry.color,
+      value: own.format(total(entry.values)),
+      note: low < 0 ? undefined : percent(total(entry.values), total(sums)),
+    })),
+    count: labels.length,
+    start: hasData ? last : undefined,
+    read(index) {
+      const rows = series
+        .filter((entry) => single || entry.values[index])
+        .map((entry) => row(entry.name, entry.values[index], own, entry.color));
+      if (!single) rows.push(row(own.words.total, sums[index], own));
+      if (goal) rows.push(row(goal.label ?? own.words.target, goal.value, own));
+      else if (track !== undefined)
+        rows.push(row(own.words.target, track, own));
+      return { title: labels[index], rows };
+    },
+    draw(width, height) {
+      const labelled =
+        form === "bar" && single !== undefined && highlight === "high";
+      const plot = frame(width, height, {
+        ticks: niceTicks(low, high, height < 130 ? 2 : 3),
+        format: own.axis,
+        top: labelled ? 20 : 8,
+        skip: goal?.value,
+      });
+      const { end, bottom, top, y } = plot;
+      const xs = columns(labels.length, end);
+      const cell = end / Math.max(1, labels.length);
+      const zero = y(0);
+      const thick =
+        form === "stroke"
+          ? Math.min(1.5, cell * 0.6)
+          : Math.max(1, Math.min(14, cell * 0.62, Math.max(1, cell - 1.5)));
+      const grid: Mark[] = [];
+      if (track !== undefined && form === "bar")
+        xs.forEach((x) => {
+          grid.push(
+            bar(
+              x - thick / 2,
+              y(track),
+              thick,
+              zero - y(track),
+              "var(--re-chart-track)",
+            ),
+          );
+        });
+      else grid.push(...plot.grid);
+      if (goal) {
+        grid.push([
+          "path",
+          { d: `M0 ${y(goal.value)}H${end}`, class: "re-chart-goal" },
+        ]);
+        if (width >= 160)
+          grid.push(
+            label(
+              width,
+              y(goal.value) + 4,
+              own.axis(goal.value),
+              "end",
+              "strong",
+            ),
+          );
+      }
+      grid.push(
+        ...axisLabels(
+          xs,
+          names,
+          height - 5,
+          end,
+          bright < 0 ? undefined : bright,
+        ),
+      );
+
+      // Dots: one dot is a round amount, so a column is counted, not measured.
+      const size = Math.min(9, Math.max(4, cell));
+      const fits = Math.max(1, Math.floor((zero - top) / size));
+      const unit =
+        isNumber(options.unit) && options.unit > 0
+          ? Math.max(options.unit, high / fits)
+          : (niceTicks(0, Math.max(high, 1e-9) / fits, 1)[1] ?? 1);
+
+      const tone = (at: number, color: string, full: boolean) => {
+        if (full || highlight === "none" || !single) return color;
+        const value = sums[at] ?? 0;
+        if (goal) return soft(color, value >= goal.value ? 62 : 28);
+        return soft(color, 48);
+      };
+      const column = (at: number, full: boolean): Mark[] => {
+        const x = xs[at];
+        if (sums[at] === null) return [];
+        if (single && form !== "bar") {
+          const value = sums[at] ?? 0;
+          const color = tone(at, single.color, full);
+          if (form === "dot")
+            return Array.from(
+              { length: Math.min(fits, Math.round(Math.max(0, value) / unit)) },
+              (_, index, all = Math.round(Math.max(0, value) / unit)) =>
+                circle(
+                  x,
+                  zero - (index + 0.5) * size,
+                  size * 0.29,
+                  index === Math.min(fits, all) - 1 ? single.color : color,
+                ),
+            );
+          return [
+            line(
+              `M${x} ${zero}V${y(value)}`,
+              form === "pin" ? soft(single.color, full ? 60 : 36) : color,
+              form === "pin" ? 1.5 : thick,
+              form === "stroke" ? { "stroke-linecap": "butt" } : {},
+            ),
+            ...(form === "pin"
+              ? [circle(x, y(value), 4, single.color)]
+              : at === bright && full
+                ? [circle(x, y(value), 3, single.color)]
+                : []),
+          ];
+        }
+        let up = zero;
+        let down = zero;
+        const found: Mark[] = [];
+        for (const entry of series) {
+          const value = entry.values[at];
+          if (!value) continue;
+          const length = Math.abs(y(value) - zero);
+          const isUp = value > 0;
+          const gap = series.length > 1 ? 1 : 0;
+          const from = isUp ? up - length : down;
+          const tall = Math.max(1, length - gap * 2);
+          found.push(
+            bar(
+              x - thick / 2,
+              from + gap,
+              thick,
+              tall,
+              tone(at, entry.color, full),
+              {
+                "data-name": entry.name,
+              },
+            ),
+          );
+          if (isUp) up -= length;
+          else down += length;
+        }
+        if (found.length === 0)
+          found.push(
+            bar(x - thick / 2, zero - 2, thick, 2, "var(--re-chart-rest)"),
+          );
+        return found;
+      };
+      const marks: Mark[] = xs.map((_, at) => [
+        "g",
+        {},
+        column(at, at === bright),
+      ]);
+      if (form === "dot")
+        grid.splice(
+          0,
+          plot.grid.length,
+          ...xs.map(
+            (x): Mark => [
+              "path",
+              {
+                d: `M${x} ${zero - size / 2}V${zero - (fits - 0.5) * size - 0.01}`,
+                class: "re-chart-dots",
+                "stroke-width": size * 0.58,
+                "stroke-dasharray": `0 ${size}`,
+              },
+            ],
+          ),
+        );
+      const value = bright >= 0 ? sums[bright] : null;
+      const rest: Mark[] =
+        labelled && value !== null && value !== undefined
+          ? [
+              label(
+                Math.max(16, Math.min(end - 16, xs[bright])),
+                y(value) - 7,
+                own.axis(value),
+                "middle",
+                "strong",
+              ),
+            ]
+          : [];
+      return {
+        grid,
+        marks,
+        rest,
+        quiet: "others",
+        find: (x) =>
+          x < 0 || x > width
+            ? -1
+            : Math.min(labels.length - 1, Math.max(0, Math.floor(x / cell))),
+        at: (index) => [xs[index], top],
+        live: (index) => [
+          ["g", {}, column(index, true)],
+          axisPill(xs[index], bottom, names[index], width),
+        ],
+      };
+    },
+  });
+}

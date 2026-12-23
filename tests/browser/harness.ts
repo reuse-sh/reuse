@@ -25,6 +25,7 @@ export function html(body: string, styles: string[] = []) {
   "@reuse-sh/lightbox/embed":"/modules/lightbox/embed.js",
   "@reuse-sh/gallery":"/modules/gallery/index.js",
   "@reuse-sh/stage":"/modules/stage/index.js",
+  "@reuse-sh/charts":"/modules/charts/index.js",
   "@reuse-sh/core/escape-html":"/modules/core/escape-html.js"
 }}</script>
 ${styles.map((href) => `<link rel="stylesheet" href="/modules/${href}">`).join("")}

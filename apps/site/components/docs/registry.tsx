@@ -73,6 +73,20 @@ const icons: Record<string, DocIconName[]> = {
   ],
   "hold-to-confirm": ["timer", "minus", "keyboard", "cursor", "code", "layers"],
   avatars: ["feather", "doc", "plus", "code", "resize", "layers"],
+  charts: [
+    "doc",
+    "layers",
+    "resize",
+    "cursor",
+    "touch",
+    "keyboard",
+    "minus",
+    "plus",
+    "chevrons",
+    "share",
+    "feather",
+    "code",
+  ],
   "justified-gallery": [
     "resize",
     "zoom",
@@ -111,6 +125,13 @@ function Hint({ slug }: { slug: string }) {
       <Keys>
         Click an image, then <Kbd>←</Kbd> <Kbd>→</Kbd> to page, <Kbd>+</Kbd>{" "}
         <Kbd>−</Kbd> to zoom, <Kbd>Esc</Kbd> to close.
+      </Keys>
+    );
+  if (slug === "charts")
+    return (
+      <Keys>
+        Point at a chart, or use <Kbd>Tab</Kbd> to reach it, <Kbd>←</Kbd>{" "}
+        <Kbd>→</Kbd> to read it and <Kbd>Esc</Kbd> to stop.
       </Keys>
     );
   if (slug === "floating-tooltip")

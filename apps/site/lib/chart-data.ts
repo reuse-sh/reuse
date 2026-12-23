@@ -1,0 +1,51 @@
+/** Invented data for the chart examples. The same seed gives the same numbers on the server and in the browser. */
+export function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 16807) % 2147483647;
+    return (state - 1) / 2147483646;
+  };
+}
+
+export const series = <Value>(count: number, value: (index: number) => Value) =>
+  Array.from({ length: count }, (_, index) => value(index));
+
+const dayText = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** Day names from a date on, such as "Dec 1". */
+export const days = (from: string, count: number) =>
+  series(count, (index) =>
+    dayText.format(Date.parse(`${from}T00:00:00Z`) + index * 86_400_000),
+  );
+
+/** Times of day at a step in minutes, such as "13:30". */
+export const times = (from: number, count: number, step = 60) =>
+  series(count, (index) => {
+    const minutes = from * 60 + index * step;
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  });
+
+export const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const weekLetters = week.map((day) => day[0]);
+export const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(
+  " ",
+);
+export const sum = (values: readonly (number | null)[]) =>
+  values.reduce<number>((total, value) => total + (value ?? 0), 0);
+
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+const wholeDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+export const money = (value: number) => dollars.format(value);
+export const wholeMoney = (value: number) => wholeDollars.format(value);
+export const percent = (value: number) => `${Math.round(value)}%`;

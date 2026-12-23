@@ -1,4 +1,5 @@
 import { carouselEffectsUsage } from "./usage-carousel-effects.js";
+import { chartsUsage } from "./usage-charts.js";
 import { interfaceUsage } from "./usage-interface.js";
 import { lightboxGalleryUsage } from "./usage-lightbox-galleries.js";
 import { lightboxMediaUsage } from "./usage-lightbox-media.js";
@@ -17,6 +18,7 @@ export const usageRecipes: Readonly<Record<string, UsageRecipe>> = {
   ...carouselEffectsUsage,
   ...interfaceUsage,
   ...styleUsage,
+  ...chartsUsage,
 };
 
 export function getUsage(

@@ -1,0 +1,29 @@
+import { safe } from "./marks.js";
+
+/** One row of a legend: a series or a part, with its value and a quieter note such as its share. */
+export interface LegendItem {
+  /** Lights the series or part of the same name in the chart. */
+  name?: string;
+  /** Any CSS colour, or a variable such as var(--re-chart-blue). */
+  color?: string;
+  value?: string;
+  note?: string;
+  /** Colours the note when it is a change that is welcome or not. */
+  tone?: "good" | "bad";
+}
+
+/** The items of a list with the class re-chart-legend, as an HTML string. */
+export function renderLegend(items: readonly LegendItem[]) {
+  return items
+    .map(({ name, color, value, note, tone }) => {
+      const lights = name !== undefined && color !== undefined;
+      return `<li${lights ? ` data-name="${safe(name)}"` : ""}>${
+        color ? `<i style="background:${safe(color)}"></i>` : ""
+      }${name === undefined ? "" : `<span>${safe(name)}</span>`}${
+        note === undefined
+          ? ""
+          : `<small${tone ? ` data-tone="${tone}"` : ""}>${safe(note)}</small>`
+      }${value === undefined ? "" : `<b>${safe(value)}</b>`}</li>`;
+    })
+    .join("");
+}

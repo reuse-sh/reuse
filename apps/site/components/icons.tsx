@@ -4,6 +4,7 @@ import BlendIcon from "@hugeicons/core-free-icons/BlendIcon";
 import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CarouselHorizontal02Icon from "@hugeicons/core-free-icons/CarouselHorizontal02Icon";
+import ChartHistogramIcon from "@hugeicons/core-free-icons/ChartHistogramIcon";
 import ClipboardCopyIcon from "@hugeicons/core-free-icons/ClipboardCopyIcon";
 import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
@@ -43,6 +44,7 @@ export const iconData = {
   "floating-tooltip": InformationCircleIcon,
   "moving-highlight": CursorInWindowIcon,
   "hold-to-confirm": Tick02Icon,
+  charts: ChartHistogramIcon,
   avatars: UserGroupIcon,
   "easing-gradients": BlendIcon,
   "copy-button": ClipboardCopyIcon,

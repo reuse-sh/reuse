@@ -16,6 +16,7 @@ import { pageMetadata, siteUrl } from "../../lib/metadata";
 import { searchDescriptions } from "../../lib/search-descriptions";
 import { JsonLd } from "../json-ld";
 import { SiteFrame } from "../site-frame";
+import { ChartChooser } from "./chart-chooser";
 import { DocActions } from "./doc-actions";
 import { ExamplePanel } from "./example-panel";
 import { FrameworkChooser } from "./framework-chooser";
@@ -94,6 +95,9 @@ export async function DocRoute({
       byFramework((option) => (
         <GettingStarted library={found.library} framework={option} />
       ))
+    ) : path === "guides/choosing" ? (
+      // The agent guide has this page as text. Here each question shows its chart.
+      <ChartChooser library={found.library} />
     ) : path && getUsage(slug, path, "react") ? (
       <>
         {path.startsWith("examples/") || path.startsWith("guides/")

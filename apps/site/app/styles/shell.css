@@ -309,6 +309,38 @@
     background: var(--media);
   }
 
+  /* Charts */
+  .f-peek-tip .pk-ch {
+    display: grid;
+    align-content: start;
+    padding: 11px 12px;
+    background: var(--card);
+  }
+  .f-peek-tip .pk-ch-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--subtle-foreground);
+    font-size: 11px;
+  }
+  .f-peek-tip .pk-ch > b {
+    margin-bottom: 4px;
+    font-size: 17px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+  }
+  .f-peek-tip .pk-ch-toggle {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  /* The number above the plot says the value, so the scene needs no tooltip of its own. */
+  .f-peek-tip .pk-ch .re-chart-tip {
+    display: none;
+  }
+
   /* Avatars */
   .f-peek-tip .pk-av-card {
     position: absolute;

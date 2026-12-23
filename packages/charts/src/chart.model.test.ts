@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { explore, type World } from "../../../tests/model/explore.js";
+import {
+  type Chart,
+  createChart,
+  lineChart,
+  renderChart,
+  renderLegend,
+} from "./index.js";
+
+const watched = new Set<Element>();
+let resize = (_width: number) => {};
+globalThis.ResizeObserver = class {
+  constructor(notify: ResizeObserverCallback) {
+    resize = (width) =>
+      notify(
+        [...watched].map(
+          (target) =>
+            ({
+              target,
+              contentRect: { width, height: 160 },
+            }) as unknown as ResizeObserverEntry,
+        ),
+        this as unknown as ResizeObserver,
+      );
+  }
+  observe(target: Element) {
+    watched.add(target);
+  }
+  unobserve(target: Element) {
+    watched.delete(target);
+  }
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const chart = (values: number[], more = {}) =>
+  lineChart({
+    label: "Sales",
+    labels: values.map((_, index) => `Day ${index + 1}`),
+    values,
+    ...more,
+  });
+const long = chart([1, 5, 3]);
+const other = chart([4, 2, 6]);
+const short = chart([7, 2]);
+const loading = chart([1, 5, 3], { loading: true });
+const names = new Map<Chart, string>([
+  [long, "long"],
+  [other, "other"],
+  [short, "short"],
+  [loading, "loading"],
+]);
+
+/** Two charts read as one group. The first is updated, resized and destroyed under the reader. */
+function world(): World {
+  let now = 0;
+  let width = 300;
+  let current = long;
+  let isGone = false;
+  let frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) =>
+    frames.push(frame),
+  );
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  document.body.innerHTML = "<div>Own</div><div></div><ul></ul>";
+  const [first, second] = Array.from(document.querySelectorAll("div"));
+  const legend = document.querySelector("ul") as HTMLUListElement;
+  for (const root of [first, second])
+    root.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width, height: 160 }) as DOMRect;
+  const before = first.outerHTML;
+  const reads: (number | null)[] = [null, null];
+  const one = createChart(first, long, {
+    group: "page",
+    legend,
+    id: "one",
+    onRead: (index) => {
+      reads[0] = index;
+    },
+  });
+  const two = createChart(second, other, {
+    group: "page",
+    onRead: (index) => {
+      reads[1] = index;
+    },
+  });
+  resize(width);
+  const point = (
+    root: Element,
+    type: string,
+    clientX: number,
+    pointerType = "mouse",
+  ) => {
+    const event = new MouseEvent(type, { clientX, clientY: 40, bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: pointerType });
+    root.dispatchEvent(event);
+  };
+  const update = (next: Chart) => () => {
+    if (!isGone) current = next;
+    one.update(next);
+  };
+  const time = (ms: number) => () => {
+    now += ms;
+    for (const frame of frames.splice(0)) frame(now);
+  };
+  const shown = () => reads.filter((read) => read !== null);
+  return {
+    steps: {
+      "mouse on the first": () => point(first, "pointermove", 4),
+      "mouse leaves": () => point(first, "pointerleave", 4),
+      "mouse on the other chart": () => point(second, "pointermove", 280),
+      "mouse leaves the other chart": () => point(second, "pointerleave", 4),
+      "tap on the first": () => point(first, "pointerdown", 4, "touch"),
+      "press elsewhere": () => point(document.body, "pointerdown", 900),
+      Escape: () =>
+        first.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+      scroll: () => window.dispatchEvent(new Event("scroll")),
+      "new data": update(other),
+      "fewer points": update(short),
+      loading: update(loading),
+      "time: a frame": time(100),
+      "time: the move ends": time(400),
+      narrower: () => {
+        width = 200;
+        resize(width);
+      },
+      destroy: () => {
+        isGone = true;
+        one.destroy();
+      },
+    },
+    checks: {
+      "a tooltip shows exactly while a point is read, and only one": () =>
+        document.querySelectorAll(".re-chart-tip").length ===
+        (shown().length > 0 ? 1 : 0),
+      "both charts read the same point, or the one that has it": () =>
+        shown().length < 2 || reads[0] === reads[1],
+      "the point read out is the point shown": () =>
+        [first, second].every(
+          (root, at) =>
+            reads[at] === null ||
+            root.getAttribute("aria-valuenow") === String(reads[at]),
+        ),
+      "a chart that is loading is not read": () =>
+        current !== loading || reads[0] === null,
+      "at rest the drawing is the one its data asks for": () => {
+        if (isGone || frames.length > 0 || reads[0] !== null) return true;
+        const fresh = document.createElement("div");
+        fresh.innerHTML = renderChart(current, { width, id: "one" });
+        return Array.from(fresh.children).every(
+          (layer, at) => layer.innerHTML === first.children[at].innerHTML,
+        );
+      },
+      "the legend is the one its data asks for": () =>
+        legend.innerHTML === (isGone ? "" : renderLegend(current.legend ?? [])),
+      "a destroyed chart leaves the markup it found": () =>
+        !isGone || (first.outerHTML === before && !watched.has(first)),
+    },
+    fingerprint: () =>
+      [
+        names.get(current),
+        isGone,
+        width,
+        reads,
+        frames.length,
+        first.innerHTML,
+        second.innerHTML,
+      ].join("|"),
+    home: () => shown().length === 0 && frames.length === 0,
+    teardown: () => {
+      one.destroy();
+      two.destroy();
+      document.body.replaceChildren();
+      vi.restoreAllMocks();
+    },
+  };
+}
+
+it("keeps one reading and an honest drawing through every order of events", async () => {
+  expect(await explore(world, 3)).toMatchObject({ ok: true });
+}, 60_000);

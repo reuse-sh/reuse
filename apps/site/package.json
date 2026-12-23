@@ -16,6 +16,7 @@
     "@reuse-sh/annotations": "workspace:*",
     "@reuse-sh/avatars": "workspace:*",
     "@reuse-sh/carousel": "workspace:*",
+    "@reuse-sh/charts": "workspace:*",
     "@reuse-sh/catalog": "workspace:*",
     "@reuse-sh/core": "workspace:*",
     "@reuse-sh/gallery": "workspace:*",

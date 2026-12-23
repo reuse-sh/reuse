@@ -147,6 +147,42 @@ export const searchDescriptions: Record<string, string> = {
     "A share link ready to paste: the button copies the address, shows a check and announces the result. Code for React and plain HTML.",
   "/copy-button/api":
     "The copy button API: createCopyButton for the browser and CopyButton for React, with the text source, the callbacks, its states and styling.",
+  "/charts":
+    "Clean SVG charts for cards, tables and dashboards: lines, bars, shares, goals, calendars and funnels in one look, read by pointer, touch and arrow keys.",
+  "/charts/getting-started":
+    "Install the charts package, import the stylesheet once, then describe a chart and give it an element, in React or plain JavaScript.",
+  "/charts/guides/choosing":
+    "Which chart answers which question: a trend, a share, a goal, a limit or a comparison, with a live sample of each and when to use another.",
+  "/charts/guides/themes":
+    "Chart colors are CSS variables. Switch between light and dark with one attribute, or give a page or a single card its own palette.",
+  "/charts/examples/number-cards":
+    "Cards with one number, one sentence and the chart behind it: bars with a goal, a line with a target band and a queue with its forecast.",
+  "/charts/examples/detailed-cards":
+    "Dashboard cards that carry more than a number: a range with its extremes, a line with its sources and a sentence with its breakdown.",
+  "/charts/examples/usage":
+    "A usage page with linked trends on top and spending by workload below, by day or as a running total against the included limit.",
+  "/charts/examples/table":
+    "Trends the size of a word for table rows: a line for direction, bars for amounts and cells for how busy each day was. React and HTML.",
+  "/charts/examples/trends":
+    "Charts of change over time: a line with its peak, dots people can count, strokes for many points, several lines and articles trading places.",
+  "/charts/examples/forecasts":
+    "A line with a dotted forecast and its likely range, a line colored above and below its goal, and a running total on its way to a limit.",
+  "/charts/examples/stacks":
+    "Stacked areas and bars that show a total together with its parts, and money in and out on both sides of zero. Code for React and HTML.",
+  "/charts/examples/breakdown":
+    "What a total is made of: a flow into named outcomes, one line of shares with a list of values, and a ring around the total itself.",
+  "/charts/examples/goals":
+    "Goals that fill step by step, a quota by what uses it, a score on a dial, a value between good and bad, and rows beside their past.",
+  "/charts/examples/calendar":
+    "An activity calendar for a year, a dot calendar for whether something happened, and a status history of ninety days. React and HTML.",
+  "/charts/examples/funnel":
+    "Two funnels for the same data: a river that reads left to right in a wide card, and stairs that keep long step names in a narrow one.",
+  "/charts/examples/spread":
+    "Bubbles for two values per item, a swarm that shows every value behind a median, and a profile over six measures. React and HTML code.",
+  "/charts/examples/states":
+    "What a chart shows before it has data, while new data loads and when a day is missing, without the page moving. Code for React and HTML.",
+  "/charts/api":
+    "The Charts API: a function for each chart, createChart to draw and update it, the React Chart and card components, and the color variables.",
   "/avatars":
     "Avatars with photos, initials, badges and groups, cut out cleanly on any background. Initials stay when a photo fails. For React and plain JavaScript.",
   "/avatars/getting-started":

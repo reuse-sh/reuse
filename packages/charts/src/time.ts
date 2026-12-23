@@ -1,0 +1,251 @@
+import type { Chart } from "./chart.js";
+import { paint, soft } from "./color.js";
+import type { Mark } from "./marks.js";
+import { base, type ChartOptions, chart, percent, row } from "./options.js";
+import { bar, circle, columns, isNumber, label, textWidth } from "./scale.js";
+
+const DAY = 86_400_000;
+const monthName = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  timeZone: "UTC",
+});
+const dayName = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+export interface CalendarOptions extends ChartOptions {
+  /** The first day, as "2026-01-05". Days are plain dates, so no time zone can shift them. */
+  from: string;
+  /** One value per day from there on. Null marks a day without data. */
+  values: readonly (number | null)[];
+  /** cell shows how much in four steps, dot whether a day counted at all. */
+  form?: "cell" | "dot";
+  /** The first day of the week: 1 for Monday, the default, or 0 for Sunday. */
+  weekStart?: 0 | 1;
+  /** Names for months and days, to translate them. */
+  month?: (date: Date) => string;
+  day?: (date: Date) => string;
+}
+
+/** The four steps of a calendar, split so that each holds about a quarter of the active days. */
+export function calendarSteps(values: readonly (number | null)[]) {
+  const active = values
+    .filter((value): value is number => isNumber(value) && value > 0)
+    .sort((a, b) => a - b);
+  return [0.25, 0.5, 0.75].map(
+    (part) =>
+      active[Math.min(active.length - 1, Math.floor(active.length * part))] ??
+      0,
+  );
+}
+
+/** Which days were busy, over months. */
+export function calendarChart(options: CalendarOptions): Chart {
+  const own = base({ ...options, color: options.color ?? "green" });
+  const { values, form = "cell", weekStart = 1 } = options;
+  const first = Date.parse(`${options.from}T00:00:00Z`);
+  if (Number.isNaN(first))
+    throw new RangeError("Calendar from must be a date such as 2026-01-05.");
+  const dates = values.map((_, index) => new Date(first + index * DAY));
+  const lead = values.length ? (dates[0].getUTCDay() - weekStart + 7) % 7 : 0;
+  const weeks = Math.max(1, Math.ceil((values.length + lead) / 7));
+  const steps = calendarSteps(values);
+  const level = (value: number | null) =>
+    !isNumber(value) || value <= 0
+      ? 0
+      : 1 + steps.filter((step) => value > step).length;
+  const shades = [
+    "var(--re-chart-track)",
+    ...[28, 52, 76, 100].map((share) => soft(own.color, share)),
+  ];
+  const monthText = options.month ?? ((date: Date) => monthName.format(date));
+  const dayText = options.day ?? ((date: Date) => dayName.format(date));
+  const layout = (width: number) => {
+    // Narrow plots keep the newest weeks at a readable size instead of shrinking a year.
+    const count = Math.max(1, Math.min(weeks, Math.floor(width / 10)));
+    return { count, cell: Math.min(16, width / count), skip: weeks - count };
+  };
+  return chart(options, values.length > 0, {
+    height: (width) => Math.ceil(layout(width).cell * 7) + 20,
+    legend:
+      form === "dot"
+        ? undefined
+        : [
+            { name: own.words.less },
+            ...shades.map((color) => ({ color })),
+            { name: own.words.more },
+          ],
+    count: values.length,
+    read: (index) => ({
+      title: dayText(dates[index]),
+      rows: [
+        row(
+          options.label,
+          isNumber(values[index]) ? values[index] : null,
+          own,
+          level(values[index]) ? own.color : undefined,
+        ),
+      ],
+    }),
+    draw(width) {
+      const { cell, skip, count } = layout(width);
+      const spot = (index: number) => {
+        const at = index + lead;
+        return [(Math.floor(at / 7) - skip) * cell, (at % 7) * cell] as const;
+      };
+      const mark = (index: number): Mark | null => {
+        const [x, y] = spot(index);
+        if (x < 0) return null;
+        const step = level(values[index]);
+        if (form === "dot")
+          return circle(
+            x + cell / 2,
+            y + cell / 2,
+            cell * 0.32,
+            step ? own.color : "var(--re-chart-track)",
+            step ? { "fill-opacity": step > 1 ? 1 : 0.5 } : {},
+          );
+        const gap = cell > 12 ? 3 : 2;
+        return [
+          "rect",
+          {
+            x,
+            y,
+            width: cell - gap,
+            height: cell - gap,
+            rx: 2.5,
+            fill: shades[step],
+          },
+        ];
+      };
+      const months: Mark[] = [];
+      let edge = -Infinity;
+      dates.forEach((date, index) => {
+        if (date.getUTCDate() !== 1) return;
+        const [x] = spot(index);
+        const name = monthText(date);
+        const wide = textWidth(name);
+        if (x < edge || x < 0 || x + wide > count * cell) return;
+        months.push(label(x, cell * 7 + 14, name));
+        edge = x + wide + 10;
+      });
+      return {
+        grid: months,
+        marks: values.flatMap((_, index) => {
+          const found = mark(index);
+          return found ? [found] : [];
+        }),
+        row: 7,
+        find(x, y) {
+          if (x < 0 || y < 0 || y >= cell * 7 || x >= count * cell) return -1;
+          const index =
+            (Math.floor(x / cell) + skip) * 7 + Math.floor(y / cell) - lead;
+          return index >= 0 && index < values.length ? index : -1;
+        },
+        at(index) {
+          const [x, y] = spot(index);
+          return [Math.max(0, x) + cell / 2, y];
+        },
+        live(index) {
+          const [x, y] = spot(index);
+          if (x < 0) return [];
+          const gap = form === "dot" ? 0 : cell > 12 ? 3 : 2;
+          return [
+            [
+              "rect",
+              {
+                x: x - 1,
+                y: y - 1,
+                width: cell - gap + 2,
+                height: cell - gap + 2,
+                rx: form === "dot" ? cell : 3.5,
+                class: "re-chart-ring",
+              },
+            ],
+          ];
+        },
+      };
+    },
+  });
+}
+
+export type StatusState = "up" | "slow" | "down" | "none";
+
+export interface StatusOptions extends ChartOptions {
+  labels: readonly string[];
+  states: readonly StatusState[];
+  /** What each state is called. */
+  names?: Partial<Record<StatusState, string>>;
+}
+
+/** Whether a service held up, period by period. */
+export function statusChart(options: StatusOptions): Chart {
+  const { labels, states } = options;
+  const names = {
+    up: "Working",
+    slow: "Slow",
+    down: "Down",
+    none: base(options).words.none,
+    ...options.names,
+  };
+  const colors: Record<StatusState, string> = {
+    up: paint("green"),
+    slow: paint("amber"),
+    down: paint("red"),
+    none: "var(--re-chart-track)",
+  };
+  return chart({ ...options, empty: options.empty ?? "" }, states.length > 0, {
+    height: 24,
+    fits: "stretch",
+    legend: (["up", "slow", "down", "none"] as const)
+      .map((state) => ({
+        name: names[state],
+        color: colors[state],
+        note: percent(
+          states.filter((found) => found === state).length,
+          states.length,
+        ),
+      }))
+      .filter(({ note }) => note !== "0%"),
+    count: states.length,
+    read: (index) => ({
+      title: labels[index] ?? "",
+      rows: [
+        {
+          name: options.label,
+          value: names[states[index]],
+          color: colors[states[index]],
+        },
+      ],
+    }),
+    draw(width, height) {
+      const cell = width / Math.max(1, states.length);
+      const xs = columns(states.length, width);
+      const thick = Math.max(1, Math.min(4, cell * 0.6));
+      // Trouble is shorter as well as coloured, so it shows without seeing the colour.
+      const tall = { up: 1, slow: 0.72, down: 0.44, none: 1 };
+      const item = (index: number): Mark => {
+        const state = states[index];
+        const size = height * tall[state];
+        return bar(
+          xs[index] - thick / 2,
+          height - size,
+          thick,
+          size,
+          colors[state],
+        );
+      };
+      return {
+        grid: [],
+        marks: states.map((_, index) => item(index)),
+        quiet: "others",
+        find: (x) => (x < 0 || x >= width ? -1 : Math.floor(x / cell)),
+        at: (index) => [xs[index], 0],
+        live: (index) => [item(index)],
+      };
+    },
+  });
+}
