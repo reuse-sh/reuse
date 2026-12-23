@@ -2,4 +2,4 @@
 "@reuse-sh/gallery": patch
 ---
 
-Masonry makes room for a picture that failed to load before its alt text paints, instead of showing it over the next item for a frame.
+Masonry makes room for the alt text of a picture that failed to load in the first frame after the failure, not one frame later, so it rarely shows over the next item.

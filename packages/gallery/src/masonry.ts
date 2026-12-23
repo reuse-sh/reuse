@@ -356,9 +356,10 @@ export function createMasonry(container: HTMLElement): Masonry {
   // A width change places in its own frame; an item that changes size places
   // on the next frame, where items that change in one frame share one
   // placement. A picture's load, or its failure, which shows the alt text,
-  // schedules from its own task, so the placement lands before the frame that
-  // would show the taller item paints. A picture that loads into the room its
-  // size attributes keep changes nothing around it, so its load places nothing.
+  // schedules from its own task, so the placement lands in the next frame,
+  // mostly the first to show the taller item. A picture that loads into the
+  // room its size attributes keep changes nothing around it, so its load
+  // places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {

@@ -651,7 +651,7 @@ test.describe("masonry", () => {
     expect(await overlaps()).toBe(false);
   });
 
-  test("never paints a picture that failed to load over the next item", async ({
+  test("makes room for a picture that failed to load in the first frame after its error", async ({
     page,
   }) => {
     await mount(page, '<div id="gallery" style="width:600px"></div>', [
