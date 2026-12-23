@@ -148,7 +148,7 @@ test("an avatar moved to another group is cut around its new neighbor, until the
     <p id="to"><span></span></p><p id="from"><span></span><span></span></p>`,
     ["avatars/styles.css"],
   );
-  const [clip, style] = await page.evaluate(async () => {
+  const [clips, styles] = await page.evaluate(async () => {
     const { createAvatar, createAvatarGroup } = await import(
       "/modules/avatars/index.js"
     );
@@ -164,17 +164,27 @@ test("an avatar moved to another group is cut around its new neighbor, until the
     const to = document.getElementById("to") as HTMLElement;
     const from = document.getElementById("from") as HTMLElement;
     const groups = [createAvatarGroup(to), createAvatarGroup(from)];
+    // The page nudges the new neighbor after the group has looked at it.
+    new MutationObserver(() => {
+      (to.lastElementChild as HTMLElement).style.translate = "8px";
+    }).observe(to, { childList: true });
     const authored = from.firstElementChild?.getAttribute("style");
     await frames();
     const moved = from.firstElementChild as HTMLElement;
     to.prepend(moved);
     await frames();
     const { clipPath } = moved.style;
+    groups[0].refresh();
+    const fresh = moved.style.clipPath;
     for (const group of groups.reverse()) group.destroy();
-    return [clipPath, [moved.getAttribute("style"), authored]];
+    return [
+      [clipPath, fresh],
+      [moved.getAttribute("style"), authored],
+    ];
   });
-  expect(clip).toContain("path(");
-  expect(style[0]).toBe(style[1]);
+  expect(clips[0]).toContain("path(");
+  expect(clips[0]).toBe(clips[1]);
+  expect(styles[0]).toBe(styles[1]);
 });
 
 test("a badge the page moves on a window resize is cut where it lands", async ({

@@ -337,6 +337,9 @@ function watcherOf(view: Window & typeof globalThis): Watcher {
     observe(element, cut) {
       const cuts = watched.get(element) ?? new Set();
       watched.set(element, cuts.add(cut));
+      // Only a new observation reports, and a cut that joins needs a report to
+      // see what the page changed after it, before the frame paints.
+      observer?.unobserve(element);
       observer?.observe(element);
       // Last in line, so the page's own listeners move badges before the cut.
       view.removeEventListener("resize", resize);
