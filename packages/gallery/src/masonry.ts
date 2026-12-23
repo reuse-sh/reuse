@@ -355,10 +355,11 @@ export function createMasonry(container: HTMLElement): Masonry {
 
   // A width change places in its own frame; an item that changes size places
   // on the next frame, where items that change in one frame share one
-  // placement. A picture's load schedules from its own task, so the placement
-  // lands before the frame that would show the taller item paints. A picture
-  // that loads into the room its size attributes keep changes nothing
-  // around it, so its load places nothing.
+  // placement. A picture's load, or its failure, which shows the alt text,
+  // schedules from its own task, so the placement lands in the next frame,
+  // mostly the first to show the taller item. A picture that loads into the
+  // room its size attributes keep changes nothing around it, so its load
+  // places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
@@ -390,6 +391,7 @@ export function createMasonry(container: HTMLElement): Masonry {
   place();
   mutation?.observe(container, { childList: true });
   container.addEventListener("load", onLoad, true);
+  container.addEventListener("error", onLoad, true);
   container.addEventListener("loadedmetadata", onLoad, true);
 
   return {
@@ -404,6 +406,7 @@ export function createMasonry(container: HTMLElement): Masonry {
       resize?.disconnect();
       mutation?.disconnect();
       container.removeEventListener("load", onLoad, true);
+      container.removeEventListener("error", onLoad, true);
       container.removeEventListener("loadedmetadata", onLoad, true);
       for (const item of [...owned.keys()]) release(item);
       observed.clear();
