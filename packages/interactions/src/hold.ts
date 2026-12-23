@@ -73,9 +73,14 @@ export function createHoldToConfirm(
     fill.style.transform = "scaleX(1)";
     // Browsers shorten a transition that turns back midway, which would show
     // a full fill before the hold is over.
-    if (falling)
+    if (falling) {
+      // The page's own duration wins, such as a shorter one for reduced motion.
+      const { transitionDuration } = view.getComputedStyle(fill);
       for (const transition of transitions())
-        transition.effect?.updateTiming({ duration });
+        transition.effect?.updateTiming({
+          duration: Number.parseFloat(transitionDuration) * 1000,
+        });
+    }
     timer = view.setTimeout(() => {
       timer = undefined;
       if (isDisabled()) return cancel();
