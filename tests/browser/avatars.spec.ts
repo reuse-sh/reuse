@@ -139,7 +139,7 @@ test("measures a hidden list together when it is shown", async ({ page }) => {
   expect((await layouts()) - before).toBeLessThan(10);
 });
 
-test("an avatar moved to another group keeps the cutout around its new neighbor", async ({
+test("an avatar moved to another group is cut around its new neighbor, until the groups go", async ({
   page,
 }) => {
   await mount(
@@ -148,7 +148,7 @@ test("an avatar moved to another group keeps the cutout around its new neighbor"
     <p id="to"><span></span></p><p id="from"><span></span><span></span></p>`,
     ["avatars/styles.css"],
   );
-  const clip = await page.evaluate(async () => {
+  const [clip, style] = await page.evaluate(async () => {
     const { createAvatar, createAvatarGroup } = await import(
       "/modules/avatars/index.js"
     );
@@ -163,15 +163,18 @@ test("an avatar moved to another group keeps the cutout around its new neighbor"
       });
     const to = document.getElementById("to") as HTMLElement;
     const from = document.getElementById("from") as HTMLElement;
-    createAvatarGroup(to);
-    createAvatarGroup(from);
+    const groups = [createAvatarGroup(to), createAvatarGroup(from)];
+    const authored = from.firstElementChild?.getAttribute("style");
     await frames();
     const moved = from.firstElementChild as HTMLElement;
     to.prepend(moved);
     await frames();
-    return moved.style.clipPath;
+    const { clipPath } = moved.style;
+    for (const group of groups.reverse()) group.destroy();
+    return [clipPath, [moved.getAttribute("style"), authored]];
   });
   expect(clip).toContain("path(");
+  expect(style[0]).toBe(style[1]);
 });
 
 test("a badge the page moves on a window resize is cut where it lands", async ({

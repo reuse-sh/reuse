@@ -76,23 +76,45 @@ function cutoutClip(cutout: Cutout): string {
   return `path(evenodd, "M-10000 -10000H10000V10000H-10000Z${hole}")`;
 }
 
-function createMaskSlot(element: HTMLElement, property: string) {
-  const value = element.style.getPropertyValue(property);
-  const priority = element.style.getPropertyPriority(property);
-  const originalStyle = element.getAttribute("style");
-  const originalCssText = element.style.cssText;
-  return {
-    set(mask: string) {
-      element.style.setProperty(property, mask);
+interface Original {
+  value: string;
+  priority: string;
+  style: string | null;
+  cssText: string;
+  slots: Set<object>;
+}
+
+const originals = new WeakMap<HTMLElement, Original>();
+
+// An avatar that moves between groups is in both until the old one looks
+// again, so they share its original clip and the last to leave puts it back.
+function createClipSlot(element: HTMLElement) {
+  const original = originals.get(element) ?? {
+    value: element.style.getPropertyValue("clip-path"),
+    priority: element.style.getPropertyPriority("clip-path"),
+    style: element.getAttribute("style"),
+    cssText: element.style.cssText,
+    slots: new Set(),
+  };
+  originals.set(element, original);
+  const slot = {
+    set(clip: string) {
+      element.style.setProperty("clip-path", clip);
     },
     restore() {
-      if (value) element.style.setProperty(property, value, priority);
-      else element.style.removeProperty(property);
-      if (originalStyle !== null && element.style.cssText === originalCssText)
-        element.setAttribute("style", originalStyle);
+      original.slots.delete(slot);
+      if (original.slots.size > 0) return;
+      originals.delete(element);
+      const { value, priority, style, cssText } = original;
+      if (value) element.style.setProperty("clip-path", value, priority);
+      else element.style.removeProperty("clip-path");
+      if (style !== null && element.style.cssText === cssText)
+        element.setAttribute("style", style);
       else if (!element.style.length) element.removeAttribute("style");
     },
   };
+  original.slots.add(slot);
+  return slot;
 }
 
 function layoutPosition(element: HTMLElement) {
@@ -315,9 +337,6 @@ function watcherOf(view: Window & typeof globalThis): Watcher {
     observe(element, cut) {
       const cuts = watched.get(element) ?? new Set();
       watched.set(element, cuts.add(cut));
-      // Only a new observation reports, and a cut that joins needs a report:
-      // the group an avatar left may clear its cutout after the new one cuts.
-      observer?.unobserve(element);
       observer?.observe(element);
       // Last in line, so the page's own listeners move badges before the cut.
       view.removeEventListener("resize", resize);
@@ -344,7 +363,7 @@ export function enhanceAvatar(root: HTMLElement) {
   const face = root.querySelector<HTMLElement>("[data-re-avatar-face]");
   const badge = root.querySelector<HTMLElement>("[data-re-avatar-badge]");
   const image = root.querySelector<HTMLImageElement>("img");
-  const badgeMask = face ? createMaskSlot(face, "clip-path") : null;
+  const badgeMask = face ? createClipSlot(face) : null;
   const originalImageStyle = image?.getAttribute("style") ?? null;
   let destroyed = false;
   const write = (clip: string) => () => {
@@ -497,7 +516,7 @@ export function createAvatarGroup(
     throw new RangeError("Group spacing must be nonnegative.");
   const previousStyle = root.getAttribute("style");
   const hadClass = root.classList.contains("re-avatar-group");
-  const clips = new Map<HTMLElement, ReturnType<typeof createMaskSlot>>();
+  const clips = new Map<HTMLElement, ReturnType<typeof createClipSlot>>();
   root.classList.add("re-avatar-group");
   root.style.setProperty("--re-avatar-overlap", `${overlap}px`);
   let destroyed = false;
@@ -526,7 +545,7 @@ export function createAvatarGroup(
       avatars.forEach((avatar, index) => {
         let slot = clips.get(avatar);
         if (!slot) {
-          slot = createMaskSlot(avatar, "clip-path");
+          slot = createClipSlot(avatar);
           clips.set(avatar, slot);
         }
         const box = boxes[index];
