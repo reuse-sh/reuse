@@ -47,7 +47,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 
 ### Hold to confirm
 
-- **Confirm once per hold.** A completed hold calls onConfirm exactly once, and the next action needs a new press.
+- **Confirm once per hold.** A completed hold calls onConfirm exactly once, as its fill gets full, and the next action needs a new press. A press while the fill still falls back takes the whole hold again.
 - **Hold the result.** A confirmed button keeps its fill and ignores presses until resetMs ends it. Releasing, blur or disabling it does not empty the fill early.
 - **Cancel on any doubt.** Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold, and the fill falls back fast at first, then slows. A release from another pointer does not.
 - **Accept pointer and keys.** A pointer, Space or Enter can hold, a long press never selects the label, and keyboard auto-repeat never starts a new hold.

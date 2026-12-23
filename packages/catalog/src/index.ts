@@ -1871,7 +1871,7 @@ export const libraries: Library[] = [
     principles: [
       [
         "Confirm once per hold",
-        "A completed hold calls onConfirm exactly once, and the next action needs a new press.",
+        "A completed hold calls onConfirm exactly once, as its fill gets full, and the next action needs a new press. A press while the fill still falls back takes the whole hold again.",
       ],
       [
         "Hold the result",

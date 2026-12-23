@@ -30,6 +30,10 @@ export function createHoldToConfirm(
   let timer: number | undefined;
   let holdingPointer: number | undefined;
   let destroyed = false;
+  const transitions = () =>
+    (fill.getAnimations?.() ?? []).filter(
+      (animation) => animation instanceof view.CSSTransition,
+    );
   const isDisabled = () =>
     button.disabled || button.getAttribute("aria-disabled") === "true";
   const empty = () => {
@@ -63,9 +67,15 @@ export function createHoldToConfirm(
   const start = () => {
     if (destroyed || isDisabled() || state !== "idle") return;
     state = "holding";
+    const falling = transitions().length > 0;
     button.setAttribute("data-holding", "");
     fill.style.transitionDuration = `${duration}ms`;
     fill.style.transform = "scaleX(1)";
+    // Browsers shorten a transition that turns back midway, which would show
+    // a full fill before the hold is over.
+    if (falling)
+      for (const transition of transitions())
+        transition.effect?.updateTiming({ duration });
     timer = view.setTimeout(() => {
       timer = undefined;
       if (isDisabled()) return cancel();
