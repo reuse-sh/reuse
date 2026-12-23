@@ -285,13 +285,15 @@ interface Watcher {
   unobserve(element: Element, cut: Cut): void;
 }
 
-const watchers = new WeakMap<Window, Watcher>();
+const watchers = new WeakMap<Document, Watcher>();
 
-// One resize observer and one resize listener per window, so a list that is
+// One resize observer and one resize listener per document, so a list that is
 // shown or resized at once is measured together. The last element to leave
-// takes both down.
+// takes both down. A frame keeps its window object when it navigates, so the
+// window cannot be the key.
 function watcherOf(view: Window & typeof globalThis): Watcher {
-  const existing = watchers.get(view);
+  const { document } = view;
+  const existing = watchers.get(document);
   if (existing) return existing;
   const watched = new Map<Element, Set<Cut>>();
   const cutAround = (elements: Iterable<Element>) =>
@@ -309,16 +311,17 @@ function watcherOf(view: Window & typeof globalThis): Watcher {
         )
       : null;
   const resize = () => cutAround(watched.keys());
-  view.addEventListener("resize", resize);
   const watcher: Watcher = {
     observe(element, cut) {
-      const cuts = watched.get(element);
-      if (cuts) {
-        cuts.add(cut);
-        return;
-      }
-      watched.set(element, new Set([cut]));
+      const cuts = watched.get(element) ?? new Set();
+      watched.set(element, cuts.add(cut));
+      // Only a new observation reports, and a cut that joins needs a report:
+      // the group an avatar left may clear its cutout after the new one cuts.
+      observer?.unobserve(element);
       observer?.observe(element);
+      // Last in line, so the page's own listeners move badges before the cut.
+      view.removeEventListener("resize", resize);
+      view.addEventListener("resize", resize);
     },
     unobserve(element, cut) {
       const cuts = watched.get(element);
@@ -328,10 +331,10 @@ function watcherOf(view: Window & typeof globalThis): Watcher {
       if (watched.size > 0) return;
       observer?.disconnect();
       view.removeEventListener("resize", resize);
-      watchers.delete(view);
+      watchers.delete(document);
     },
   };
-  watchers.set(view, watcher);
+  watchers.set(document, watcher);
   return watcher;
 }
 
@@ -344,22 +347,26 @@ export function enhanceAvatar(root: HTMLElement) {
   const badgeMask = face ? createMaskSlot(face, "clip-path") : null;
   const originalImageStyle = image?.getAttribute("style") ?? null;
   let destroyed = false;
+  const write = (clip: string) => () => {
+    if (!destroyed) badgeMask?.set(clip);
+  };
   const cut: Cut = () => {
     if (destroyed || !face || !badge) return;
     const box = boxRelativeTo(badge, face, root, view);
-    if (!box) return () => badgeMask?.set("");
+    if (!box) return write("");
     const clearance = Number.parseFloat(
       view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
     );
     const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
-    const clip = cutoutClip({
-      x: box.x - gap,
-      y: box.y - gap,
-      width: box.width + gap * 2,
-      height: box.height + gap * 2,
-      radius: box.height / 2 + gap,
-    });
-    return () => badgeMask?.set(clip);
+    return write(
+      cutoutClip({
+        x: box.x - gap,
+        y: box.y - gap,
+        width: box.width + gap * 2,
+        height: box.height + gap * 2,
+        radius: box.height / 2 + gap,
+      }),
+    );
   };
   const refresh = () => cut()?.();
   const load = () => {
@@ -509,6 +516,7 @@ export function createAvatarGroup(
       return next && boxRelativeTo(next, avatar, root, view);
     });
     return () => {
+      if (destroyed) return;
       const present = new Set(avatars);
       for (const [avatar, clip] of clips)
         if (!present.has(avatar)) {
