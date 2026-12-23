@@ -477,6 +477,7 @@ type Session = {
   counters: HTMLSpanElement[];
   counterText: string;
   status: HTMLDivElement;
+  statusFrame?: number;
   caption: HTMLParagraphElement;
   captionText: string | (() => Node);
   captionShown: string | (() => Node);
@@ -1254,10 +1255,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session === s) publish({ isPlaying: on });
     else updateState({ isPlaying: on });
     if (!button) return;
-    button.setAttribute(
-      "aria-label",
-      on ? s.strings.slideshowStop : s.strings.slideshowStart,
-    );
+    setLabel(button, on ? s.strings.slideshowStop : s.strings.slideshowStart);
     showStateIcon(button, "slideshow", "slideshowPause", on);
   }
 
@@ -1705,10 +1703,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
     s.viewport.style.touchAction = state.zoom.scale > 1 ? "none" : "pan-x";
     const out = range.tap < 1 ? state.zoom.scale >= 1 : state.zoom.scale > 1;
-    zoomButton?.setAttribute(
-      "aria-label",
-      out ? s.strings.zoomOut : s.strings.zoomIn,
-    );
+    setLabel(zoomButton, out ? s.strings.zoomOut : s.strings.zoomIn);
     zoomButton?.setAttribute("aria-pressed", String(state.zoom.scale > 1));
     if (zoomButton) showStateIcon(zoomButton, "zoom", "zoomOut", out);
     s.dialog.dataset.zoomed = String(state.zoom.scale > 1);
@@ -2374,6 +2369,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     applyZoom(s);
   }
 
+  function queueResize(s: Session) {
+    s.resizeFrame ??= s.dialog.ownerDocument.defaultView?.requestAnimationFrame(
+      () => resized(s),
+    );
+  }
+
   // A footer slot that changes height keeps a flight or a page in progress running.
   function resized(s: Session, footer = false) {
     if (!footer) s.resizeFrame = undefined;
@@ -2486,12 +2487,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
   }
 
+  function setLabel(element: Element | null | undefined, label: string) {
+    element?.setAttribute("aria-label", label);
+  }
+
   function spin(s: Session, frame: HTMLElement) {
     const doc = s.dialog.ownerDocument;
     const status = doc.createElement("span");
     status.className = "re-lightbox-loading";
     status.setAttribute("role", "status");
-    status.setAttribute("aria-label", s.strings.loading);
+    setLabel(status, s.strings.loading);
     const canvas = doc.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     status.append(canvas);
@@ -2507,11 +2512,15 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   // A player mounts in its own layer above the poster, which stays under it.
-  function mountMedia(s: Session, index: number, entry: LoadedSlide) {
+  function mountMedia(s: Session, index: number, opening?: boolean) {
+    const entry = s.loaded.get(index);
+    if (!entry) return;
+    // The tile's crop ends with the flight, so content beside the photo is not cut.
+    if (opening) entry.frame.style.clipPath = "";
     const media = entry.media;
     const item = items[index];
-    if (!media || media.mounted || session !== s || item.type === undefined)
-      return;
+    if (!media || session !== s || item.type === undefined) return;
+    if (media.mounted) return media.mounted.resume?.();
     const doc = s.dialog.ownerDocument;
     const holder = doc.createElement("div");
     holder.className = "re-lightbox-media";
@@ -2602,7 +2611,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       frame.className = "re-lightbox-frame";
       const image = doc.createElement("img");
       image.className = "re-lightbox-image";
-      image.alt = item.alt || "";
+      image.alt = (item.type !== "video" && item.alt) || "";
       image.draggable = false;
       image.decoding = "async";
       if (item.type !== undefined) {
@@ -2629,7 +2638,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.loaded.set(index, entry);
         // A poster flies open like a photo, and its player mounts once the flight lands.
         if (!(s.flying && index === state.index && poster))
-          mountMedia(s, index, entry);
+          mountMedia(s, index);
         continue;
       }
       let alive = true;
@@ -2878,7 +2887,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
-  function activeChanged(s: Session, index: number, report = true) {
+  function activeChanged(s: Session, index: number, scrubbing?: boolean) {
     if (session !== s || state.index === index || state.isClosing) return;
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
@@ -2898,26 +2907,31 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.paged = true;
     publish({ index, zoom: restZoom(s, index) });
     update(s, forward ? 1 : -1);
-    arrived(s, index, report);
+    arrived(s, index, scrubbing);
   }
 
-  function arrived(s: Session, index: number, report = true) {
-    const entry = s.loaded.get(index);
-    if (entry?.media?.mounted) entry.media.mounted.resume?.();
-    else if (entry) mountMedia(s, index, entry);
+  function arrived(s: Session, index: number, scrubbing?: boolean) {
+    mountMedia(s, index);
     holdForMedia(s);
     restartSlideshow(s);
-    if (report) announce(s, index);
+    if (!scrubbing) announce(s, index);
   }
 
-  function announce(s: Session, index: number) {
-    s.reported = index;
+  function announce(s: Session, index: number, opening?: boolean) {
+    if (
+      session !== s ||
+      state.isClosing ||
+      (opening && (s.flying || s.scrubbing || s.status.textContent))
+    )
+      return;
+    if (!opening) s.reported = index;
+    const item = items[index];
     s.status.textContent = s.strings.slide(
       index,
       items.length,
-      items[index]?.caption || undefined,
+      item?.caption?.trim() || item?.alt?.trim() || undefined,
     );
-    emit("change", s);
+    if (!opening) emit("change", s);
   }
 
   function showCaption(s: Session, item: LightboxItem, direction: 1 | -1 | 0) {
@@ -3123,7 +3137,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (s.marked === undefined) {
       for (const [index, slide] of s.slides.entries()) {
         mark(index, index === state.index);
-        slide.setAttribute("aria-label", s.strings.slide(index, items.length));
+        setLabel(slide, s.strings.slide(index, items.length));
       }
     } else if (s.marked !== state.index) {
       mark(s.marked, false);
@@ -3229,7 +3243,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     clearStands(s);
     s.centeredThumb = index;
     quietly(() => {
-      activeChanged(s, index, false);
+      activeChanged(s, index, true);
       s.carousel.goTo(index, "instant");
     });
     trimSlides(s);
@@ -3250,8 +3264,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (!s.scrubbing) return;
     s.scrubbing = false;
     if (session !== s) return;
-    if (!state.isClosing && s.reported !== state.index)
-      announce(s, state.index);
+    announce(s, state.index, s.reported === state.index);
     rove(s, state.index);
     const thumb = s.thumbs[state.index];
     const active = s.dialog.ownerDocument.activeElement;
@@ -3311,10 +3324,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     clearTimeout(s.tapTimer);
     clearTimeout(s.scrubTimer);
     const win = s.dialog.ownerDocument.defaultView;
-    if (s.scrubFrame !== undefined) win?.cancelAnimationFrame(s.scrubFrame);
-    if (s.motion) win?.cancelAnimationFrame(s.motion.frame);
+    for (const frame of [
+      s.scrubFrame,
+      s.motion?.frame,
+      s.statusFrame,
+      s.resizeFrame,
+    ])
+      if (frame !== undefined) win?.cancelAnimationFrame(frame);
     s.motion = undefined;
-    if (s.resizeFrame !== undefined) win?.cancelAnimationFrame(s.resizeFrame);
     s.resizeFrame = undefined;
     finishFade(s, false);
     clearStands(s);
@@ -4489,10 +4506,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       s.aside = aside;
       s.dialog.dataset.aside = "";
     }
-    if (relayout) {
-      const win = s.dialog.ownerDocument.defaultView;
-      s.resizeFrame ??= win?.requestAnimationFrame(() => resized(s));
-    }
+    if (relayout) queueResize(s);
   }
 
   // A side column turns into the bottom strip below 720px, where the strip pages as a carousel.
@@ -4552,8 +4566,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       "fullscreenchange",
       () => {
         const full = doc.fullscreenElement === s.stage;
-        s.fullscreenButton?.setAttribute(
-          "aria-label",
+        setLabel(
+          s.fullscreenButton,
           full ? s.strings.fullscreenExit : s.strings.fullscreenEnter,
         );
         if (s.fullscreenButton)
@@ -4706,30 +4720,28 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const strings = { ...defaultStrings, ...settings.strings };
     s.strings = strings;
     const doc = s.dialog.ownerDocument;
-    const name = (selector: string, label: string) =>
-      s.stage.querySelector(selector)?.setAttribute("aria-label", label);
-    s.dialog.setAttribute("aria-label", strings.dialog);
-    s.viewport.setAttribute("aria-label", strings.dialog);
+    setLabel(s.dialog, strings.dialog);
+    setLabel(s.viewport, strings.dialog);
     s.carousel.setOptions({ strings: { carouselRole: strings.carouselRole } });
-    name(".re-lightbox-close", strings.close);
-    name(".re-lightbox-prev", strings.previous);
-    name(".re-lightbox-next", strings.next);
-    name(".re-lightbox-download", strings.download);
-    name(
-      ".re-lightbox-fullscreen",
+    setLabel(s.stage.querySelector(".re-lightbox-close"), strings.close);
+    setLabel(s.prev, strings.previous);
+    setLabel(s.next, strings.next);
+    setLabel(s.download, strings.download);
+    setLabel(
+      s.fullscreenButton,
       doc.fullscreenElement === s.stage
         ? strings.fullscreenExit
         : strings.fullscreenEnter,
     );
-    name(
-      ".re-lightbox-slideshow",
+    setLabel(
+      s.slideshowButton,
       s.slideshow ? strings.slideshowStop : strings.slideshowStart,
     );
-    s.thumbStrip?.setAttribute("aria-label", strings.thumbnails);
+    setLabel(s.thumbStrip, strings.thumbnails);
     for (const [index, thumb] of s.thumbs.entries())
-      thumb.setAttribute("aria-label", strings.thumbnail(index, items.length));
+      setLabel(thumb, strings.thumbnail(index, items.length));
     for (const node of s.stage.querySelectorAll(".re-lightbox-loading"))
-      node.setAttribute("aria-label", strings.loading);
+      setLabel(node, strings.loading);
     for (const node of s.stage.querySelectorAll(".re-lightbox-error p"))
       node.textContent = strings.error;
     for (const node of s.stage.querySelectorAll(".re-lightbox-retry"))
@@ -4840,7 +4852,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     dialog.className = ["re-lightbox", settings.className]
       .filter(Boolean)
       .join(" ");
-    dialog.setAttribute("aria-label", strings.dialog);
+    setLabel(dialog, strings.dialog);
     dialog.dataset.chrome = "shown";
     dialog.dataset.phase = "entering";
     if (settings.protect) dialog.dataset.protect = "";
@@ -4852,7 +4864,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const viewport = doc.createElement("div");
     viewport.className = "re-lightbox-viewport";
     viewport.tabIndex = 0;
-    viewport.setAttribute("aria-label", strings.dialog);
+    setLabel(viewport, strings.dialog);
     const makeSlide = () => {
       const slide = doc.createElement("div");
       slide.className = "re-lightbox-slide";
@@ -4888,7 +4900,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const element = doc.createElement(tag);
       if (tag === "button") element.setAttribute("type", "button");
       element.className = `re-lightbox-button re-lightbox-${name === "previous" ? "prev" : name}`;
-      element.setAttribute("aria-label", label);
+      setLabel(element, label);
       showControlIcon(element, name);
       if (action)
         element.addEventListener("click", action, { signal: abort.signal });
@@ -5047,7 +5059,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       thumbStrip = doc.createElement("div");
       thumbStrip.className = "re-lightbox-thumbnails";
       thumbStrip.setAttribute("role", "group");
-      thumbStrip.setAttribute("aria-label", strings.thumbnails);
+      setLabel(thumbStrip, strings.thumbnails);
       thumbRing = doc.createElement("span");
       thumbRing.className = "re-lightbox-thumbnail-ring";
       thumbRing.setAttribute("aria-hidden", "true");
@@ -5066,7 +5078,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               item.width > MAX_THUMB_RATIO * item.height
                 ? String(MAX_THUMB_RATIO)
                 : `${item.width} / ${item.height}`;
-          thumb.setAttribute("aria-label", labels.thumbnail(i, items.length));
+          setLabel(thumb, labels.thumbnail(i, items.length));
           const thumbnailSrc = item.thumbnailSrc || item.previewSrc;
           if (thumbnailSrc) {
             const image = doc.createElement("img");
@@ -5322,15 +5334,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       },
       { signal: abort.signal },
     );
-    doc.defaultView?.addEventListener(
-      "resize",
-      () => {
-        s.resizeFrame ??= doc.defaultView?.requestAnimationFrame(() =>
-          resized(s),
-        );
-      },
-      { signal: abort.signal },
-    );
+    doc.defaultView?.addEventListener("resize", () => queueResize(s), {
+      signal: abort.signal,
+    });
     viewport.addEventListener(
       "pointerdown",
       () => {
@@ -5459,12 +5465,15 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       if (session !== s || state.isClosing) return;
       s.flying = false;
       swapHeld(s);
-      const current = s.loaded.get(state.index);
-      // The tile's crop ends with the flight, so content beside the photo is not cut.
-      if (current) current.frame.style.clipPath = "";
-      if (current?.media?.mounted) current.media.mounted.resume?.();
-      else if (current) mountMedia(s, state.index, current);
+      mountMedia(s, state.index, true);
       if (s.phase === "opening") setPhase(s, "open");
+      // Give assistive technology a frame with an empty region, even when the flight is instant.
+      s.statusFrame = win?.requestAnimationFrame(() => {
+        s.statusFrame = win.requestAnimationFrame(() => {
+          s.statusFrame = undefined;
+          announce(s, state.index, true);
+        });
+      });
       emit("opened", s);
     });
   }
@@ -5697,13 +5706,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     });
     publish({ index: target, count: items.length });
     update(s);
-    if (arrowsBefore !== items.length > 1) {
-      const win = s.dialog.ownerDocument.defaultView;
-      s.resizeFrame ??= win?.requestAnimationFrame(() => resized(s));
-    }
+    if (arrowsBefore !== items.length > 1) queueResize(s);
     s.reported = target;
     if (!kept) arrived(s, target);
-    else if (changed) emit("change", s);
+    else if (changed) announce(s, target);
   }
 
   const controller: Lightbox<Item> = {
