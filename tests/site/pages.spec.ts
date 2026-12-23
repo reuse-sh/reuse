@@ -93,6 +93,49 @@ test("every sitemap page names one canonical address for both frameworks", async
   expect(found).toEqual([]);
 });
 
+test("every sitemap page describes itself to search and shared links", async ({
+  request,
+}) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const paths = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(
+    ([, loc]) => new URL(loc).pathname,
+  );
+  expect(paths.length).toBeGreaterThan(0);
+
+  const found: string[] = [];
+  const images = new Set<string>();
+  const seen = new Map<string, string>();
+  for (const path of paths) {
+    const html = await (await request.get(path)).text();
+    const meta = (name: string) =>
+      new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`)
+        .exec(html)?.[1]
+        ?.replace(/&#x27;|&quot;|&amp;/g, "'") ?? "";
+    const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? "";
+    if (title === "" || title.length > 60)
+      found.push(`${path} title: "${title}"`);
+    const description = meta("description");
+    if (description.length < 110 || description.length > 160)
+      found.push(`${path} description: ${description.length} characters`);
+    const twin = seen.get(description);
+    if (twin) found.push(`${path} description: same as ${twin}`);
+    seen.set(description, path);
+    if (meta("og:description") !== description)
+      found.push(`${path} og:description differs`);
+    if (new URL(meta("og:url")).pathname !== path)
+      found.push(`${path} og:url: ${meta("og:url")}`);
+    if (meta("twitter:card") !== "summary_large_image")
+      found.push(`${path} twitter:card: ${meta("twitter:card")}`);
+    images.add(new URL(meta("og:image")).pathname);
+  }
+  for (const image of images) {
+    const response = await request.get(image, { maxRedirects: 0 });
+    if (response.headers()["content-type"] !== "image/png")
+      found.push(`${image}: HTTP ${response.status()}`);
+  }
+  expect(found).toEqual([]);
+});
+
 test("robots.txt points crawlers to the sitemap", async ({ request }) => {
   const response = await request.get("/robots.txt");
   expect(response.status()).toBe(200);

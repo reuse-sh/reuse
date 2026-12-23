@@ -3,7 +3,7 @@ import { createMovingHighlight } from "@reuse-sh/interactions";
 import { useEffect, useId, useRef } from "react";
 import { MenuSurface } from "@/components/ui/surfaces";
 import { useQuietPointerFocus } from "@/lib/use-quiet-pointer-focus";
-import type { Framework } from "../../lib/framework";
+import { type Framework, frameworkHref } from "../../lib/framework";
 import { showFramework, useFramework } from "../../lib/framework-context";
 import { Icon } from "../icons";
 
@@ -64,7 +64,7 @@ function Menu({ framework, pathname }: ChooserProps) {
           <a
             key={option}
             data-re-row
-            href={`${pathname}?framework=${option}`}
+            href={frameworkHref(pathname, option)}
             aria-current={framework === option ? "true" : undefined}
             className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1 text-muted-foreground aria-[current=true]:text-foreground"
             onClick={(event) => {

@@ -33,9 +33,9 @@ export function Example() {
             width={photo.width}
             height={photo.height}
           />
-          <h3 className="mt-2.5 text-ui font-medium text-foreground">
+          <h2 className="mt-2.5 text-ui font-medium text-foreground">
             {photo.caption}
-          </h3>
+          </h2>
           <p className="text-caption text-muted-foreground">{texts[index]}</p>
         </article>
       ))}

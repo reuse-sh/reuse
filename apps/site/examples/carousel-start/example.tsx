@@ -81,7 +81,7 @@ export function Example() {
         </section>
         <div className="mt-4 flex items-center gap-3.5 text-foreground">
           <div
-            className="re-c-dots -ml-1"
+            className="re-c-dots -ml-2.5"
             data-dots
             style={{ "--re-c-dot": state.index } as CSSProperties}
           >

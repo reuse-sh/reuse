@@ -121,6 +121,11 @@ export const libraries: Library[] = [
         "The image grows out of its cropped preview with the tile's rounded corners and shrinks back into the current photo's tile on close. The gallery's thumbnail width and height rules cannot resize the returning photo.",
       ],
       [
+        "Fade pages in place",
+        "An iframe starts loading as the viewer opens and fades in and out without enlarging or hiding the tile behind it.",
+        "tests/browser/lightbox-media-modules.spec.ts",
+      ],
+      [
         "Carry what is drawn on the photo",
         "An item's margins make the photo and the room around it one picture that fits the screen, zooms to the photo's own pixels, pans and flies as a whole. What renderContent draws in it, labels beside the photo included, grows out of the tile with the photo, rests uncut and lands back with it, never fading or moving apart. An image tile shows the photo alone and any other tile the whole picture. A footer slot's height joins the room under the photo.",
         "tests/browser/lightbox-content.spec.ts",
