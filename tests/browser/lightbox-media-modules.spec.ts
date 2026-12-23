@@ -311,6 +311,60 @@ test("a provider passed to embed() is sandboxed too, so a click inside cannot na
   expect(page.url()).toBe("http://reuse.test/");
 });
 
+test("an iframe fades in place without borrowing its tile as a poster", async ({
+  page,
+}) => {
+  await mount(page, `<button><img width="160" src="${photo(1)}"></button>`, [
+    "lightbox/base.css",
+  ]);
+  const result = await page.evaluate(async () => {
+    const { createLightbox } = await import("/modules/lightbox/index.js");
+    const { iframe } = await import("/modules/lightbox/iframe.js");
+    const origin = document.querySelector("button");
+    const image = origin?.querySelector("img");
+    if (!origin || !image) throw new Error("Missing tile");
+    await image.decode();
+    const viewer = createLightbox({ content: [iframe()], history: false });
+    viewer.open([
+      { type: "iframe", src: "/quick-view", origin, previewSrc: image.src },
+    ]);
+    const frame = document.querySelector(
+      '.re-lightbox-frame[data-media="iframe"]',
+    );
+    if (!frame) throw new Error("Missing frame");
+    const transition = () =>
+      frame
+        .getAnimations()
+        .flatMap((animation) =>
+          (animation.effect as KeyframeEffect)
+            .getKeyframes()
+            .map(({ opacity, transform }) => [opacity, transform ?? "none"]),
+        );
+    const opening = transition();
+    const mounted = !!frame.querySelector("iframe");
+    const poster = !!frame.querySelector("img[src]");
+    const visible = getComputedStyle(origin).visibility;
+    await Promise.all(frame.getAnimations().map((a) => a.finished));
+    const closed = viewer.close();
+    const closing = transition();
+    await closed;
+    return { opening, closing, mounted, poster, visible };
+  });
+  expect(result).toEqual({
+    opening: [
+      ["0", "none"],
+      ["1", "none"],
+    ],
+    closing: [
+      ["1", "none"],
+      ["0", "none"],
+    ],
+    mounted: true,
+    poster: false,
+    visible: "visible",
+  });
+});
+
 test("an iframe leaves a same-origin page unsandboxed, and the sandbox option wins", async ({
   page,
 }) => {
