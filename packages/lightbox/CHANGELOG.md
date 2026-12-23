@@ -1,5 +1,12 @@
 # @reuse-sh/lightbox
 
+## 0.4.5
+
+### Patch Changes
+
+- a9738b0: Iframe pages now fade in and out in place and start loading immediately instead of waiting for the thumbnail to expand.
+- 20a929f: Fix a jump at the end of the close animation when gallery styles force a thumbnail's width or height with `!important`.
+
 ## 0.4.4
 
 ### Patch Changes
