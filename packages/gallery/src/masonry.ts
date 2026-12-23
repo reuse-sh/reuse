@@ -101,7 +101,8 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
-  // Unset when lanes of different widths gave an item more than one size.
+  // Unset without pictures, or when lanes of different widths gave an item
+  // more than one size.
   let found: Found | undefined;
   let frame = 0;
   let resized = false;
@@ -340,7 +341,8 @@ export function createMasonry(container: HTMLElement): Masonry {
     } else {
       container.setAttribute("style", heldStyle);
     }
-    if (even) {
+    // Only a picture's load reads this, so items without one skip its cost.
+    if (even && container.querySelector("img")) {
       found = {
         above: attributesAbove(container),
         items: new Map(
