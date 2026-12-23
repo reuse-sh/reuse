@@ -1,5 +1,11 @@
 # @reuse-sh/avatars
 
+## 0.0.7
+
+### Patch Changes
+
+- 03b7fa6: Measure avatars created together in one pass. `createAvatar` cuts its badge right after the current task, before anything paints, instead of laying the page out once per avatar. Call `refresh()` to have the cutout at once.
+
 ## 0.0.6
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @reuse-sh/interactions
 
+## 0.3.2
+
+### Patch Changes
+
+- 03b7fa6: Ease the hold to confirm fill out when you let go early, and keep a long press from selecting the button's label. Moving highlight finds the selected row faster in long lists.
+
 ## 0.3.1
 
 ### Patch Changes
