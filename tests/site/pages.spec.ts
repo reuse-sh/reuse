@@ -111,6 +111,9 @@ test("every sitemap page describes itself to search and shared links", async ({
       new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`)
         .exec(html)?.[1]
         ?.replace(/&#x27;|&quot;|&amp;/g, "'") ?? "";
+    const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? "";
+    if (title === "" || title.length > 60)
+      found.push(`${path} title: "${title}"`);
     const description = meta("description");
     if (description.length < 110 || description.length > 160)
       found.push(`${path} description: ${description.length} characters`);

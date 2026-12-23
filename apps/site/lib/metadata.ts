@@ -27,7 +27,7 @@ export function pageMetadata({
     alt: library ? `${library.name}. ${library.description}` : siteTitle,
   };
   return {
-    title,
+    title: title ?? { absolute: siteTitle },
     description,
     alternates: { canonical: path },
     openGraph: {
