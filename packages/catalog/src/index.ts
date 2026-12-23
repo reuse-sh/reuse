@@ -965,7 +965,7 @@ export const libraries: Library[] = [
       ["DOM order is reading order", "Items are never moved in the document."],
       [
         "A resize paints the new layout",
-        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.",
+        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame, and a picture that loads into the room its width and height keep moves nothing.",
       ],
       ["Hidden keeps its layout", "Width 0 never lays out."],
       [
@@ -1879,11 +1879,11 @@ export const libraries: Library[] = [
       ],
       [
         "Cancel on any doubt",
-        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold. A release from another pointer does not.",
+        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold, and the fill falls back fast at first, then slows. A release from another pointer does not.",
       ],
       [
         "Accept pointer and keys",
-        "A pointer, Space or Enter can hold, and keyboard auto-repeat never starts a new hold.",
+        "A pointer, Space or Enter can hold, a long press never selects the label, and keyboard auto-repeat never starts a new hold.",
       ],
       [
         "Let assistive technology click",

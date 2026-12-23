@@ -60,3 +60,40 @@ test("scaled badges, faces and overlaps keep their clearance inside a tilted con
   });
   expect(await paths()).toEqual(composed);
 });
+
+test("cuts every badge in a list before it first paints, without a layout per avatar", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    `<div id="list">${"<p><span></span></p>".repeat(50)}</div>`,
+    ["avatars/styles.css"],
+  );
+  await page.evaluate(() => import("/modules/avatars/index.js"));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const layouts = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(
+      ({ name }) => name === "LayoutCount",
+    )?.value ?? Number.NaN;
+  const before = await layouts();
+  const uncut = await page.evaluate(async () => {
+    const { createAvatar } = await import("/modules/avatars/index.js");
+    for (const root of document.querySelectorAll<HTMLElement>("#list span"))
+      createAvatar(root, {
+        name: "Ada Lovelace",
+        badge: { type: "count", count: 3, label: "3 new" },
+      });
+    const faces = [
+      ...document.querySelectorAll<HTMLElement>("[data-re-avatar-face]"),
+    ];
+    // An observer made after the avatars runs after theirs, still before the paint.
+    return new Promise<number>((resolve) =>
+      new ResizeObserver(() =>
+        resolve(faces.filter((face) => !face.style.clipPath).length),
+      ).observe(faces[0]),
+    );
+  });
+  expect(uncut).toBe(0);
+  expect((await layouts()) - before).toBeLessThan(10);
+});

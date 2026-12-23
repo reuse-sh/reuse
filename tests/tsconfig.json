@@ -8,6 +8,7 @@
     "noEmit": true,
     "types": ["node"],
     "paths": {
+      "/modules/avatars/*": ["../packages/avatars/src/*"],
       "/modules/carousel/*": ["../packages/carousel/src/*"],
       "/modules/gallery/*": ["../packages/gallery/src/*"],
       "/modules/interactions/*": ["../packages/interactions/src/*"],

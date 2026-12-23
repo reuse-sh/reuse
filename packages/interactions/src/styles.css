@@ -80,6 +80,9 @@
   position: relative;
   overflow: hidden;
   touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .re-hold-fill {
   position: absolute;
@@ -90,6 +93,9 @@
   transform: scaleX(0);
   transform-origin: left;
   transition-property: transform;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+.re-hold[data-holding] > .re-hold-fill {
   transition-timing-function: linear;
 }
 .re-copy-button {

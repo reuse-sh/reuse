@@ -26,7 +26,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **The fallback places like the platform.** Same CSS, same lanes and offsets as css-grid-3 §4.4, for spans that fit the columns.
 - **Columns and gaps are CSS.** One stylesheet drives both paths.
 - **DOM order is reading order.** Items are never moved in the document.
-- **A resize paints the new layout.** When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.
+- **A resize paints the new layout.** When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame, and a picture that loads into the room its width and height keep moves nothing.
 - **Hidden keeps its layout.** Width 0 never lays out.
 - **Placing keeps the page still.** The container never shrinks while the items are measured, from the first placement on, so a picture loading below or a masonry started again on a scrolled page never moves the reader's scroll position.
 - **Destroy puts back what it wrote.** Destroy disconnects its observers and restores every inline style and attribute it wrote.

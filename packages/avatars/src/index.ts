@@ -257,7 +257,35 @@ function boxRelativeTo(
     : null;
 }
 
+interface Cut {
+  measure(): string | null;
+  write(clip: string | null): void;
+}
+
+let created: Cut[] = [];
+
+// Cuts every avatar created in one task together, before anything paints:
+// measuring each as it is created lays the page out once per avatar.
+function cutSoon(cut: Cut) {
+  created.push(cut);
+  if (created.length > 1) return;
+  queueMicrotask(() => {
+    const cuts = created;
+    created = [];
+    const clips = cuts.map((cut) => cut.measure());
+    cuts.forEach((cut, index) => {
+      cut.write(clips[index]);
+    });
+  });
+}
+
 export function enhanceAvatar(root: HTMLElement) {
+  const { cut, ...controller } = watchAvatar(root);
+  controller.refresh();
+  return controller;
+}
+
+function watchAvatar(root: HTMLElement) {
   const view = root.ownerDocument.defaultView;
   if (!view) throw new Error("The avatar must belong to a window.");
   const face = root.querySelector<HTMLElement>("[data-re-avatar-face]");
@@ -266,29 +294,28 @@ export function enhanceAvatar(root: HTMLElement) {
   const badgeMask = face ? createMaskSlot(face, "clip-path") : null;
   const originalImageStyle = image?.getAttribute("style") ?? null;
   let destroyed = false;
-  const refresh = () => {
-    if (destroyed) return;
-    if (face && badge) {
+  const cut: Cut = {
+    measure() {
+      if (destroyed || !face || !badge) return null;
       const box = boxRelativeTo(badge, face, root, view);
-      if (!box) {
-        badgeMask?.set("");
-        return;
-      }
+      if (!box) return "";
       const clearance = Number.parseFloat(
         view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
       );
       const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
-      badgeMask?.set(
-        cutoutClip({
-          x: box.x - gap,
-          y: box.y - gap,
-          width: box.width + gap * 2,
-          height: box.height + gap * 2,
-          radius: box.height / 2 + gap,
-        }),
-      );
-    }
+      return cutoutClip({
+        x: box.x - gap,
+        y: box.y - gap,
+        width: box.width + gap * 2,
+        height: box.height + gap * 2,
+        radius: box.height / 2 + gap,
+      });
+    },
+    write(clip) {
+      if (clip !== null) badgeMask?.set(clip);
+    },
   };
+  const refresh = () => cut.write(cut.measure());
   const load = () => {
     if (image)
       image.style.visibility = image.naturalWidth > 0 ? "visible" : "hidden";
@@ -308,8 +335,8 @@ export function enhanceAvatar(root: HTMLElement) {
   observer?.observe(root);
   if (badge) observer?.observe(badge);
   view.addEventListener("resize", refresh);
-  refresh();
   return {
+    cut,
     refresh,
     destroy() {
       if (destroyed) return;
@@ -380,7 +407,8 @@ export function createAvatar(root: HTMLElement, options: AvatarOptions) {
     }
     root.append(indicator);
   }
-  const controller = enhanceAvatar(root);
+  const controller = watchAvatar(root);
+  cutSoon(controller.cut);
   let destroyed = false;
   return {
     refresh: controller.refresh,

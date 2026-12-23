@@ -292,6 +292,60 @@ describe("createMasonry", () => {
     expect(items()[3].style.gridColumn).toBe("3 / span 1");
   });
 
+  it("moves nothing when a picture loads into the room its item keeps", async () => {
+    const { container, items } = masonry([100, 50, 80, 40]);
+    const image = document.createElement("img");
+    items()[1].append(image);
+    createMasonry(container);
+    const writes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(container, { attributes: true, subtree: true });
+    image.dispatchEvent(new Event("load"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => setTimeout(resolve));
+    observer.disconnect();
+    expect(writes).toEqual([]);
+  });
+
+  it("places the items again when a margin grows the container and no item", async () => {
+    const { container, items } = masonry([100, 50, 80, 40]);
+    createMasonry(container);
+    items()[1].style.marginBottom = "60px";
+    await resized(container);
+    expect(items()[3].style.gridColumn).toBe("3 / span 1");
+  });
+
+  it.each([
+    ["an item's margin below", "item", ".loaded { margin-bottom: 80px }"],
+    ["an item's margin above", "item", ".loaded { margin-top: 80px }"],
+    [
+      "a margin through the container",
+      "container",
+      ".loaded > :nth-child(2) { margin-top: 80px }",
+    ],
+  ])(
+    "places the items again when a load changes only %s",
+    async (_, target, rule) => {
+      const style = document.createElement("style");
+      style.textContent = rule;
+      document.head.append(style);
+      const { container, items } = masonry([100, 50, 80, 40, 30]);
+      const image = document.createElement("img");
+      items()[1].append(image);
+      image.addEventListener("load", () => {
+        (target === "item" ? items()[1] : container).classList.add("loaded");
+      });
+      createMasonry(container);
+      image.dispatchEvent(new Event("load"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      style.remove();
+      expect(placed(items()).slice(3)).toEqual([
+        ["3 / span 1", "90px"],
+        ["1 / span 1", "110px"],
+      ]);
+    },
+  );
+
   it("leaves out a child taken out of the flow, such as a spinner", () => {
     const { container, items } = masonry([100, 50, 80]);
     const spinner = document.createElement("li");
