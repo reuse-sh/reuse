@@ -11,7 +11,7 @@ import { PhotoStrip } from "../components/home/photo-strip";
 import { SmallDemos } from "../components/home/small-demos";
 import { Icon, type IconName } from "../components/icons";
 import { JsonLd } from "../components/json-ld";
-import { pageMetadata, siteUrl } from "../lib/metadata";
+import { pageMetadata, siteDescription, siteUrl } from "../lib/metadata";
 import { agentPrompt } from "../lib/prompt";
 
 const icons: IconName[] = [
@@ -24,8 +24,7 @@ const icons: IconName[] = [
 ];
 
 export const metadata = pageMetadata({
-  description:
-    "A lightbox, a carousel, tooltips, loaders and more, as plain browser modules with React wrappers and guides your coding agent can follow on any stack.",
+  description: siteDescription,
   path: "/",
 });
 

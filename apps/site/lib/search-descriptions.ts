@@ -16,7 +16,7 @@ export const searchDescriptions: Record<string, string> = {
   "/lightbox/examples/journal":
     "A photo essay whose images open in one lightbox sequence, each shown whole whatever its crop on the page. Code for React and plain HTML.",
   "/lightbox/examples/annotated":
-    "A help article whose screenshots carry notes. The lightbox takes each photo with its labels as one picture, so they open, zoom and pan together.",
+    "A help article whose screenshots carry notes. On a wide screen the lightbox opens, zooms and pans each photo together with its labels.",
   "/lightbox/examples/album":
     "A conversation shows four tiles of a seven-photo album. One lightbox pages through every photo, and a photo without a tile closes into the +3 tile.",
   "/lightbox/examples/portfolio":
@@ -94,7 +94,7 @@ export const searchDescriptions: Record<string, string> = {
   "/easing-gradients/api":
     "The easing gradients API: CSS classes, easingGradient and easingStops for your own gradients, and createFadeEdge for scrollers, with every option.",
   "/demo-stage":
-    "A scripted cursor that plays your real components in a live, looping product demo. It hovers, drags and types, then hands over to the visitor.",
+    "A scripted cursor that plays your real components in a live, looping product demo. It hovers, drags and types, and a visitor can take over by hovering.",
   "/demo-stage/getting-started":
     "Install Demo stage, mark the controls the cursor aims at and write one pass of the scene. It loops while it is on screen, in React or plain HTML.",
   "/demo-stage/api":
@@ -120,9 +120,9 @@ export const searchDescriptions: Record<string, string> = {
   "/moving-highlight/getting-started":
     "Install Moving highlight, mark the rows, and bind the highlight to the element that holds them. Setup for React and plain JavaScript.",
   "/moving-highlight/examples/menu":
-    "A file menu where one background follows the pointer and the arrow keys from item to item, skipping disabled rows. React and HTML code.",
+    "A file menu where one background follows the pointer and the arrow keys from item to item. It works by mouse and by keyboard. React and HTML code.",
   "/moving-highlight/examples/navigation":
-    "A sidebar where the highlight rests on the current page and leaves only while you point elsewhere, then comes back. React and HTML code.",
+    "A sidebar where the highlight rests on the current page and moves away only while you point at or focus another row. React and HTML code.",
   "/moving-highlight/examples/tabs":
     "Tabs with two highlights on one row: the selected fill moves on click, and a lighter one follows the pointer. Code for React and plain HTML.",
   "/moving-highlight/api":

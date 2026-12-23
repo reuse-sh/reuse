@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 
 export const siteUrl = "https://reuse.sh";
 export const siteTitle = "Reuse · Interface parts for any stack";
+export const siteDescription =
+  "A lightbox, a carousel, tooltips, loaders and more, as plain browser modules with React wrappers and guides your coding agent can follow on any stack.";
 
 /** Titles, description, canonical address and preview image of one page. */
 export function pageMetadata({

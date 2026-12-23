@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { Fraunces } from "next/font/google";
 import type { ReactNode } from "react";
 import { Analytics } from "../components/analytics";
-import { siteTitle, siteUrl } from "../lib/metadata";
+import { siteDescription, siteTitle, siteUrl } from "../lib/metadata";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -16,6 +16,7 @@ const fraunces = Fraunces({
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: siteTitle, template: "%s · Reuse" },
+  description: siteDescription,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

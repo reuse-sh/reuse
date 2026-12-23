@@ -52,7 +52,7 @@
     @apply bg-card shadow-control;
   }
   .re-c-counter {
-    @apply text-label text-subtle-foreground tabular-nums;
+    @apply text-label text-subtle-foreground tabular-nums whitespace-nowrap;
   }
 
   .re-c-photo {

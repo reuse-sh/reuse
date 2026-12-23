@@ -4,18 +4,18 @@
     @apply relative flex h-6 items-center text-foreground;
   }
   .d-dots button {
-    @apply relative h-6 w-2.5 cursor-pointer border-0 bg-transparent p-0;
+    @apply relative h-6 w-6 cursor-pointer border-0 bg-transparent p-0;
   }
   .d-dots button::before,
   .d-dots::after {
     content: "";
-    @apply absolute top-1/2 left-0.75 size-1 -translate-y-1/2 rounded-full;
+    @apply absolute top-1/2 left-2.5 size-1 -translate-y-1/2 rounded-full;
   }
   .d-dots button::before {
     background: color-mix(in srgb, currentColor 18%, transparent);
   }
   .d-dots::after {
     @apply pointer-events-none bg-current transition-transform duration-300 ease-ui;
-    transform: translateX(calc(var(--d-dot, 0) * 10px));
+    transform: translateX(calc(var(--d-dot, 0) * 24px));
   }
 }
