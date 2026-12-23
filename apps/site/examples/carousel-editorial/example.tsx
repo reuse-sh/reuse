@@ -94,9 +94,9 @@ export function Example() {
             </figure>
           ))}
         </section>
-        <div className="mt-4 flex items-center gap-3.5 text-foreground">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-foreground">
           <div
-            className="re-c-dots -ml-1"
+            className="re-c-dots -ml-2.5"
             data-carousel-dots
             style={{ "--re-c-dot": page } as CSSProperties}
           >

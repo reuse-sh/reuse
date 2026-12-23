@@ -31,6 +31,6 @@
     @apply rounded-control;
   }
   .re-annot-edit .re-annotation-editor-hint {
-    @apply text-label leading-5 text-subtle-foreground;
+    @apply text-label leading-5 text-muted-foreground opacity-100;
   }
 }

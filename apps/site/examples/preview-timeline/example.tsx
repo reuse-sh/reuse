@@ -33,7 +33,7 @@ export function PreviewTimeline() {
           return (
             <li key={year} data-re-preview={src}>
               <time>{year}</time>
-              <h3>{title}</h3>
+              <h2>{title}</h2>
               <p>{text}</p>
               {/* biome-ignore lint/performance/noImgElement: standalone examples use native images. */}
               <img src={src} alt="" width={width} height={height} />

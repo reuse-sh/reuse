@@ -168,7 +168,7 @@ export function PhotoStrip() {
       </section>
       <Container className="mt-4 flex items-center gap-3.5">
         <div
-          className="h-dots relative -ml-1 flex h-6 items-center"
+          className="h-dots relative -ml-2.5 flex h-6 items-center"
           style={{ "--h-dot": state.index } as CSSProperties}
         >
           {strip.map(({ photo }, index) => (

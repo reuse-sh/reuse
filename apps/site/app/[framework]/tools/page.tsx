@@ -1,17 +1,17 @@
 import { toolGroups, tools } from "@reuse-sh/catalog";
 import { MovingHighlight } from "@reuse-sh/interactions/react";
-import type { Metadata } from "next";
 import { Heading, Text } from "@/components/ui/typography";
 import { Icon } from "../../../components/icons";
 import { SiteFrame } from "../../../components/site-frame";
 import { type FrameworkParams, frameworkFrom } from "../../../lib/framework";
+import { pageMetadata } from "../../../lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Tools we trust",
   description:
-    "The interface tools we use beside Reuse: icons, components, motion and code highlighting.",
-  alternates: { canonical: "/tools" },
-};
+    "The interface tools we use beside Reuse: icons, components, motion and code highlighting, each with what it is good at and a link to its site.",
+  path: "/tools",
+});
 
 const host = (url: string) => new URL(url).host;
 const groupId = (group: string) =>

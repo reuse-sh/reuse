@@ -4,14 +4,14 @@
     @apply relative flex h-6 items-center;
   }
   .re-c-dots button {
-    @apply relative w-2.5 h-6 p-0 border-0 bg-transparent cursor-pointer;
+    @apply relative w-6 h-6 p-0 border-0 bg-transparent cursor-pointer;
   }
   .re-c-dots button::before,
   .re-c-dots::after {
     content: "";
     @apply absolute;
     top: calc(50% - 2px);
-    left: 3px;
+    left: 10px;
     @apply w-1 h-1 rounded-full;
   }
   .re-c-dots button::before {
@@ -20,7 +20,7 @@
   .re-c-dots::after {
     background: currentColor;
     @apply pointer-events-none;
-    transform: translateX(calc(var(--re-c-dot, 0) * 10px));
+    transform: translateX(calc(var(--re-c-dot, 0) * 24px));
     transition: transform 300ms var(--ease-ui);
   }
   .re-c-arrows {
@@ -52,7 +52,7 @@
     @apply bg-card shadow-control;
   }
   .re-c-counter {
-    @apply text-label text-subtle-foreground tabular-nums;
+    @apply text-label text-subtle-foreground tabular-nums whitespace-nowrap;
   }
 
   .re-c-photo {
