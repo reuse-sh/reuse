@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mount, photo, swipe, synthesizeTouches, tap } from "./harness";
+import { mount, photo, pull, swipe, synthesizeTouches, tap } from "./harness";
 
 type Lightbox = {
   close(): Promise<void>;
@@ -425,16 +425,6 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
     expect((await state(page)).isOpen).toBe(true);
   });
 
-  test("a flick that pauses 150ms before lifting stays open", async ({
-    page,
-  }) => {
-    await open(page);
-    await page.waitForTimeout(500);
-    await swipe(page, center, { x: 195, y: 482 }, { speed: 0.8, hold: 150 });
-    await page.waitForTimeout(700);
-    expect((await state(page)).isOpen).toBe(true);
-  });
-
   test("a quarter of the way down the backdrop is at 0.75 and the controls at 0.5, with no settle while held", async ({
     page,
   }) => {
@@ -514,112 +504,79 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
   });
 });
 
-test.describe("vertical dismiss on release", {
+test.describe("lightbox dismiss by the hand's movement", {
   tag: ["@desktop", "@touch"],
 }, () => {
-  for (const [name, points, closes] of [
+  for (const [name, legs, hold, closes] of [
+    ["a 60px swipe that stops 90ms before the release", [[60, 200]], 90, true],
     [
-      "a short flick after a gap between move events",
-      [
-        [0, 0],
-        [45, 12],
-        [110, 77],
-        [129, 77],
-      ],
+      "a 100px swipe that stops 60ms before the release",
+      [[100, 100]],
+      60,
       true,
     ],
+    ["a 119px swipe released as it stops", [[119, 200]], 0, true],
+    ["a 150px pull held for 300ms", [[150, 600]], 300, true],
     [
-      "a short slow pull",
+      "a 160px pull after a 5px tremble",
       [
-        [0, 0],
-        [45, 9],
-        [110, 25],
-        [129, 25],
+        [160, 500],
+        [155, 100],
       ],
+      30,
+      true,
+    ],
+    ["a 100px pull over 500ms", [[100, 500]], 0, false],
+    ["a 100px swipe held for 300ms", [[100, 100]], 300, false],
+    [
+      "a 100px swipe taken back to 40px",
+      [
+        [100, 120],
+        [40, 100],
+      ],
+      60,
       false,
     ],
     [
-      "a short flick followed by a pause",
+      "a 200px pull taken back to 140px",
       [
-        [0, 0],
-        [45, 12],
-        [110, 77],
-        [250, 77],
+        [200, 200],
+        [140, 150],
       ],
+      0,
       false,
     ],
     [
-      "a long pull released immediately",
+      "a 60px pull taken back 3px past the start",
       [
-        [0, 0],
-        [45, 48],
-        [110, 150],
-        [129, 150],
+        [60, 300],
+        [-3, 150],
       ],
-      true,
+      60,
+      false,
     ],
-    [
-      "a long pull followed by a pause",
-      [
-        [0, 0],
-        [45, 48],
-        [110, 150],
-        [250, 150],
-      ],
-      true,
-    ],
-  ] as const) {
+    ["a 15px twitch", [[15, 40]], 0, false],
+  ] as const)
     test(`${name} ${closes ? "closes" : "returns the photo"}`, async ({
       page,
-      browserName,
     }, info) => {
-      test.skip(
-        browserName !== "chromium",
-        "CDP sends trusted events with known input timestamps.",
-      );
       await open(page);
       const dialog = page.locator("dialog");
       await expect(dialog).toHaveAttribute("data-phase", "open");
-      const { x, y } = await photoCenter(page);
-      const touch = info.project.use.hasTouch;
-      const cdp = await page.context().newCDPSession(page);
-      const start = Date.now();
-      for (const [index, [offset, dy]] of points.entries()) {
-        const press = index === 0;
-        const release = index === points.length - 1;
-        const wait = start + offset - Date.now();
-        if (wait > 0) await page.waitForTimeout(wait);
-        const timestamp = (start + offset) / 1000;
-        if (touch) {
-          await cdp.send("Input.dispatchTouchEvent", {
-            type: press ? "touchStart" : release ? "touchEnd" : "touchMove",
-            touchPoints: release ? [] : [{ x, y: y + dy }],
-            timestamp,
-          });
-        } else {
-          await cdp.send("Input.dispatchMouseEvent", {
-            type: press
-              ? "mousePressed"
-              : release
-                ? "mouseReleased"
-                : "mouseMoved",
-            x,
-            y: y - dy,
-            button: "left",
-            buttons: release ? 0 : 1,
-            clickCount: press || release ? 1 : 0,
-            timestamp,
-          });
-        }
-      }
-      expect((await state(page)).isClosing).toBe(closes);
+      const from = await photoCenter(page);
+      const direction = info.project.use.hasTouch ? 1 : -1;
+      await pull(
+        page,
+        from,
+        legs.map(([offset, time]) => [offset * direction, time] as const),
+        hold,
+      );
       if (closes) await expect(dialog).toHaveCount(0);
       else {
         await expect(dialog).toHaveAttribute("data-phase", "open");
-        expect((await photoCenter(page)).y).toBeCloseTo(y, 0);
+        expect((await photoCenter(page)).y).toBeCloseTo(from.y, 0);
       }
     });
-  }
 });
 
 test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
@@ -672,7 +629,7 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     await page.mouse.move(from.x, from.y + 75, { steps: 10 });
     expect((await frame.boundingBox())?.width).toBe(before?.width);
     expect((await photoCenter(page)).y - from.y).toBeCloseTo(75, 0);
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(300);
     await page.mouse.up();
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
     expect(await frame.boundingBox()).toEqual(before);

@@ -201,10 +201,19 @@ export async function synthesizeTouches(
   );
 }
 
-// Steps follow the clock because some engines' input calls take longer than a frame.
-async function* timeline(page: Page, duration: number) {
+// Steps follow the clock because some engines' input calls take longer than a frame. A fixed step
+// keeps every point of a path whose shape matters, and a late call then only starts later.
+async function* timeline(page: Page, duration: number, step = 0) {
   yield 0;
   const start = Date.now();
+  if (step) {
+    for (let due = step; due < duration; due += step) {
+      await page.waitForTimeout(Math.max(0, start + due - Date.now()));
+      yield due / duration;
+    }
+    yield 1;
+    return;
+  }
   for (let share = 0; share < 1; ) {
     await page.waitForTimeout(16);
     share = Math.min(1, (Date.now() - start) / duration);
@@ -219,6 +228,7 @@ async function touchPath(
   at: (share: number) => Point[],
   hold: number,
   last: "end" | "cancel" = "end",
+  step?: number,
 ) {
   const cdp = isChromium(page)
     ? await page.context().newCDPSession(page)
@@ -267,7 +277,7 @@ async function touchPath(
           : points.map((point, id) => ({ ...point, id })),
     });
   };
-  for await (const share of timeline(page, duration))
+  for await (const share of timeline(page, duration, step))
     await send(share === 0 ? "start" : "move", at(share), share * duration);
   if (hold > 0) await page.waitForTimeout(hold);
   await send(last, at(1), duration + hold);
@@ -325,6 +335,32 @@ export async function swipe(
   await mousePath(page, duration, at, hold);
 }
 
+// One vertical drag of a hand: each leg goes to an offset from the start in the given time,
+// speeding up and slowing down the way a wrist does, and the release comes `hold` ms later.
+export async function pull(
+  page: Page,
+  from: Point,
+  legs: readonly (readonly [offset: number, duration: number])[],
+  hold: number,
+) {
+  const total = legs.reduce((sum, [, duration]) => sum + duration, 0);
+  const at = (share: number): Point => {
+    let time = share * total;
+    let y = 0;
+    for (const [offset, duration] of legs) {
+      const t = Math.min(1, time / duration);
+      if (t > 0) y += (offset - y) * t ** 3 * (10 - 15 * t + 6 * t * t);
+      time -= duration;
+      if (time <= 0) break;
+    }
+    return { x: from.x, y: from.y + y };
+  };
+  const frame = 1000 / 60;
+  if (await hasTouch(page))
+    await touchPath(page, total, (share) => [at(share)], hold, "end", frame);
+  else await mousePath(page, total, at, hold, frame);
+}
+
 // Each mouse event carries the time its point was due, as touches do; only CDP sets that
 // time on trusted input, so the other engines get synthesized pointer events.
 async function mousePath(
@@ -332,6 +368,7 @@ async function mousePath(
   duration: number,
   at: (share: number) => Point,
   hold: number,
+  step?: number,
 ) {
   const cdp = isChromium(page)
     ? await page.context().newCDPSession(page)
@@ -392,7 +429,7 @@ async function mousePath(
       ] as const,
     );
   };
-  for await (const share of timeline(page, duration)) {
+  for await (const share of timeline(page, duration, step)) {
     await send("move", share * duration);
     if (share === 0) await send("down", 0);
   }
