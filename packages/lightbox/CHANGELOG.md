@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.7
+
+### Patch Changes
+
+- fafb4d5: Announce the first slide and use alt text when a slide has no caption. Give the video player its accessible name without repeating it on the poster.
+
 ## 0.4.6
 
 ### Patch Changes
