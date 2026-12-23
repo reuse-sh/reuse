@@ -140,7 +140,7 @@ export const lightboxGestures: readonly GestureRow[] = [
     ios: "None",
     macos: "Drops the file where it lands",
     google: "Drops the file where it lands",
-    reuse: "Next or previous photo",
+    reuse: "Sideways pages; vertically closes",
     decision: 10,
   },
 ];
