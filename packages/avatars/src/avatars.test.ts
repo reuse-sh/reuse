@@ -36,6 +36,8 @@ function cutout(node: HTMLElement) {
   const x = n[0] - n[3];
   return { x, y: n[1], width: n[8] - x, height: n[17] - n[1], radius: n[3] };
 }
+/** Cutouts land right after the task that asked for them. */
+const cut = () => Promise.resolve();
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
@@ -119,7 +121,7 @@ describe("avatar", () => {
     expect(image.style.visibility).toBe("hidden");
     expect(root.querySelector("[data-re-avatar-face]")?.textContent).toBe("AL");
   });
-  it("cuts the full width of a three-digit pill with transparent SVG geometry", () => {
+  it("cuts the full width of a three-digit pill with transparent SVG geometry", async () => {
     document.body.innerHTML =
       '<span><span data-re-avatar-face>AL</span><span data-re-avatar-badge="count">128</span></span>';
     const root = document.body.firstElementChild as HTMLElement;
@@ -129,6 +131,7 @@ describe("avatar", () => {
     layoutBox(badge, 116, 130, 32, 18);
     const controller = enhanceAvatar(root);
     controllers.push(controller);
+    await cut();
     expect(cutout(face)).toEqual({
       x: 14,
       y: 28,
@@ -149,7 +152,7 @@ describe("avatar", () => {
     controller.destroy();
     expect(face.hasAttribute("style")).toBe(false);
   });
-  it("keeps zero-clearance badge cutouts aligned inside scaled avatars", () => {
+  it("keeps zero-clearance badge cutouts aligned inside scaled avatars", async () => {
     document.body.innerHTML =
       '<span style="--re-avatar-clearance: 0"><span data-re-avatar-face>AL</span><span data-re-avatar-badge="count">128</span></span>';
     const root = document.body.firstElementChild as HTMLElement;
@@ -164,6 +167,7 @@ describe("avatar", () => {
       new DOMRect(150, 160, 64, 36),
     );
     controllers.push(enhanceAvatar(root));
+    await cut();
     expect(cutout(face)).toEqual({
       x: 25,
       y: 30,
@@ -258,6 +262,7 @@ describe("avatar group", () => {
     const controller = createAvatarGroup(root, { overlap: 12, clearance: 2 });
     controllers.push(controller);
     expect(root.style.getPropertyValue("--re-avatar-overlap")).toBe("12px");
+    await cut();
     expect(cutout(first)).toEqual({
       x: 34,
       y: -2,
@@ -277,7 +282,7 @@ describe("avatar group", () => {
       true,
     );
   });
-  it("supports RTL geometry and clears cutouts for dynamically removed children", () => {
+  it("supports RTL geometry and clears cutouts for dynamically removed children", async () => {
     document.body.innerHTML =
       '<span dir="rtl"><span data-re-avatar></span><span data-re-avatar></span></span>';
     const root = document.body.firstElementChild as HTMLElement;
@@ -287,6 +292,7 @@ describe("avatar group", () => {
     layoutBox(second, 0, 0, 48, 48);
     const controller = createAvatarGroup(root);
     controllers.push(controller);
+    await cut();
     expect(cutout(first)).toMatchObject({
       x: -38,
       y: -2,
@@ -300,7 +306,7 @@ describe("avatar group", () => {
 });
 
 describe("composed avatar cutouts", () => {
-  it("cuts the badge from the face and the whole avatar, badge included, around the next one", () => {
+  it("cuts the badge from the face and the whole avatar, badge included, around the next one", async () => {
     document.body.innerHTML =
       '<span><span data-re-avatar><span data-re-avatar-face>AL</span><span data-re-avatar-badge="count">128</span></span><span data-re-avatar><span data-re-avatar-face>SF</span></span></span>';
     const root = document.body.firstElementChild as HTMLElement;
@@ -315,6 +321,7 @@ describe("composed avatar cutouts", () => {
     layoutBox(badge, 25, 32, 32, 18);
     controllers.push(enhanceAvatar(first));
     controllers.push(createAvatarGroup(root));
+    await cut();
     expect(cutout(face)).toEqual({
       x: 23,
       y: 30,
@@ -333,7 +340,7 @@ describe("composed avatar cutouts", () => {
   });
   it.each(["badge", "group"] as const)(
     "restores the %s cutout without removing the other",
-    (kind) => {
+    async (kind) => {
       document.body.innerHTML =
         '<span><span data-re-avatar><span data-re-avatar-face>AL</span><span data-re-avatar-badge="dot"></span></span><span data-re-avatar><span data-re-avatar-face>SF</span></span></span>';
       const root = document.body.firstElementChild as HTMLElement;
@@ -348,6 +355,7 @@ describe("composed avatar cutouts", () => {
       const avatar = enhanceAvatar(first);
       const group = createAvatarGroup(root);
       controllers.push(avatar, group);
+      await cut();
       const firstController = kind === "badge" ? avatar : group;
       const lastController = kind === "badge" ? group : avatar;
       const [removed, kept] = kind === "badge" ? [face, first] : [first, face];

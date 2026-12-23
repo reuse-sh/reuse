@@ -14,6 +14,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **Name badges in words.** The badge label joins the accessible name, and the drawing stays decorative.
 - **Treat text as text.** Names, labels and icons go in as text or nodes and are never parsed as HTML.
 - **Size cutouts from the badge.** Counts of two digits or more get a capsule cutout measured from the badge itself. Badge and group cutouts stay aligned when the whole avatar or group scales or rotates.
+- **Measure a list once.** Avatars and groups that are created, shown or resized together are all measured before the first cutout is written, right after the task that changed them and before anything paints. refresh() cuts at once.
 - **Restore the host.** Destroy puts back the original content, styles and listeners.
 
 <!-- principles:end -->

@@ -97,3 +97,44 @@ test("cuts every badge in a list before it first paints, without a layout per av
   expect(uncut).toBe(0);
   expect((await layouts()) - before).toBeLessThan(10);
 });
+
+test("measures a hidden list together when it is shown", async ({ page }) => {
+  await mount(
+    page,
+    `<div id="list" style="display:none">${`<p>${"<span></span>".repeat(3)}</p>`.repeat(30)}</div>`,
+    ["avatars/styles.css"],
+  );
+  await page.evaluate(async () => {
+    const { createAvatar, createAvatarGroup } = await import(
+      "/modules/avatars/index.js"
+    );
+    for (const group of document.querySelectorAll<HTMLElement>("#list p")) {
+      for (const root of group.querySelectorAll("span"))
+        createAvatar(root, {
+          name: "Ada Lovelace",
+          badge: { type: "count", count: 3, label: "3 new" },
+        });
+      createAvatarGroup(group);
+    }
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const layouts = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(
+      ({ name }) => name === "LayoutCount",
+    )?.value ?? Number.NaN;
+  const before = await layouts();
+  const uncut = await page.evaluate(async () => {
+    const list = document.getElementById("list") as HTMLElement;
+    list.style.display = "";
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    return [
+      ...list.querySelectorAll<HTMLElement>(
+        "[data-re-avatar-face], [data-re-avatar]:not(:last-child)",
+      ),
+    ].filter((element) => !element.style.clipPath).length;
+  });
+  expect(uncut).toBe(0);
+  expect((await layouts()) - before).toBeLessThan(10);
+});
