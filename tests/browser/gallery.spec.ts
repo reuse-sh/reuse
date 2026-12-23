@@ -831,6 +831,52 @@ test.describe("a window resize", () => {
     expect(await staleFrames(page, ":scope > div")).toBe(0);
   });
 
+  test("places masonry once per width and per append", async ({ page }) => {
+    await mount(
+      page,
+      `<style>#gallery.re-masonry{display:grid}</style><div id="gallery">${Array.from(
+        { length: 24 },
+        (_, index) =>
+          `<div style="aspect-ratio:1/${0.5 + (index % 5) * 0.25};background:#ccc"></div>`,
+      ).join("")}</div>`,
+      ["gallery/styles.css"],
+    );
+    await page.evaluate(async () => {
+      CSS.supports = () => false;
+      const { createMasonry } = await import("/modules/gallery/index.js");
+      const gallery = document.getElementById("gallery") as HTMLElement;
+      createMasonry(gallery);
+      // A placement writes many styles in one task, which report together.
+      const state = { placements: 0 };
+      new MutationObserver(() => state.placements++).observe(
+        gallery.firstElementChild as Element,
+        { attributes: true },
+      );
+      Object.assign(window, { state });
+    });
+    const placements = () =>
+      page.evaluate(() => {
+        const { state } = window as unknown as {
+          state: { placements: number };
+        };
+        const count = state.placements;
+        state.placements = 0;
+        return count;
+      });
+    await frames(page);
+    await placements();
+    await page.setViewportSize({ width: 777, height: 700 });
+    await frames(page);
+    expect(await placements()).toBe(1);
+    await page.evaluate(() => {
+      const item = document.createElement("div");
+      item.style.height = "90px";
+      document.getElementById("gallery")?.append(item);
+    });
+    await frames(page);
+    expect(await placements()).toBe(1);
+  });
+
   test("paints the justified gallery's new rows in the frame it lands", async ({
     page,
   }) => {
