@@ -229,7 +229,7 @@ for (const framework of ["react", "html"]) {
       };
     });
     expect(geometry).toEqual({
-      width: 10,
+      width: 24,
       height: 24,
       dotWidth: "4px",
       dotHeight: "4px",
@@ -257,7 +257,7 @@ for (const framework of ["react", "html"]) {
           (element) => getComputedStyle(element, "::after").transform,
         ),
       )
-      .toBe("matrix(1, 0, 0, 1, 10, 0)");
+      .toBe("matrix(1, 0, 0, 1, 24, 0)");
   });
 }
 

@@ -5,12 +5,13 @@ import { Heading, Text } from "@/components/ui/typography";
 import { SiteFrame } from "../components/site-frame";
 import "./styles/home.css";
 import { collectionPrinciples } from "@reuse-sh/catalog";
-import type { Metadata } from "next";
 import { PromptButton } from "../components/copy-control";
 import { DocLink as Link } from "../components/docs/doc-link";
 import { PhotoStrip } from "../components/home/photo-strip";
 import { SmallDemos } from "../components/home/small-demos";
 import { Icon, type IconName } from "../components/icons";
+import { JsonLd } from "../components/json-ld";
+import { pageMetadata, siteUrl } from "../lib/metadata";
 import { agentPrompt } from "../lib/prompt";
 
 const icons: IconName[] = [
@@ -22,11 +23,30 @@ const icons: IconName[] = [
   "book",
 ];
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata = pageMetadata({
+  description:
+    "A lightbox, a carousel, tooltips, loaders and more, as plain browser modules with React wrappers and guides your coding agent can follow on any stack.",
+  path: "/",
+});
+
+const organization = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "Reuse",
+  url: siteUrl,
+  logo: `${siteUrl}/photos/re-tile-640.png`,
+  sameAs: ["https://github.com/reuse-sh/reuse"],
+  parentOrganization: {
+    "@type": "Organization",
+    name: "Devoice",
+    url: "https://www.thedevoice.com/",
+  },
+};
 
 export default function HomePage() {
   return (
     <SiteFrame>
+      <JsonLd data={organization} />
       <main id="main">
         <Container className="pt-16 sm:pt-32">
           <Heading variant="display" className="max-w-prose max-sm:text-4xl">

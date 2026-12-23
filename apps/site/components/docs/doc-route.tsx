@@ -12,6 +12,9 @@ import type { ReactNode } from "react";
 import { recipeId } from "../../lib/example-manifest";
 import { type Framework, frameworkFrom, frameworks } from "../../lib/framework";
 import { FrameworkOnly } from "../../lib/framework-context";
+import { pageMetadata, siteUrl } from "../../lib/metadata";
+import { searchDescriptions } from "../../lib/search-descriptions";
+import { JsonLd } from "../json-ld";
 import { SiteFrame } from "../site-frame";
 import { DocActions } from "./doc-actions";
 import { ExamplePanel } from "./example-panel";
@@ -57,11 +60,13 @@ export async function docMetadata(
   const found = resolve(slug, path);
   if (!found) return {};
   const { library, page } = found;
-  return {
+  const href = docHref(library, path);
+  return pageMetadata({
     title: path ? `${page.title} · ${library.name}` : library.name,
-    description: page.lead,
-    alternates: { canonical: docHref(library, path) },
-  };
+    description: searchDescriptions[href] ?? page.lead,
+    path: href,
+    library,
+  });
 }
 
 export async function DocRoute({
@@ -106,8 +111,22 @@ export async function DocRoute({
     ) : (
       docBody(found.library, path, path === "" ? example : undefined)
     );
+  const breadcrumbs = path && {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      [found.library.name, docHref(found.library, "")],
+      [found.page.title, pathname],
+    ].map(([name, href], index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name,
+      item: siteUrl + href,
+    })),
+  };
   return (
     <SiteFrame framework={framework} layout="docs">
+      {breadcrumbs ? <JsonLd data={breadcrumbs} /> : null}
       <LibraryFrame
         slug={slug}
         before={<FrameworkChooser pathname={pathname} />}
