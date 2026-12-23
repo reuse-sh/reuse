@@ -1,5 +1,11 @@
 # @reuse-sh/interactions
 
+## 0.3.3
+
+### Patch Changes
+
+- a3d1881: Pressing a hold-to-confirm button again while its fill falls back fills it over the whole hold, instead of looking full before it confirms.
+
 ## 0.3.2
 
 ### Patch Changes
