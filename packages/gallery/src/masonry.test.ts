@@ -316,19 +316,24 @@ describe("createMasonry", () => {
   });
 
   it.each([
-    ["margin below", "margin-bottom: 80px"],
-    ["margin above", "margin-top: 80px"],
+    ["an item's margin below", "item", ".loaded { margin-bottom: 80px }"],
+    ["an item's margin above", "item", ".loaded { margin-top: 80px }"],
+    [
+      "a margin through the container",
+      "container",
+      ".loaded > :nth-child(2) { margin-top: 80px }",
+    ],
   ])(
-    "places the items again when a load changes only an item's %s",
-    async (_, rule) => {
+    "places the items again when a load changes only %s",
+    async (_, target, rule) => {
       const style = document.createElement("style");
-      style.textContent = `.loaded { ${rule} }`;
+      style.textContent = rule;
       document.head.append(style);
       const { container, items } = masonry([100, 50, 80, 40, 30]);
       const image = document.createElement("img");
       items()[1].append(image);
       image.addEventListener("load", () => {
-        items()[1].classList.add("loaded");
+        (target === "item" ? items()[1] : container).classList.add("loaded");
       });
       createMasonry(container);
       image.dispatchEvent(new Event("load"));

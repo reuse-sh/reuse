@@ -22,11 +22,24 @@ interface Owned {
   wroteMargin?: string;
 }
 
-/** What a placement takes from an item. */
-interface Taken {
-  box: DOMRect;
-  below: string;
-  written: string;
+/** What the last placement found, to tell whether a load changed any of it. */
+interface Found {
+  above: string;
+  items: Map<HTMLElement, { box: DOMRect; below: string; attributes: string }>;
+}
+
+function attributesOf(element: Element): string {
+  return Array.from(
+    element.attributes,
+    ({ name, value }) => `${name}=${value}`,
+  ).join("|");
+}
+
+/** The attributes of an element and everything it is inside of. */
+function attributesAbove(element: Element | null): string {
+  return element
+    ? `${attributesOf(element)}/${attributesAbove(element.parentElement)}`
+    : "";
 }
 
 function spanOf(value: string): number {
@@ -88,9 +101,8 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
-  // What the last placement took from every child, unless lanes of different
-  // widths gave an item more than one size.
-  let taken: Map<HTMLElement, Taken> | undefined;
+  // Unset when lanes of different widths gave an item more than one size.
+  let found: Found | undefined;
   let frame = 0;
   let resized = false;
   let destroyed = false;
@@ -138,24 +150,24 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
   }
 
-  const take = (item: HTMLElement, box = item.getBoundingClientRect()) => ({
+  // The fallback's own styles hide a new span or margin from the computed
+  // ones, so any attribute that changed counts as one.
+  const look = (item: HTMLElement, box = item.getBoundingClientRect()) => ({
     box,
     below: view.getComputedStyle(item).marginBottom,
-    // The fallback's own styles hide a new span or margin above from the
-    // computed ones, so any change here counts as one.
-    written: `${item.getAttribute("class")} ${item.getAttribute("style")}`,
+    attributes: attributesOf(item),
   });
 
   const isUnchanged = () => {
-    if (!taken) return false;
-    for (const [item, before] of taken) {
-      const now = take(item);
+    if (!found || found.above !== attributesAbove(container)) return false;
+    for (const [item, before] of found.items) {
+      const now = look(item);
       // Equal lanes, and so their items, still differ by a rounding step.
       if (
         Math.abs(now.box.width - before.box.width) > 1 / 32 ||
         Math.abs(now.box.height - before.box.height) > 1 / 32 ||
         now.below !== before.below ||
-        now.written !== before.written
+        now.attributes !== before.attributes
       )
         return false;
     }
@@ -164,7 +176,7 @@ export function createMasonry(container: HTMLElement): Masonry {
 
   const place = () => {
     if (destroyed) return;
-    taken = undefined;
+    found = undefined;
     for (const item of [...owned.keys()]) {
       if (item.parentElement !== container) release(item);
     }
@@ -329,9 +341,12 @@ export function createMasonry(container: HTMLElement): Masonry {
       container.setAttribute("style", heldStyle);
     }
     if (even) {
-      taken = new Map(
-        children.map((child) => [child, take(child, measured.get(child))]),
-      );
+      found = {
+        above: attributesAbove(container),
+        items: new Map(
+          children.map((child) => [child, look(child, measured.get(child))]),
+        ),
+      };
     }
     mutation?.takeRecords();
   };
@@ -340,8 +355,8 @@ export function createMasonry(container: HTMLElement): Masonry {
   // on the next frame, where items that change in one frame share one
   // placement. A picture's load schedules from its own task, so the placement
   // lands before the frame that would show the taller item paints. A picture
-  // that loads into the room its size attributes keep changes nothing a
-  // placement takes from its item, so its load places nothing.
+  // that loads into the room its size attributes keep changes nothing
+  // around it, so its load places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
