@@ -2080,6 +2080,10 @@ export const libraries: Library[] = [
         "Counts of two digits or more get a capsule cutout measured from the badge itself. Badge and group cutouts stay aligned when the whole avatar or group scales or rotates.",
       ],
       [
+        "Measure a list once",
+        "Avatars and groups that are created, shown or resized together are all measured before the first cutout is written, right after the task that changed them and before anything paints. refresh() cuts at once.",
+      ],
+      [
         "Restore the host",
         "Destroy puts back the original content, styles and listeners.",
       ],

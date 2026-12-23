@@ -97,3 +97,195 @@ test("cuts every badge in a list before it first paints, without a layout per av
   expect(uncut).toBe(0);
   expect((await layouts()) - before).toBeLessThan(10);
 });
+
+test("measures a hidden list together when it is shown", async ({ page }) => {
+  await mount(
+    page,
+    `<div id="list" style="display:none">${`<p>${"<span></span>".repeat(3)}</p>`.repeat(30)}</div>`,
+    ["avatars/styles.css"],
+  );
+  await page.evaluate(async () => {
+    const { createAvatar, createAvatarGroup } = await import(
+      "/modules/avatars/index.js"
+    );
+    for (const group of document.querySelectorAll<HTMLElement>("#list p")) {
+      for (const root of group.querySelectorAll("span"))
+        createAvatar(root, {
+          name: "Ada Lovelace",
+          badge: { type: "count", count: 3, label: "3 new" },
+        });
+      createAvatarGroup(group);
+    }
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const layouts = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(
+      ({ name }) => name === "LayoutCount",
+    )?.value ?? Number.NaN;
+  const before = await layouts();
+  const uncut = await page.evaluate(async () => {
+    const list = document.getElementById("list") as HTMLElement;
+    list.style.display = "";
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    return [
+      ...list.querySelectorAll<HTMLElement>(
+        "[data-re-avatar-face], [data-re-avatar]:not(:last-child)",
+      ),
+    ].filter((element) => !element.style.clipPath).length;
+  });
+  expect(uncut).toBe(0);
+  expect((await layouts()) - before).toBeLessThan(10);
+});
+
+test("an avatar moved to another group keeps the cutout around its new neighbor", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    `<style>p { width: 200px; height: 40px; }</style>
+    <p id="to"><span></span></p><p id="from"><span></span><span></span></p>`,
+    ["avatars/styles.css"],
+  );
+  const clip = await page.evaluate(async () => {
+    const { createAvatar, createAvatarGroup } = await import(
+      "/modules/avatars/index.js"
+    );
+    const frames = async () => {
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    for (const root of document.querySelectorAll<HTMLElement>("p span"))
+      createAvatar(root, {
+        name: "Ada Lovelace",
+        badge: { type: "dot", label: "Online" },
+      });
+    const to = document.getElementById("to") as HTMLElement;
+    const from = document.getElementById("from") as HTMLElement;
+    createAvatarGroup(to);
+    createAvatarGroup(from);
+    await frames();
+    const moved = from.firstElementChild as HTMLElement;
+    to.prepend(moved);
+    await frames();
+    return moved.style.clipPath;
+  });
+  expect(clip).toContain("path(");
+});
+
+test("a badge the page moves on a window resize is cut where it lands", async ({
+  page,
+}) => {
+  await mount(page, "<p><span></span></p><p><span></span></p>", [
+    "avatars/styles.css",
+  ]);
+  await page.evaluate(async () => {
+    const { createAvatar } = await import("/modules/avatars/index.js");
+    const [first, second] = document.querySelectorAll<HTMLElement>("p > span");
+    const badge = { type: "dot", label: "Online" } as const;
+    createAvatar(first, { name: "Ada Lovelace", badge });
+    // Chromium may send more than one resize event, so the first one's frame counts.
+    window.addEventListener(
+      "resize",
+      () => {
+        const dot = second.querySelector("[data-re-avatar-badge]");
+        dot?.setAttribute("data-corner", "top-right");
+        requestAnimationFrame(() => {
+          const face = second.querySelector<HTMLElement>(
+            "[data-re-avatar-face]",
+          );
+          document.body.dataset.clip = face?.style.clipPath;
+        });
+      },
+      { once: true },
+    );
+    createAvatar(second, { name: "Jonas Weber", badge });
+  });
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect(page.locator("body")).toHaveAttribute("data-clip", /path/);
+  const [shown, expected] = await page.evaluate(async () => {
+    const { createAvatar } = await import("/modules/avatars/index.js");
+    const fresh = document.body.appendChild(document.createElement("span"));
+    createAvatar(fresh, {
+      name: "Jonas Weber",
+      badge: { type: "dot", label: "Online", corner: "top-right" },
+    });
+    await Promise.resolve();
+    return [
+      document.body.dataset.clip,
+      fresh.querySelector<HTMLElement>("[data-re-avatar-face]")?.style.clipPath,
+    ];
+  });
+  expect(shown).toBe(expected);
+});
+
+test("avatars in a frame that navigated follow their badge after the old page's avatars go", async ({
+  page,
+}) => {
+  await mount(page, "<iframe></iframe>", []);
+  const [before, after] = await page.evaluate(async () => {
+    const { enhanceAvatar } = await import("/modules/avatars/index.js");
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    const load = async () => {
+      const loaded = new Promise((resolve) =>
+        frame.addEventListener("load", resolve, { once: true }),
+      );
+      frame.srcdoc = `<span id="root" style="position:relative;display:block;width:40px;height:40px"><span data-re-avatar-face style="display:block;height:40px"></span><span data-re-avatar-badge style="position:absolute;right:0;bottom:0;width:10px;height:10px"></span></span>`;
+      await loaded;
+      return frame.contentDocument?.getElementById("root") as HTMLElement;
+    };
+    const old = enhanceAvatar(await load());
+    const root = await load();
+    enhanceAvatar(root);
+    old.destroy();
+    const frames = async () => {
+      for (let count = 0; count < 3; count++)
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      return root.querySelector<HTMLElement>("[data-re-avatar-face]")?.style
+        .clipPath;
+    };
+    const small = await frames();
+    const badge = root.querySelector("[data-re-avatar-badge]") as HTMLElement;
+    badge.style.width = badge.style.height = "20px";
+    return [small, await frames()];
+  });
+  expect(before).toContain("A 7 7");
+  expect(after).toContain("A 12 12");
+});
+
+test("a cutout written after its group was destroyed leaves nothing behind", async ({
+  page,
+}) => {
+  await mount(page, "<p><x-face></x-face></p><p id='group'></p>", [
+    "avatars/styles.css",
+  ]);
+  const clips = await page.evaluate(async () => {
+    const { enhanceAvatar, createAvatarGroup } = await import(
+      "/modules/avatars/index.js"
+    );
+    const group = document.getElementById("group") as HTMLElement;
+    group.innerHTML =
+      '<span class="re-avatar" data-re-avatar></span><span class="re-avatar" data-re-avatar></span>';
+    let destroy = () => {};
+    customElements.define(
+      "x-face",
+      class extends HTMLElement {
+        static observedAttributes = ["style"];
+        attributeChangedCallback() {
+          destroy();
+        }
+      },
+    );
+    const root = document.querySelector("p") as HTMLElement;
+    root.style.cssText = "position:relative;width:40px;height:40px";
+    root.innerHTML =
+      '<x-face data-re-avatar-face style="display:block;height:40px"></x-face><span data-re-avatar-badge style="position:absolute;right:0;bottom:0;width:10px;height:10px"></span>';
+    enhanceAvatar(root);
+    const controller = createAvatarGroup(group);
+    destroy = controller.destroy;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return [...group.children].map((child) => child.getAttribute("style"));
+  });
+  expect(clips).toEqual([null, null]);
+});
