@@ -113,6 +113,7 @@ export function Example() {
                 times: heard.map((point) => point.time),
                 values: load,
                 goal: { value: 80, label: "Alert" },
+                gap: 2,
                 color: "teal",
                 format: percent,
                 axis: percent,

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { series } from "@/lib/chart-data";
 
 /** The page opens with a past already measured, the same one on the server and in the browser. */
@@ -36,7 +36,8 @@ export function useFeed(count: number, step = 1000) {
     start: opened - count * step,
     head: count,
   });
-  useEffect(() => {
+  // Before the first paint, so no chart shows the time the server drew.
+  useLayoutEffect(() => {
     const start = Date.now() - count * step;
     const tick = () =>
       setFeed({ start, head: Math.floor((Date.now() - start) / step) });
