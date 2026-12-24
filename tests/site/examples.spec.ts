@@ -1421,7 +1421,7 @@ test("arrow keys on the look tabs keep focus on the page while each frame opens"
 });
 
 test("a framed look viewer reports no visit", async ({ page }) => {
-  const visits = /cloud\.umami\.is|cdn\.visitors\.now|openpanel\.dev/;
+  const visits = /cdn\.visitors\.now|openpanel\.dev/;
   await page.route(visits, (route) => route.abort());
   const requested: string[] = [];
   page.on("request", (request) => {
@@ -1434,7 +1434,7 @@ test("a framed look viewer reports no visit", async ({ page }) => {
       .locator("dialog[open] .re-lightbox-image")
       .first(),
   ).toBeVisible();
-  await expect.poll(() => requested.length).toBe(3);
+  await expect.poll(() => requested.length).toBe(2);
   expect(requested.every((url) => url.endsWith("/lightbox/looks"))).toBe(true);
 });
 
@@ -1524,9 +1524,6 @@ test("every library preview plays its real scene and keeps the menu open", async
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
-  await page.route("https://cloud.umami.is/script.js", (route) =>
-    route.abort(),
-  );
   await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Libraries" }).click();
