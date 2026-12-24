@@ -532,7 +532,8 @@ export function createChart(
         // Clear of the plot and of the number over it. A hand hides what is under a finger.
         const hasAbove = box.top - tall - 16 >= 0;
         const hasBelow = box.bottom + tall + 16 <= view.innerHeight;
-        side = ((isLow || !touching) && hasBelow) || !hasAbove ? 1 : -1;
+        const isTouched = touching && !mouse && !isKeyed;
+        side = ((isLow || !isTouched) && hasBelow) || !hasAbove ? 1 : -1;
         top = side > 0 ? box.bottom + 8 : box.top - own.height - 8;
       } else {
         // In a list or a map it goes with the pointer both ways.
@@ -825,6 +826,7 @@ export function createChart(
       if (isDestroyed) return;
       const before = chartHeight(current, width || guess);
       const own = chartHeight(next, width || guess);
+      const hadNone = current.loading || current.count === 0;
       current = next;
       if (active !== null && (active >= next.count || next.loading)) drop();
       // The listener may have destroyed the chart.
@@ -836,7 +838,7 @@ export function createChart(
       list();
       draw(true);
       settle();
-      join();
+      if (hadNone) join();
       tellPeers();
     },
     read(index) {

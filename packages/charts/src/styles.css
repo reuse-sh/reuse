@@ -388,7 +388,7 @@
   padding-inline-start: 18px;
   text-align: end;
 }
-.re-chart-legend small[data-trend] {
+.re-chart-legend[data-rows] small[data-trend] {
   display: inline-flex;
   align-items: center;
   justify-content: end;

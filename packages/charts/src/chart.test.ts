@@ -302,7 +302,13 @@ describe("createChart", () => {
     const one = createChart(first, line([1, 2, 3]), { group: "late" });
     resize(300);
     one.read(0);
-    const two = createChart(second, line([4, 5, 6]), { group: "late" });
+    let read: number | null = null;
+    const two = createChart(second, line([4, 5, 6]), {
+      group: "late",
+      onRead: (index) => {
+        read = index;
+      },
+    });
     resize(300, 160, second);
     expect(second.getAttribute("aria-valuetext")).toBe("Mon: Sales 4");
     expect(tip(first)?.textContent).toBe("MonSales1Sales4");
@@ -312,8 +318,34 @@ describe("createChart", () => {
     two.update(line([7, 5, 6]));
     expect(second.getAttribute("aria-valuetext")).toBe("Mon: Sales 7");
     expect(tip(first)?.textContent).toBe("MonSales1Sales7");
+    // A chart the product told to stop does not start again with its next data.
+    expect(read).toBe(0);
+    two.read(null);
+    two.update(line([8, 5, 6]));
+    expect(read).toBeNull();
     one.destroy();
     two.destroy();
+  });
+
+  it("stands above the chart under a finger and under it for the mouse and keys", () => {
+    const root = host();
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 300, 300, 160),
+    );
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    const top = () =>
+      Number(
+        (tip(root) as HTMLElement).style.transform.match(/(\d+)px\)/)?.[1],
+      );
+    move(root, 20, "touch");
+    expect(top()).toBeLessThan(300);
+    move(root, 40);
+    expect(top()).toBeGreaterThan(460);
+    move(root, 20, "touch");
+    press(root, "ArrowRight");
+    expect(top()).toBeGreaterThan(460);
+    chart.destroy();
   });
 
   it("glides on a step by key, not when a call or the mouse places it", () => {
