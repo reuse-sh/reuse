@@ -316,6 +316,45 @@ test("on a phone the tooltip keeps above the chart, off its axis values, for eve
   }
 });
 
+test("the tooltip keeps one place for short and long texts, and off the next card", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div style="display:flex;gap:56px;padding:200px 40px 0">${box("other")}${box("chart")}</div>`,
+    `charts.createChart(root("other"), line());
+const names = ["Paid", "Refunded to the customer"];
+charts.createChart(root("chart"), charts.barChart({ label: "Balance", labels, series: names.map((name, at) => ({ name, values: values.map((value, index) => at && index % 5 ? 0 : value) })) }));`,
+  );
+  const chart = page.locator("#chart");
+  const own = await chart.boundingBox();
+  if (!own) throw new Error("Nothing is shown.");
+  for (let x = 4; x < 280; x += 9) {
+    await chart.hover({ position: { x, y: 60 } });
+    // The tooltip travels to a new height, so its place counts once it arrives.
+    await expect
+      .poll(
+        async () => {
+          const tip = await chart.locator(".re-chart-tip").boundingBox();
+          return tip ? tip.y + tip.height : Infinity;
+        },
+        { message: `at ${x}` },
+      )
+      .toBeLessThanOrEqual(own.y + 1);
+    await expect
+      .poll(
+        async () => {
+          const tip = await chart.locator(".re-chart-tip").boundingBox();
+          return tip
+            ? Math.max(own.x - tip.x, tip.x + tip.width - own.x - own.width)
+            : Infinity;
+        },
+        { message: `beside the card at ${x}` },
+      )
+      .toBeLessThanOrEqual(17);
+  }
+});
+
 test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({
   page,
 }) => {

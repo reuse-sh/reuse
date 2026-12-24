@@ -1,5 +1,6 @@
 import { type LegendItem, renderLegend } from "./legend.js";
 import { between, type Mark, markup, patch, safe } from "./marks.js";
+import { textWidth } from "./scale.js";
 
 export interface ReadingRow {
   name: string;
@@ -211,6 +212,8 @@ export function createChart(
   let held: string | null = null;
   let frame = 0;
   let tip: HTMLDivElement | undefined;
+  /** The widest tooltip of the chart by estimate, counted when the first one opens. */
+  let widest: number | undefined;
   let touching: AbortController | undefined;
   let isKeyed = false;
   /** Where the keyboard reader stands, also between readings. */
@@ -366,6 +369,21 @@ export function createChart(
     tip = undefined;
   }
 
+  function widestTip() {
+    let most = 0;
+    for (let index = scene?.first ?? 0; index < current.count; index += 1) {
+      const { title, rows } = current.read(index);
+      most = Math.max(most, textWidth(title, 12.5));
+      for (const { name, value, color } of rows)
+        most = Math.max(
+          most,
+          textWidth(`${name}${value}`, 12.5) + (color ? 36 : 21),
+        );
+    }
+    // The padding of the tooltip, and its narrowest and widest in styles.css.
+    return Math.max(124, Math.min(280, most + 22));
+  }
+
   function showTip(index: number) {
     if (!scene?.at) return;
     const box = root.getBoundingClientRect();
@@ -413,10 +431,17 @@ export function createChart(
     const aside = own.width + 14;
     let left = point + aside > right ? point - aside : point + 14;
     let top = box.top + y * scale;
-    // Beside the point it would cover a sparkline. Where some points have room at neither side,
-    // it keeps to one place for all of them instead of jumping.
-    if (column && (box.height < 60 || aside * 2 > right - 8)) {
+    // Beside the point it would cover a sparkline, or the next card where the plot is narrow.
+    // The widest text decides for every point, so the tooltip does not jump between places.
+    if (column) widest ??= widestTip();
+    const start = Math.max(8, box.left - 16);
+    const isNarrow =
+      (Math.max(own.width, widest ?? 0) + 14) * 2 > right - start;
+    if (column && (box.height < 60 || isNarrow)) {
       left = point - own.width / 2;
+      // Over a plot it stays inside the card. A sparkline is narrower than the tooltip itself.
+      if (box.height >= 60)
+        left = Math.max(start, Math.min(box.right + 16 - own.width, left));
       const above = box.top - own.height - 8;
       const below = box.bottom + 8;
       const fits = below + own.height <= view.innerHeight - 8;
@@ -655,6 +680,7 @@ export function createChart(
       const before = chartHeight(current, width || guess);
       const own = chartHeight(next, width || guess);
       current = next;
+      widest = undefined;
       if (active !== null && (active >= next.count || next.loading)) drop();
       // The listener may have destroyed the chart.
       if (isDestroyed) return;
