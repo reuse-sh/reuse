@@ -88,7 +88,9 @@ test("tabbing to a chart below the fold keeps its reading while the page scrolls
   await expect
     .poll(async () => {
       const own = await tip.boundingBox();
-      return own && chart ? Math.abs(own.y - chart.y) < 60 : false;
+      if (!own || !chart) return false;
+      const under = own.y - chart.y - chart.height;
+      return under > -chart.height && under < 20;
     })
     .toBe(true);
 });
@@ -286,7 +288,7 @@ test("the tooltip stands right of a point that has room there, also when the dat
 }) => {
   await draw(
     page,
-    `<div style="padding:0 300px">${box("chart")}</div>`,
+    `<div style="padding:0 300px">${box("chart", "width:480px")}</div>`,
     `charts.createChart(root("chart"), charts.areaChart({ label: "Spending", labels: labels.slice(0, 30), values: values.slice(0, 30).map((value, index) => index < 12 ? value : null) }));`,
   );
   const chart = page.locator("#chart");
@@ -297,7 +299,7 @@ test("the tooltip stands right of a point that has room there, also when the dat
   expect(tip.x).toBeGreaterThan(own.x + 90);
 });
 
-test("on a phone the tooltip keeps above the chart, off its axis values, for every point", async ({
+test("without room beside the pointer the tooltip keeps under the chart, off the number of its card", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -309,6 +311,24 @@ test("on a phone the tooltip keeps above the chart, off its axis values, for eve
   const chart = page.locator("#chart");
   for (const x of [4, 60, 140, 200, 270]) {
     await chart.hover({ position: { x, y: 60 } });
+    const own = await chart.boundingBox();
+    const tip = await chart.locator(".re-chart-tip").boundingBox();
+    if (!own || !tip) throw new Error("Nothing is shown.");
+    expect(tip.y, `at ${x}`).toBeGreaterThanOrEqual(own.y + own.height - 1);
+  }
+});
+
+test("under a finger the tooltip keeps above the chart, clear of the hand @touch", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<meta name="viewport" content="width=device-width"><div style="height:200px"></div><div id="chart"></div>`,
+    `charts.createChart(root("chart"), charts.lineChart({ label: "Tickets solved this month", labels: labels.slice(0, 30), values: values.slice(0, 30) }));`,
+  );
+  const chart = page.locator("#chart");
+  for (const x of [20, 140, 260]) {
+    await chart.tap({ position: { x, y: 60 } });
     const own = await chart.boundingBox();
     const tip = await chart.locator(".re-chart-tip").boundingBox();
     if (!own || !tip) throw new Error("Nothing is shown.");
@@ -336,11 +356,11 @@ charts.createChart(root("chart"), charts.barChart({ label: "Balance", labels, se
       .poll(
         async () => {
           const tip = await chart.locator(".re-chart-tip").boundingBox();
-          return tip ? tip.y + tip.height : Infinity;
+          return tip ? tip.y : 0;
         },
         { message: `at ${x}` },
       )
-      .toBeLessThanOrEqual(own.y + 1);
+      .toBeGreaterThanOrEqual(own.y + own.height - 1);
     await expect
       .poll(
         async () => {
@@ -386,6 +406,51 @@ charts.createChart(root("wide"), line());`,
     );
     expect(now.width, `at ${x}`).toBe(from.width);
   }
+});
+
+test("the tooltip does not flip under a hand that trembles, and leaves the axis free @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div style="padding:200px 200px 0">${box("small")}${box("wide", "width:620px")}</div>`,
+    `charts.createChart(root("small"), line({ height: 132 }));
+charts.createChart(root("wide"), line({ format: (value) => "$" + value + ",000,000.00", axis: (value) => "$" + value + ",000,000.00" }));`,
+  );
+  const small = await page.locator("#small").boundingBox();
+  const wide = await page.locator("#wide").boundingBox();
+  if (!small || !wide) throw new Error("The chart has no box.");
+  const tip = page.locator(".re-chart-tip");
+  for (let from = 60; from < 260; from += 14) {
+    const seen: number[] = [];
+    for (const x of [from, from + 12, from, from + 12, from]) {
+      await page.mouse.move(small.x + x, small.y + 60);
+      seen.push((await tip.boundingBox())?.x ?? Number.NaN);
+    }
+    const jumps = seen.slice(1).map((x, at) => Math.abs(x - seen[at]));
+    // One change of sides on the way is fine, one for every tremble is not.
+    expect(jumps.filter((jump) => jump > 14).length, `at ${from}`).toBeLessThan(
+      2,
+    );
+  }
+  // Over the values of the axis themselves.
+  await page.mouse.move(wide.x + 300, wide.y + 60);
+  await page.mouse.move(wide.x + 612, wide.y + 60, { steps: 12 });
+  await expect
+    .poll(async () => {
+      const own = await tip.boundingBox();
+      const axis = await page
+        .locator("#wide .re-chart-grid text[text-anchor=end]")
+        .evaluateAll((items) =>
+          Math.min(
+            ...items
+              .filter((item) => item.textContent?.startsWith("$"))
+              .map((item) => item.getBoundingClientRect().left),
+          ),
+        );
+      return own ? own.x + own.width - axis : Infinity;
+    })
+    .toBeLessThanOrEqual(0);
 });
 
 test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({

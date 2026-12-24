@@ -72,12 +72,9 @@ function host(content = "<p>Before</p>") {
   const root = document.createElement("div");
   root.innerHTML = content;
   document.body.append(root);
-  vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
-    left: 0,
-    top: 0,
-    width: 300,
-    height: 160,
-  } as DOMRect);
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 300, 160),
+  );
   return root;
 }
 const labels = ["Mon", "Tue", "Wed"];
@@ -298,6 +295,49 @@ describe("createChart", () => {
     expect(root.getAttribute("aria-valuenow")).toBe("0");
     expect(seen.map((at) => at - seen[0])).toEqual([0, 6, 12, 18]);
     chart.destroy();
+  });
+
+  it("takes a chart that mounts or loads during a reading into it", () => {
+    const [first, second] = [host(), host()];
+    const one = createChart(first, line([1, 2, 3]), { group: "late" });
+    resize(300);
+    one.read(0);
+    const two = createChart(second, line([4, 5, 6]), { group: "late" });
+    resize(300, 160, second);
+    expect(second.getAttribute("aria-valuetext")).toBe("Mon: Sales 4");
+    expect(tip(first)?.textContent).toBe("MonSales1Sales4");
+    expect(tip(second)).toBeNull();
+    two.update(line([4, 5, 6], { loading: true }));
+    expect(tip(first)?.textContent).toBe("MonSales1");
+    two.update(line([7, 5, 6]));
+    expect(second.getAttribute("aria-valuetext")).toBe("Mon: Sales 7");
+    expect(tip(first)?.textContent).toBe("MonSales1Sales7");
+    one.destroy();
+    two.destroy();
+  });
+
+  it("glides on a step by key, not when a call or the mouse places it", () => {
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value: animate,
+    });
+    // Every tooltip is seen away from its new place, so only the rule decides.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(900, 0, 100, 40),
+    );
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    chart.read(0);
+    chart.read(1);
+    move(root, 160);
+    move(root, 240);
+    expect(animate).not.toHaveBeenCalled();
+    press(root, "ArrowLeft");
+    expect(animate).toHaveBeenCalledTimes(1);
+    chart.destroy();
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
   });
 
   it("keeps a reading when a chart that only follows it changes or leaves", () => {

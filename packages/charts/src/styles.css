@@ -388,6 +388,12 @@
   padding-inline-start: 18px;
   text-align: end;
 }
+.re-chart-legend small[data-trend] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+}
 .re-chart-legend[data-rows] b {
   grid-column: 4;
   min-width: 54px;
@@ -492,7 +498,8 @@
   white-space: nowrap;
 }
 /* The trending-up and trending-down icons of Lucide. */
-.re-chart-delta::before {
+.re-chart-delta::before,
+.re-chart-legend small[data-trend]::before {
   content: "";
   width: 14px;
   height: 14px;
@@ -501,7 +508,7 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 7h6v6M22 7l-8.5 8.5-5-5L2 17'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-.re-chart-delta[data-trend="down"]::before {
+:is(.re-chart-delta, .re-chart-legend small)[data-trend="down"]::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 17h6v-6M22 17l-8.5-8.5-5 5L2 7'/%3E%3C/svg%3E");
 }
 .re-chart-delta[data-trend="flat"]::before {
@@ -649,7 +656,8 @@
   .re-chart-tip i {
     forced-color-adjust: none;
   }
-  .re-chart-delta::before {
+  .re-chart-delta::before,
+  .re-chart-legend small[data-trend]::before {
     background: CanvasText;
     forced-color-adjust: none;
   }

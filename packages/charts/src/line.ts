@@ -76,11 +76,13 @@ export function lineChart(options: LineOptions): Chart {
   const past = labels.map((_, index) => known(options.previous?.values[index]));
   const pastName = options.previous?.label ?? own.words.previous;
   const pastColor = "var(--re-chart-quiet)";
-  const data = series.flatMap((entry) => entry.values).filter(isNumber);
+  const data = [...series.flatMap((entry) => entry.values), ...past].filter(
+    isNumber,
+  );
+  const whole = data.every(Number.isInteger);
   const hasData = data.length > 0;
   const reach = [
     ...data,
-    ...past.filter(isNumber),
     ...lows.filter(isNumber),
     ...highs.filter(isNumber),
     ...(band ? [band.from, band.to] : []),
@@ -148,7 +150,7 @@ export function lineChart(options: LineOptions): Chart {
     },
     draw(width, height, id) {
       const plot = frame(width, height, {
-        ticks: niceTicks(low, high, height < 130 ? 2 : 3),
+        ticks: niceTicks(low, high, height < 130 ? 2 : 3, whole),
         format: own.tick,
         top: options.peak || current !== undefined ? 18 : 8,
         skip: goal?.value,

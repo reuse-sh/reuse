@@ -62,6 +62,7 @@ export function areaChart(options: AreaOptions): Chart {
   }
   const totals = edges[edges.length - 1];
   const hasData = last >= 0;
+  const whole = totals.every(Number.isInteger);
   const high = Math.max(...totals, limit?.value ?? 0, forecast ?? 0);
 
   return chart(options, hasData, {
@@ -103,7 +104,7 @@ export function areaChart(options: AreaOptions): Chart {
     },
     draw(width, height) {
       const plot = frame(width, height, {
-        ticks: niceTicks(0, high, height < 130 ? 2 : 3),
+        ticks: niceTicks(0, high, height < 130 ? 2 : 3, whole),
         format: own.tick,
         bare: !hasData,
       });

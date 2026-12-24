@@ -643,6 +643,30 @@ describe("values", () => {
     expect(drawnAt(chart, 400)).toContain(">40</text>");
   });
 
+  it("draws the period before while the current one has no data yet", () => {
+    const chart = lineChart({
+      label,
+      labels: ["a", "b"],
+      values: [null, null],
+      previous: { values: [120, 180] },
+    });
+    expect(chart.count).toBe(2);
+    expect(chart.message).toBeUndefined();
+    expect(drawnAt(chart, 400)).not.toMatch(/ -\d{3,}/);
+  });
+
+  it("counts whole things on whole steps", () => {
+    const ticks = (values: number[]) =>
+      [
+        ...drawnAt(
+          lineChart({ label, labels: ["a", "b"], values }),
+          400,
+        ).matchAll(/text-anchor="end"[^>]*>([\d.]+)</g),
+      ].map(([, text]) => text);
+    expect(ticks([0, 1])).toEqual(["0", "1"]);
+    expect(ticks([0, 0.9])).toContain("0.5");
+  });
+
   it("runs a sparkline from edge to edge, with its dots whole", () => {
     const scene = sparkline({ label, values: [1, 3, 2], edge: true }).draw(
       200,

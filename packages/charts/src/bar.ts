@@ -70,6 +70,9 @@ export function barChart(options: BarOptions): Chart {
       : total(series.map((entry) => entry.values[at])),
   );
   const last = lastIndex(sums);
+  const whole = series.every((entry) =>
+    entry.values.every((value) => value === null || Number.isInteger(value)),
+  );
   const hasData = last >= 0;
   const high = Math.max(0, ...ups, goal?.value ?? 0, track ?? 0);
   const low = Math.min(0, ...downs, goal?.value ?? 0);
@@ -104,8 +107,9 @@ export function barChart(options: BarOptions): Chart {
     count: labels.length,
     start: hasData ? last : undefined,
     read(index) {
+      // Every part has its row on every day, so the tooltip keeps its height along the axis.
       const rows = series
-        .filter((entry) => single || entry.values[index])
+        .filter(() => single || sums[index] !== null)
         .map((entry) => row(entry.name, entry.values[index], own, entry.color));
       if (!single) rows.push(row(own.words.total, sums[index], own));
       if (goal) rows.push(row(goal.label ?? own.words.target, goal.value, own));
@@ -120,7 +124,7 @@ export function barChart(options: BarOptions): Chart {
       const labelled =
         form === "bar" && single !== undefined && highlight === "high";
       const plot = frame(width, height, {
-        ticks: niceTicks(low, high, height < 130 ? 2 : 4),
+        ticks: niceTicks(low, high, height < 130 ? 2 : 4, whole),
         format: own.tick,
         top: labelled ? 20 : 8,
         skip: goal?.value,

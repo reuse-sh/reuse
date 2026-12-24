@@ -39,7 +39,13 @@ export const total = (values: readonly (number | null)[]) =>
   values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
 /** Round values that cover low to high in about `count` steps. */
-export function niceTicks(low: number, high: number, count = 3) {
+export function niceTicks(
+  low: number,
+  high: number,
+  count = 3,
+  /** Keeps to whole numbers, for things that are counted. */
+  whole = false,
+) {
   if (!(high > low)) {
     if (low === 0) high = 1;
     else {
@@ -48,17 +54,19 @@ export function niceTicks(low: number, high: number, count = 3) {
       low -= pad;
     }
   }
-  const steps = ticksBy(low, high, count);
-  const finer = ticksBy(low, high, count + 1);
+  const steps = ticksBy(low, high, count, whole);
+  const finer = ticksBy(low, high, count + 1, whole);
   const span = (ticks: readonly number[]) => ticks[ticks.length - 1] - ticks[0];
   // One more line is worth it when it saves the data from sitting in the lower half.
   return span(finer) <= span(steps) * 0.8 ? finer : steps;
 }
 
-function ticksBy(low: number, high: number, count: number) {
-  const raw = (high - low) / count;
+function ticksBy(low: number, high: number, count: number, whole: boolean) {
+  const raw = Math.max(whole ? 1 : 0, (high - low) / count);
   const power = 10 ** Math.floor(Math.log10(raw));
-  const unit = [1, 2, 2.5, 5, 10].find((step) => step * power >= raw * 0.999);
+  const unit = [1, 2, 2.5, 5, 10].find(
+    (step) => step * power >= raw * 0.999 && !(whole && (step * power) % 1),
+  );
   const step = (unit ?? 10) * power;
   const first = Math.floor(low / step + 1e-9);
   const last = Math.ceil(high / step - 1e-9);

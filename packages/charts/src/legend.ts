@@ -10,12 +10,14 @@ export interface LegendItem {
   note?: string;
   /** Colours the note when it is a change that is welcome or not. */
   tone?: "good" | "bad";
+  /** Puts the trend icon before the note. */
+  trend?: "up" | "down";
 }
 
 /** The items of a list with the class re-chart-legend, as an HTML string. */
 export function renderLegend(items: readonly LegendItem[]) {
   return items
-    .map(({ name, color, value, note, tone }) => {
+    .map(({ name, color, value, note, tone, trend }) => {
       const lights = name !== undefined && color !== undefined;
       // A bare swatch, such as a step between Less and More, is nothing to read out.
       const isBare = name === undefined && value === undefined && !note;
@@ -24,7 +26,7 @@ export function renderLegend(items: readonly LegendItem[]) {
       }${name === undefined ? "" : `<span>${safe(name)}</span>`}${
         note === undefined
           ? ""
-          : `<small${tone ? ` data-tone="${tone}"` : ""}>${safe(note)}</small>`
+          : `<small${tone ? ` data-tone="${tone}"` : ""}${trend ? ` data-trend="${trend}"><span class="re-chart-hidden">${trend === "up" ? "Up" : "Down"} </span` : ""}>${safe(note)}</small>`
       }${value === undefined ? "" : `<b>${safe(value)}</b>`}</li>`;
     })
     .join("");

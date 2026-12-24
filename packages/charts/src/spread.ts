@@ -184,6 +184,9 @@ export function swarmChart(
     group.values.map((value) => ({ value, at })),
   );
   const hasData = all.length > 0;
+  const medians = groups.map((group) =>
+    group.values.length ? median(group.values) : 0,
+  );
   const low = Math.min(0, ...all.map((item) => item.value));
   const high = Math.max(0, ...all.map((item) => item.value));
   return chart(options, hasData, {
@@ -199,7 +202,7 @@ export function swarmChart(
         title: `${groups[at].name}, ${index - before + 1} / ${groups[at].values.length}`,
         rows: [
           row(options.label, value, own, own.color),
-          row(options.medianName ?? "Median", median(groups[at].values), own),
+          row(options.medianName ?? "Median", medians[at], own),
         ],
       };
     },
@@ -254,7 +257,7 @@ export function swarmChart(
           ? [
               bar(
                 centers[at] - 18,
-                y(median(group.values)) - 1,
+                y(medians[at]) - 1,
                 36,
                 2,
                 "var(--re-chart-ink)",
