@@ -2068,9 +2068,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function morph(s: Session, closing: boolean, landing: boolean) {
     const entry = s.loaded.get(state.index);
     const item = items[state.index];
-    if (!entry || !item) return Promise.resolve();
     const win = s.dialog.ownerDocument.defaultView;
-    if (!win) return Promise.resolve();
+    if (!entry || !item || !win) return Promise.resolve();
     const current = win.getComputedStyle(entry.frame);
     const resting =
       entry.frame.style.transform || "translate(0px, 0px) scale(1)";
@@ -2084,7 +2083,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       opacity: current.opacity || "1",
     };
     const origin = originOf(state.index);
-    const rect = origin ? rendered(origin) : undefined;
+    const rect = origin && rendered(origin);
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
     const shift = slide ? slide.left - box.left : 0;
@@ -2114,18 +2113,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         "ease",
       );
     const crop =
-      origin &&
       rect &&
       slide &&
       Math.abs(slide.left - box.left) <= 1 &&
       Math.abs(slide.right - box.right) <= 1 &&
       visibleCrop(origin, rect, win);
-    if (
-      !crop ||
-      !origin ||
-      !rect ||
-      (item.type && !entry.image.getAttribute("src"))
-    ) {
+    if (!crop || (item.type && !entry.image.getAttribute("src"))) {
       return animate(
         s,
         entry.frame,
@@ -2133,7 +2126,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           ? [
               live,
               {
-                transform: `${live.transform} scale(.94)`,
+                transform: item.type
+                  ? `${live.transform} scale(.94)`
+                  : live.transform,
                 opacity: 0,
               },
             ]
