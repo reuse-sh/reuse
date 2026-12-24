@@ -92,8 +92,7 @@ test("rapid paging never leaves an empty page on screen", async ({ page }) => {
   expect(frames.filter((frame) => frame.emptyVisible > 0)).toHaveLength(0);
 });
 
-// Samples, on every frame for `duration` ms and then until ten frames show the same, which photos
-// are on screen and where. A slow machine draws fewer frames, which stretches the motion.
+// Samples, on every frame for `duration` ms, which photos are on screen and where.
 function sampleShown(page: Page, duration: number) {
   return page.evaluate(
     (ms) =>
@@ -109,8 +108,6 @@ function sampleShown(page: Page, duration: number) {
           const frames: { opacity: number; shown: Record<number, number> }[] =
             [];
           const start = performance.now();
-          let last = "";
-          let still = 0;
           const tick = () => {
             const shown: Record<number, number> = {};
             slides.forEach((slide, index) => {
@@ -127,11 +124,7 @@ function sampleShown(page: Page, duration: number) {
               opacity: Number(getComputedStyle(viewport).opacity),
               shown,
             });
-            const now = JSON.stringify(shown);
-            still = now === last ? still + 1 : 0;
-            last = now;
-            if (performance.now() - start < ms || still < 10)
-              requestAnimationFrame(tick);
+            if (performance.now() - start < ms) requestAnimationFrame(tick);
             else resolve(frames);
           };
           requestAnimationFrame(tick);
