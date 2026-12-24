@@ -5,7 +5,6 @@ import {
   base,
   chart,
   level,
-  percent,
   row,
   seriesOf,
   type TimeOptions,
@@ -24,6 +23,8 @@ import {
   lastIndex,
   line,
   niceTicks,
+  portions,
+  slot,
   total,
 } from "./scale.js";
 
@@ -97,7 +98,6 @@ export function barChart(options: BarOptions): Chart {
             name,
             color,
             value: own.format(total(values)),
-            note: low < 0 ? undefined : percent(total(values), total(sums)),
           }
         : { name, color, value: own.words.none },
     ),
@@ -111,13 +111,16 @@ export function barChart(options: BarOptions): Chart {
       if (goal) rows.push(row(goal.label ?? own.words.target, goal.value, own));
       else if (track !== undefined)
         rows.push(row(own.words.target, track, own));
-      return { title: labels[index], rows };
+      const brief = [
+        row(single?.name ?? options.label, sums[index], own, single?.color),
+      ];
+      return { title: labels[index], rows, brief };
     },
     draw(width, height) {
       const labelled =
         form === "bar" && single !== undefined && highlight === "high";
       const plot = frame(width, height, {
-        ticks: niceTicks(low, high, height < 130 ? 2 : 3),
+        ticks: niceTicks(low, high, height < 130 ? 2 : 4),
         format: own.tick,
         top: labelled ? 20 : 8,
         skip: goal?.value,
@@ -222,36 +225,39 @@ export function barChart(options: BarOptions): Chart {
                 : []),
           ];
         }
-        let up = zero;
-        let down = zero;
+        const gap = single ? 0 : 2;
+        // A part is at least as tall as it is wide: a dot can be told from a line of the grid.
+        const least = single ? 3 : thick + gap;
         const found: Mark[] = [];
-        for (const entry of series) {
-          const value = entry.values[at];
-          if (!value) continue;
-          const length = Math.abs(y(value) - zero);
-          const isUp = value > 0;
-          const gap = series.length > 1 ? 1 : 0;
-          const from = isUp ? up - length : down;
-          const tall = Math.max(1, length - gap * 2);
+        const shares = (way: 1 | -1) =>
+          portions(
+            series.map((entry) =>
+              Math.max(0, way * (zero - y(entry.values[at] ?? 0))),
+            ),
+            least,
+          );
+        const ups = shares(1);
+        const downs = shares(-1);
+        let high = zero;
+        let low = zero;
+        series.forEach(({ name, color }, order) => {
+          const length = ups[order] || downs[order];
+          if (!length) return;
+          if (ups[order]) high -= length;
           found.push(
             bar(
               x - thick / 2,
-              from + gap,
+              (ups[order] ? high : low) + gap / 2,
               thick,
-              tall,
-              tone(at, entry.color, full),
-              {
-                "data-name": entry.name,
-              },
+              length - gap,
+              tone(at, color, full),
+              { "data-name": name },
             ),
           );
-          if (isUp) up -= length;
-          else down += length;
-        }
+          if (downs[order]) low += length;
+        });
         if (found.length === 0)
-          found.push(
-            bar(x - thick / 2, zero - 2, thick, 2, "var(--re-chart-rest)"),
-          );
+          found.push(circle(x, zero - 2, 1.5, "var(--re-chart-rest)"));
         return found;
       };
       const marks: Mark[] = xs.map((_, at) => [
@@ -300,6 +306,7 @@ export function barChart(options: BarOptions): Chart {
         end,
         at: (index) => [xs[index], top],
         live: (index) => [
+          slot(xs[index], cell, top, bottom),
           ["g", {}, column(index, true)],
           axisPill(xs, names, index, bottom, width, grid),
         ],

@@ -162,8 +162,11 @@ export interface ChartCardProps
   delta?: ChartDelta;
   /** One sentence that says what the number means. */
   note?: ReactNode;
-  /** side puts the chart beside the number while the card is at least 400px wide. */
-  layout?: "stack" | "side";
+  /**
+   * side puts the chart beside the number while the card is at least 400px wide. edge lays the chart on
+   * the bottom of the card from edge to edge, for a sparkline with edge.
+   */
+  layout?: "stack" | "side" | "edge";
 }
 
 /** A number, what it means, and the chart behind it. */

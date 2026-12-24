@@ -85,7 +85,7 @@ it("hydrates the server drawing, updates in place and cleans up in StrictMode", 
   expect(root.querySelectorAll("svg")).toHaveLength(3);
   expect(root.querySelector("text")).toBeNull();
   expect(host.querySelector(".re-chart-legend")?.textContent).toContain(
-    "Shop80%8",
+    "Shop8",
   );
   expect(host.querySelector("[role=group]")?.textContent).toContain("Down 2%");
 
@@ -99,7 +99,7 @@ it("hydrates the server drawing, updates in place and cleans up in StrictMode", 
 
   act(() => change());
   expect(host.querySelector(".re-chart-legend")?.textContent).toContain(
-    "Shop83%10",
+    "Shop10",
   );
   root.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
   expect(root.getAttribute("aria-valuetext")).toBe(

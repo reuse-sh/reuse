@@ -48,6 +48,8 @@ export interface LineOptions extends TimeOptions {
     low: readonly (number | null)[];
     high: readonly (number | null)[];
   };
+  /** The same labels one period earlier, drawn quiet and dashed behind the data. */
+  previous?: { values: readonly (number | null)[]; label?: string };
   /** The band where values should stay. */
   band?: { from: number; to: number; label?: string };
   /** The level to reach. With split, the line is green above it and red below. */
@@ -71,10 +73,14 @@ export function lineChart(options: LineOptions): Chart {
   const split = Boolean(goal?.split && single);
   const lows = labels.map((_, index) => known(range?.low[index]));
   const highs = labels.map((_, index) => known(range?.high[index]));
+  const past = labels.map((_, index) => known(options.previous?.values[index]));
+  const pastName = options.previous?.label ?? own.words.previous;
+  const pastColor = "var(--re-chart-quiet)";
   const data = series.flatMap((entry) => entry.values).filter(isNumber);
   const hasData = data.length > 0;
   const reach = [
     ...data,
+    ...past.filter(isNumber),
     ...lows.filter(isNumber),
     ...highs.filter(isNumber),
     ...(band ? [band.from, band.to] : []),
@@ -101,7 +107,12 @@ export function lineChart(options: LineOptions): Chart {
     height: 160,
     fits: "stretch",
     grows: true,
-    legend: series.map((entry) => {
+    legend: [
+      ...series,
+      ...(options.previous
+        ? [{ name: pastName, color: pastColor, values: past }]
+        : []),
+    ].map((entry) => {
       const value = entry.values[current ?? lastIndex(entry.values)];
       return {
         name: entry.name,
@@ -116,6 +127,9 @@ export function lineChart(options: LineOptions): Chart {
       const rows = series.map((entry) =>
         row(entry.name, entry.values[index], own, colorOf(entry, index)),
       );
+      const brief = [...rows];
+      if (options.previous)
+        rows.push(row(pastName, past[index], own, pastColor));
       if (highs[index] !== null)
         rows.push(row(own.words.high, highs[index], own));
       if (lows[index] !== null) rows.push(row(own.words.low, lows[index], own));
@@ -129,6 +143,7 @@ export function lineChart(options: LineOptions): Chart {
       return {
         title: `${labels[index]}${isAhead ? `, ${own.words.forecast}` : ""}${event ? `, ${event}` : ""}`,
         rows,
+        brief,
       };
     },
     draw(width, height, id) {
@@ -217,6 +232,17 @@ export function lineChart(options: LineOptions): Chart {
             },
           ),
         );
+      const pastPoints = past.map((value, index): Point | null =>
+        value === null ? null : [xs[index], y(value)],
+      );
+      if (options.previous)
+        marks.push([
+          "g",
+          { "data-name": pastName },
+          runs(pastPoints).map(({ items }) =>
+            line(bend(items), pastColor, 1.25, { class: "re-chart-dash" }),
+          ),
+        ]);
       const points = series.map((entry) =>
         entry.values.map((value, index): Point | null =>
           value === null ? null : [xs[index], y(value)],
@@ -332,6 +358,9 @@ export function lineChart(options: LineOptions): Chart {
         at: (index) => [xs[index], top],
         live: (index) => [
           hairline(xs[index], top - 4, bottom),
+          ...[pastPoints[index]].flatMap((spot) =>
+            spot ? [dot(spot[0], spot[1], pastColor)] : [],
+          ),
           ...series.flatMap((entry, order) => {
             const spot = points[order][index];
             if (!spot) return [];

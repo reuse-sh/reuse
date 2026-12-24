@@ -113,7 +113,7 @@ export function goalChart(options: GoalOptions): Chart {
           at < -6 || at > height + 6
             ? -1
             : clamp(Math.floor((at + 7) / step), 0, items.length - 1),
-        at: (index) => [clamp(filled[index] / count) * width, y(index) + 20],
+        at: (index) => [width / 2, y(index) + 20],
         live: (index) => ticks(index, 0, filled[index], items[index].paint),
       };
     },
@@ -382,7 +382,7 @@ export function compareChart(options: CompareOptions): Chart {
         quiet: "others",
         row: 1,
         find: (_, at) => (at < 0 || at >= height ? -1 : Math.floor(at / step)),
-        at: (index) => [x(items[index].value ?? 0), y(index) - 4],
+        at: (index) => [width / 2, y(index) - 4],
         live: (index) => fill(index),
       };
     },

@@ -228,6 +228,48 @@ export function fade(id: string, color: string): Mark {
   ];
 }
 
+/** The ground behind the column being read, as wide as its slot, so a low or thin bar is still found. */
+export function slot(
+  x: number,
+  cell: number,
+  top: number,
+  bottom: number,
+): Mark {
+  const radius = Math.min(4, cell / 2);
+  const left = round(x - cell / 2);
+  const right = round(x + cell / 2);
+  return [
+    "path",
+    {
+      d: `M${left} ${bottom}V${top + radius}Q${left} ${top} ${left + radius} ${top}H${right - radius}Q${right} ${top} ${right} ${top + radius}V${bottom}Z`,
+      class: "re-chart-column",
+    },
+  ];
+}
+
+/**
+ * Shares one length out over parts so that none is shorter than least. Short parts are paid for by the
+ * long ones, and the smallest are left out where there is no room for all.
+ */
+export function portions(lengths: readonly number[], least: number) {
+  const whole = Math.max(least, total(lengths));
+  const kept = lengths
+    .map((_, index) => index)
+    .filter((index) => lengths[index] > 0)
+    .sort((a, b) => lengths[b] - lengths[a])
+    .slice(0, Math.max(1, Math.floor(whole / least + 1e-9)));
+  const shares = lengths.map(() => 0);
+  let free = whole;
+  let rest = total(kept.map((index) => lengths[index]));
+  // From the shortest up, so each part knows what the ones before it left over.
+  for (const index of kept.reverse()) {
+    shares[index] = Math.max(least, (lengths[index] / rest) * free);
+    free -= shares[index];
+    rest -= lengths[index];
+  }
+  return shares;
+}
+
 export const hairline = (x: number, top: number, bottom: number): Mark => [
   "path",
   { d: `M${round(x)} ${round(top)}V${round(bottom)}`, class: "re-chart-cross" },
@@ -258,7 +300,7 @@ export const goalLine = (
   text: string,
 ): Mark[] => [
   ["path", { d: `M0 ${y}H${end}`, class: "re-chart-goal" }],
-  ...(width >= 160 ? [label(width, y + 4, text, "end", "strong")] : []),
+  ...(width >= AXIS_FROM ? [label(width, y + 4, text, "end", "strong")] : []),
 ];
 
 /** The label of the point being read, set as a pill over the axis so the eye keeps the place. */
@@ -327,6 +369,9 @@ export function axisPill(
   ];
 }
 
+/** A narrower plot gives its whole width to the data. The tooltip still says every value. */
+const AXIS_FROM = 240;
+
 export interface Frame {
   /** Right edge of the plot, before the value labels. */
   end: number;
@@ -358,7 +403,7 @@ export function frame(
   const high = ticks[ticks.length - 1];
   const names = ticks.map(format);
   const gutter =
-    bare || width < 160
+    bare || width < AXIS_FROM
       ? 0
       : Math.ceil(
           Math.max(

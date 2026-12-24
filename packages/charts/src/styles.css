@@ -266,9 +266,6 @@
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
   pointer-events: none;
 }
-.re-chart-tip[data-moves] {
-  transition: transform 0.12s ease-out;
-}
 .re-chart-tip p {
   margin: 0;
   color: #b9b9bd;
@@ -346,7 +343,8 @@
   font-size: inherit;
   font-variant-numeric: tabular-nums;
 }
-.re-chart-legend:not([data-rows]) small {
+/* A line of names is a key to the colors. The values are in the tooltip. */
+.re-chart-legend:not([data-rows]) :is(small, b) {
   display: none;
 }
 .re-chart-legend:not([data-rows]) li:not(:has(span)) {
@@ -401,12 +399,14 @@
 /* The card: a title, a figure, and a chart */
 
 .re-chart-card {
+  --re-chart-pad-x: 20px;
+  --re-chart-pad-y: 18px;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   min-width: 0;
-  padding: 18px 20px;
+  padding: var(--re-chart-pad-y) var(--re-chart-pad-x);
   border-radius: 16px;
   background: var(--re-chart-surface);
   box-shadow: 0 0 0 1px var(--re-chart-edge);
@@ -437,8 +437,9 @@
 .re-chart-card .re-chart-card-title {
   min-width: 0;
   overflow: hidden;
-  color: inherit;
-  font-weight: 500;
+  color: var(--re-chart-muted);
+  font-size: 13px;
+  font-weight: 400;
   letter-spacing: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -464,16 +465,16 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 7px;
-  margin-top: 10px;
+  margin-top: 2px;
 }
 .re-chart-card-value {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 36px;
+  letter-spacing: -0.025em;
+  line-height: 34px;
 }
 .re-chart-card-unit {
   color: var(--re-chart-muted);
@@ -482,10 +483,7 @@
   display: inline-flex;
   align-items: center;
   align-self: center;
-  gap: 3px;
-  padding-inline: 5px 7px;
-  border-radius: 6px;
-  background: var(--re-chart-track);
+  gap: 4px;
   color: var(--re-chart-muted);
   font-size: 12.5px;
   font-weight: 500;
@@ -493,20 +491,18 @@
   line-height: 22px;
   white-space: nowrap;
 }
+/* The trending-up and trending-down icons of Lucide. */
 .re-chart-delta::before {
   content: "";
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
   background: currentColor;
   mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 10V2M2.5 5.5 6 2l3.5 3.5'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 7h6v6M22 7l-8.5 8.5-5-5L2 17'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
 .re-chart-delta[data-trend="down"]::before {
-  rotate: 180deg;
-}
-.re-chart-delta[data-trend="flat"] {
-  padding-inline: 7px;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 17h6v-6M22 17l-8.5-8.5-5 5L2 7'/%3E%3C/svg%3E");
 }
 .re-chart-delta[data-trend="flat"]::before {
   display: none;
@@ -518,20 +514,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.re-chart-delta[data-tone="good"] {
-  background: color-mix(
-    in oklab,
-    var(--re-chart-green) 13%,
-    var(--re-chart-surface)
-  );
-}
-.re-chart-delta[data-tone="bad"] {
-  background: color-mix(
-    in oklab,
-    var(--re-chart-red) 13%,
-    var(--re-chart-surface)
-  );
 }
 :is(.re-chart-delta, .re-chart-legend small)[data-tone="good"] {
   color: var(--re-chart-good);
@@ -567,13 +549,28 @@
     display: grid;
     grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
     gap: 0 20px;
-    align-items: end;
+    align-items: start;
   }
   .re-chart-card-body[data-layout="side"] > .re-chart-card-plot {
     align-self: stretch;
     justify-content: flex-end;
     margin-top: 10px;
   }
+}
+
+/* The chart lies on the bottom of the card, from edge to edge */
+
+.re-chart-card-body[data-layout="edge"] > .re-chart-card-plot {
+  justify-content: flex-end;
+  margin: 14px calc(-1 * var(--re-chart-pad-x)) calc(-1 * var(--re-chart-pad-y));
+  border-radius: 0 0 16px 16px;
+  overflow: clip;
+}
+.re-chart-card-body[data-layout="edge"] .re-chart {
+  border-radius: 0 0 15px 15px;
+}
+.re-chart-card-body[data-layout="edge"] .re-chart:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Several cards on one surface, split by hairlines */
@@ -601,40 +598,34 @@
     );
 }
 .re-chart-group > .re-chart-card {
-  padding: 16px 18px;
+  --re-chart-pad-x: 18px;
+  --re-chart-pad-y: 16px;
   border-radius: 0;
-}
-.re-chart-group .re-chart-card-title {
-  color: var(--re-chart-muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-.re-chart-group .re-chart-card-figure {
-  margin-top: 2px;
 }
 .re-chart-group .re-chart-card-value {
   font-size: 22px;
   letter-spacing: -0.02em;
   line-height: 30px;
 }
-.re-chart-group .re-chart-delta {
-  padding: 0;
-  background: none;
-}
 .re-chart-group .re-chart-card-plot {
   margin-top: 10px;
+}
+/* The group cuts its own corners, and the cards inside meet at straight ones. */
+.re-chart-group .re-chart-card-body[data-layout="edge"] > .re-chart-card-plot,
+.re-chart-group .re-chart-card-body[data-layout="edge"] .re-chart {
+  border-radius: 0;
 }
 
 @media (max-width: 480px) {
   .re-chart-card {
-    padding: 16px;
+    --re-chart-pad-x: 16px;
+    --re-chart-pad-y: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .re-chart-marks,
   .re-chart-marks [data-name],
-  .re-chart-legend li,
-  .re-chart-tip[data-moves] {
+  .re-chart-legend li {
     transition: none;
   }
   .re-chart[data-loading] .re-chart-layer {

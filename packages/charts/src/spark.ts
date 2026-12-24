@@ -8,6 +8,7 @@ import {
   bend,
   circle,
   columns,
+  fade,
   hairline,
   isNumber,
   known,
@@ -17,6 +18,7 @@ import {
   type Point,
   runs,
   shape,
+  slot,
   spread,
 } from "./scale.js";
 
@@ -25,12 +27,14 @@ export interface SparkOptions extends ChartOptions {
   labels?: readonly string[];
   /** line for a trend, bar for amounts, cell for how busy each period was. */
   form?: "line" | "bar" | "cell";
+  /** Runs a line from edge to edge with a fading ground, to lie on the bottom of a card. */
+  edge?: boolean;
 }
 
 /** A trend the size of a word, for table rows and stat cards. No axis, no grid. */
 export function sparkline(options: SparkOptions): Chart {
   const own = base(options);
-  const { form = "line", labels = [] } = options;
+  const { form = "line", labels = [], edge = false } = options;
   // Array.from, because map skips the holes of a sparse list.
   const values = Array.from(options.values, known);
   const data = values.filter(isNumber);
@@ -41,7 +45,7 @@ export function sparkline(options: SparkOptions): Chart {
     high === low ? 0.5 : (value - low) / (high - low);
   const last = lastIndex(values);
   return chart({ ...options, empty: options.empty ?? "" }, hasData, {
-    height: 24,
+    height: edge ? 72 : 24,
     fits: "stretch",
     grows: true,
     count: values.length,
@@ -50,9 +54,10 @@ export function sparkline(options: SparkOptions): Chart {
       title: labels[index] ?? "",
       rows: [row(options.label, values[index], own, own.color)],
     }),
-    draw(width, height) {
+    draw(width, height, id) {
       if (form === "line") {
-        const xs = spread(values.length, 3, width - 3);
+        const inset = edge ? 0 : 3;
+        const xs = spread(values.length, inset, width - inset);
         const points = values.map((value, index): Point | null =>
           value === null
             ? null
@@ -61,21 +66,31 @@ export function sparkline(options: SparkOptions): Chart {
         const parts = runs(points);
         const at = (index: number): Mark[] => {
           const spot = points[index];
-          return spot ? [circle(spot[0], spot[1], 2.5, own.color)] : [];
+          if (!spot) return [];
+          // At the edge of a card the dot stays whole.
+          const x = Math.max(3.5, Math.min(width - 3.5, spot[0]));
+          return [circle(x, spot[1], 2.5, own.color)];
         };
         return {
           grid: [],
-          marks: parts.flatMap(({ items }) =>
-            items.length === 1
-              ? [circle(items[0][0], items[0][1], 1.5, own.color)]
-              : [
-                  shape(area(items, height), own.color, {
-                    "fill-opacity": 0.1,
-                  }),
-                  line(bend(items, 2), own.color),
-                ],
-          ),
-          rest: at(last),
+          marks: [
+            ...(edge
+              ? [["defs", {}, [fade(`${id}-fade`, own.color)]] as Mark]
+              : []),
+            ...parts.flatMap(({ items }) =>
+              items.length === 1
+                ? [circle(items[0][0], items[0][1], 1.5, own.color)]
+                : [
+                    edge
+                      ? shape(area(items, height), `url(#${id}-fade)`)
+                      : shape(area(items, height), own.color, {
+                          "fill-opacity": 0.1,
+                        }),
+                    line(bend(items, 2), own.color),
+                  ],
+            ),
+          ],
+          rest: edge ? [] : at(last),
           quiet: "after",
           find: (x) => nearest(xs, x),
           at: (index) => [xs[index], 0],
@@ -131,7 +146,10 @@ export function sparkline(options: SparkOptions): Chart {
         quiet: "others",
         find: (x) => nearest(xs, x),
         at: (index) => [xs[index], 0],
-        live: (index) => item(index, true),
+        live: (index) => [
+          ...(form === "bar" ? [slot(xs[index], cell, 0, height)] : []),
+          ...item(index, true),
+        ],
       };
     },
   });

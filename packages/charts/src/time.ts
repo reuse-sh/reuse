@@ -252,12 +252,12 @@ export function statusChart(options: StatusOptions): Chart {
       .map((state) => ({
         name: names[state],
         color: colors[state],
-        note: percent(
+        value: percent(
           states.filter((found) => found === state).length,
           states.length,
         ),
       }))
-      .filter(({ note }) => note !== "0%"),
+      .filter(({ value }) => value !== "0%"),
     count: states.length,
     name: (index) => names[states[index]],
     read: (index) => ({

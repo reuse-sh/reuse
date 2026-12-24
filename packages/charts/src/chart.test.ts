@@ -249,6 +249,57 @@ describe("createChart", () => {
     two.destroy();
   });
 
+  it("lists every chart of a group in the order of the page, and keeps up with their data", () => {
+    const first = host();
+    const second = host();
+    const stack = (rent: number) =>
+      barChart({
+        label: "Costs",
+        labels,
+        series: [
+          { name: "Rent", values: [rent, 1, 1] },
+          { name: "Tools", values: [2, 1, 1] },
+        ],
+      });
+    // Drawn last first, as when a part of the page mounts again.
+    const two = createChart(second, stack(5), { group: "list" });
+    const one = createChart(first, line([1, 2, 3]), { group: "list" });
+    resize(300);
+    move(first, 4);
+    // Another chart adds its total, not its parts.
+    expect(tip(first)?.textContent).toBe("MonSales1Costs7");
+    two.update(stack(8));
+    expect(tip(first)?.textContent).toBe("MonSales1Costs10");
+    move(second, 4);
+    expect(tip(second)?.textContent).toBe("MonSales1Rent8Tools2Total10");
+    one.destroy();
+    expect(tip(second)?.textContent).toBe("MonRent8Tools2Total10");
+    two.destroy();
+  });
+
+  it("moves the tooltip with the mouse, also between two points", () => {
+    const root = host();
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(
+      1000,
+    );
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 300, 300, 160),
+    );
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    const left = () =>
+      Number(
+        (tip(root) as HTMLElement).style.transform.match(/\((\d+)px/)?.[1],
+      );
+    const seen = [8, 14, 20, 26].map((x) => {
+      move(root, x);
+      return left();
+    });
+    expect(root.getAttribute("aria-valuenow")).toBe("0");
+    expect(seen.map((at) => at - seen[0])).toEqual([0, 6, 12, 18]);
+    chart.destroy();
+  });
+
   it("keeps a reading when a chart that only follows it changes or leaves", () => {
     const first = host();
     const second = host();
@@ -501,7 +552,7 @@ describe("createChart", () => {
       { legend },
     );
     resize(160);
-    expect(legend.textContent).toBe("Personal75%3Agency25%1");
+    expect(legend.textContent).toBe("Personal3Agency1");
     const over = new MouseEvent("pointerover", { bubbles: true });
     Object.defineProperty(over, "pointerType", { value: "mouse" });
     legend.children[1].dispatchEvent(over);

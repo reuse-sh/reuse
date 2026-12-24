@@ -355,6 +355,39 @@ charts.createChart(root("chart"), charts.barChart({ label: "Balance", labels, se
   }
 });
 
+test("the tooltip keeps up with the mouse in a list and along an axis @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div style="padding:200px 200px 0">${box("goals")}${box("wide", "width:560px")}</div>`,
+    `charts.createChart(root("goals"), charts.goalChart({ label: "Done", items: [{ name: "Articles", value: 18, goal: 24 }, { name: "Themes", value: 1, goal: 5 }] }));
+charts.createChart(root("wide"), line());`,
+  );
+  const place = async (id: string, x: number, y: number) => {
+    const chart = page.locator(`#${id}`);
+    const box = await chart.boundingBox();
+    if (!box) throw new Error("The chart has no box.");
+    await page.mouse.move(box.x + x, box.y + y);
+    const tip = await chart.locator(".re-chart-tip").boundingBox();
+    if (!tip) throw new Error("Nothing is shown.");
+    return tip;
+  };
+  // From one goal to the next straight down: the ends of the bars are far apart, the tooltip is not.
+  const first = await place("goals", 160, 20);
+  const second = await place("goals", 160, 60);
+  expect(Math.abs(second.x - first.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(second.y - first.y - 40)).toBeLessThanOrEqual(1);
+  const from = await place("wide", 40, 60);
+  for (const x of [45, 52, 61, 90, 130]) {
+    const now = await place("wide", x, 60);
+    expect(Math.abs(now.x - from.x - (x - 40)), `at ${x}`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(now.width, `at ${x}`).toBe(from.width);
+  }
+});
+
 test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({
   page,
 }) => {

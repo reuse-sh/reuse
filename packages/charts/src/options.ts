@@ -17,6 +17,7 @@ export interface ChartWords {
   share: string;
   place: string;
   forecast: string;
+  previous: string;
   target: string;
   limit: string;
   less: string;
@@ -31,6 +32,7 @@ const words: ChartWords = {
   share: "Share",
   place: "Place",
   forecast: "forecast",
+  previous: "Before",
   target: "Target",
   limit: "Limit",
   less: "Less",

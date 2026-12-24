@@ -12,6 +12,8 @@ export interface ReadingRow {
 export interface Reading {
   title: string;
   rows: readonly ReadingRow[];
+  /** What the chart adds to the tooltip of another chart in its group, when that is not every row. */
+  brief?: readonly ReadingRow[];
 }
 
 /** One drawing of a chart at one size, in CSS pixels. */
@@ -65,7 +67,7 @@ export interface Chart {
 }
 
 export interface ChartMountOptions {
-  /** Charts with the same group name read the same point together. */
+  /** Charts with the same group name read the same point together, and one tooltip lists them all. */
   group?: string;
   /** Called with the point being read, and with null when reading ends. */
   onRead?: (index: number | null) => void;
@@ -92,7 +94,16 @@ const OWNED =
     " ",
   );
 const LAYERS = ["grid", "marks", "live"] as const;
-const groups = new Map<string, Set<(index: number | null) => void>>();
+/** A chart as the others in its group see it. */
+interface Member {
+  root: Element;
+  follow: (index: number | null) => void;
+  /** What this chart adds to the tooltip of another one. */
+  rows: (index: number) => readonly ReadingRow[];
+  /** Another chart of the group changed what it says. */
+  refresh: () => void;
+}
+const groups = new Map<string, Set<Member>>();
 const sizes = new WeakMap<Element, (width: number, height: number) => void>();
 let observer: ResizeObserver | undefined;
 let ids = 0;
@@ -212,8 +223,16 @@ export function createChart(
   let held: string | null = null;
   let frame = 0;
   let tip: HTMLDivElement | undefined;
-  /** The widest tooltip of the chart by estimate, counted when the first one opens. */
-  let widest: number | undefined;
+  /** The point the tooltip tells about now. */
+  let told: number | null = null;
+  /** The widest and tallest tooltip of the chart by estimate, counted when the first one opens. */
+  let reserve: { wide: number; tall: number } | undefined;
+  /** The side of the point the open tooltip is on: before it, after it, or not chosen yet. */
+  let side: -1 | 0 | 1 = 0;
+  let glide: Animation | undefined;
+  /** Where the mouse reads from. A key, a finger and a call read from the point itself. */
+  let mouse: readonly [x: number, y: number] | null = null;
+  let wasMouse = false;
   let touching: AbortController | undefined;
   let isKeyed = false;
   /** Where the keyboard reader stands, also between readings. */
@@ -367,40 +386,44 @@ export function createChart(
   function hideTip() {
     tip?.remove();
     tip = undefined;
+    glide = undefined;
   }
 
-  function widestTip() {
-    let most = 0;
+  /** What the tooltip says: this chart in full, and the others of its group beside it. */
+  function tell(index: number): Reading {
+    const own = current.read(index);
+    const members = peers ? groups.get(peers) : undefined;
+    if (!members || members.size < 2) return own;
+    return {
+      title: own.title,
+      rows: Array.from(members).flatMap((member) =>
+        member === self ? own.rows : member.rows(index),
+      ),
+    };
+  }
+
+  function measureTips() {
+    let wide = 0;
+    let tall = 0;
     for (let index = scene?.first ?? 0; index < current.count; index += 1) {
-      const { title, rows } = current.read(index);
-      most = Math.max(most, textWidth(title, 12.5));
+      const { title, rows } = tell(index);
+      tall = Math.max(tall, rows.length + (title ? 1 : 0));
+      wide = Math.max(wide, textWidth(title, 12.5));
       for (const { name, value, color } of rows)
-        most = Math.max(
-          most,
+        wide = Math.max(
+          wide,
           textWidth(`${name}${value}`, 12.5) + (color ? 36 : 21),
         );
     }
-    // The padding of the tooltip, and its narrowest and widest in styles.css.
-    return Math.max(124, Math.min(280, most + 22));
+    // The padding and line height of the tooltip, and its narrowest and widest in styles.css.
+    return {
+      wide: Math.ceil(Math.max(124, Math.min(280, wide + 22))),
+      tall: tall * 19 + 16,
+    };
   }
 
-  function showTip(index: number) {
-    if (!scene?.at) return;
-    const box = root.getBoundingClientRect();
-    if (box.bottom < 0 || box.top > view.innerHeight) {
-      hideTip();
-      return;
-    }
-    const isNew = !tip;
-    if (!tip) {
-      tip = document.createElement("div");
-      tip.className = "re-chart-tip";
-      tip.setAttribute("aria-hidden", "true");
-      tip.setAttribute("popover", "manual");
-      root.append(tip);
-      if (tip.isConnected) tip.showPopover?.();
-    }
-    const { title, rows } = current.read(index);
+  function fillTip(tip: HTMLElement, index: number) {
+    const { title, rows } = tell(index);
     const heading = document.createElement("p");
     heading.textContent = title;
     tip.replaceChildren(
@@ -420,45 +443,97 @@ export function createChart(
         return line;
       }),
     );
+  }
+
+  function showTip(index: number) {
+    if (!scene?.at) return;
+    const box = root.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > view.innerHeight) {
+      hideTip();
+      return;
+    }
+    const isNew = !tip;
+    const edge = document.documentElement.clientWidth - 8;
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.className = "re-chart-tip";
+      tip.setAttribute("aria-hidden", "true");
+      tip.setAttribute("popover", "manual");
+      root.append(tip);
+      if (tip.isConnected) tip.showPopover?.();
+      told = null;
+      side = 0;
+    }
+    reserve ??= measureTips();
+    if (told !== index) {
+      fillTip(tip, index);
+      // One width for every point, so the text does not shift while the pointer moves.
+      tip.style.minWidth = `${Math.min(reserve.wide, Math.max(0, edge - 8))}px`;
+      told = index;
+    }
+    const seen = tip.getBoundingClientRect();
+    const own = { width: tip.offsetWidth, height: tip.offsetHeight };
+    const wide = Math.max(own.width, reserve.wide);
+    const tall = Math.max(own.height, reserve.tall);
     const scale = box.width / width || 1;
     const [x, y] = scene.at(index);
-    const own = tip.getBoundingClientRect();
-    const edge = document.documentElement.clientWidth - 8;
-    const column = scene.quiet === "after" || scene.row === undefined;
-    const point = box.left + x * scale;
-    // Past the plot stand the values of the axis, which a tooltip would cut.
-    const right = Math.min(edge, box.left + (scene.end ?? width) * scale + 4);
-    const aside = own.width + 14;
-    let left = point + aside > right ? point - aside : point + 14;
-    let top = box.top + y * scale;
-    // Beside the point it would cover a sparkline, or the next card where the plot is narrow.
-    // The widest text decides for every point, so the tooltip does not jump between places.
-    if (column) widest ??= widestTip();
+    const px = mouse ? mouse[0] : box.left + x * scale;
+    // The pointer stands up to half a step away from its point, which stays free as well.
+    const beside = current.count > 1 ? scene.at(index ? index - 1 : 1)[0] : x;
+    const gap =
+      14 + (mouse ? Math.min(40, (Math.abs(x - beside) * scale) / 2) : 0);
+    const isLow = box.height < 60;
+    const isAlong = scene.quiet === "after" || scene.row === undefined;
     const start = Math.max(8, box.left - 16);
-    const isNarrow =
-      (Math.max(own.width, widest ?? 0) + 14) * 2 > right - start;
-    if (column && (box.height < 60 || isNarrow)) {
-      left = point - own.width / 2;
+    // Past the plot stand the values of the axis, which a tooltip would cut.
+    const end = Math.min(edge, box.left + (scene.end ?? width) * scale + 4);
+    const before = side;
+    let left: number;
+    let top: number;
+    if (isAlong && !isLow && (wide + gap) * 2 <= end - start) {
+      // Beside the point. It changes sides only when it runs out of room.
+      const hasRight = px + gap + wide <= end;
+      if (side >= 0) side = hasRight ? 1 : -1;
+      else if (px - gap - wide < start) side = 1;
+      left = side > 0 ? px + gap : px - gap - own.width;
+      top = box.top + y * scale;
+    } else {
+      left = px - own.width / 2;
       // Over a plot it stays inside the card. A sparkline is narrower than the tooltip itself.
-      if (box.height >= 60)
+      if (!isLow)
         left = Math.max(start, Math.min(box.right + 16 - own.width, left));
-      const above = box.top - own.height - 8;
-      const below = box.bottom + 8;
-      const fits = below + own.height <= view.innerHeight - 8;
-      top = (box.height < 60 && fits) || above < 8 ? below : above;
-    } else if (!column) {
-      left = point - own.width / 2;
-      top -= own.height + 14;
-      if (top < 8) top = box.top + y * scale + 18;
+      if (isAlong || isLow) {
+        // Clear of the plot, on the side with room for the tallest text.
+        const hasAbove = box.top - tall - 16 >= 0;
+        const hasBelow = box.bottom + tall + 16 <= view.innerHeight;
+        side = (isLow && hasBelow) || !hasAbove ? 1 : -1;
+        top = side > 0 ? box.bottom + 8 : box.top - own.height - 8;
+      } else {
+        // In a list or a map it goes with the pointer both ways.
+        const py = mouse ? mouse[1] : box.top + y * scale;
+        const hasAbove = py - tall - 22 >= 0;
+        if (side <= 0) side = hasAbove ? -1 : 1;
+        else if (py + tall + 30 > view.innerHeight && hasAbove) side = -1;
+        top = side > 0 ? py + 22 : py - own.height - 14;
+      }
     }
-    left = Math.max(8, Math.min(edge - own.width, left));
-    top = Math.max(8, Math.min(view.innerHeight - own.height - 8, top));
-    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-    if (isNew) {
-      // Settles the first place before moves are animated, or Firefox flies in from the corner.
-      tip.getBoundingClientRect();
-      tip.setAttribute("data-moves", "");
-    }
+    left = Math.round(Math.max(8, Math.min(edge - own.width, left)));
+    top = Math.round(
+      Math.max(8, Math.min(view.innerHeight - own.height - 8, top)),
+    );
+    tip.style.transform = `translate(${left}px, ${top}px)`;
+    // With the mouse it keeps up exactly. A change of side and a step by key travel.
+    const isStep = !mouse || !wasMouse || (before !== 0 && before !== side);
+    wasMouse = mouse !== null;
+    if (isNew || !isStep || reduced.matches) return;
+    const dx = seen.left - left;
+    const dy = seen.top - top;
+    if (!dx && !dy) return;
+    glide?.cancel();
+    glide = tip.animate?.(
+      [{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }],
+      { duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+    );
   }
 
   /** Reads a point here only, without telling the group. */
@@ -485,25 +560,59 @@ export function createChart(
     }
   }
 
-  const follow = (index: number | null) => {
-    leads = false;
-    show(index, false);
-  };
   const peers = options.group;
-  if (peers) {
-    if (!groups.has(peers)) groups.set(peers, new Set());
-    groups.get(peers)?.add(follow);
+  const self: Member = {
+    root,
+    follow(index) {
+      if (isDestroyed) return;
+      leads = false;
+      show(index, false);
+    },
+    rows(index) {
+      if (!scene || current.loading || index < (scene.first ?? 0)) return [];
+      if (index >= current.count) return [];
+      const { brief, rows } = current.read(index);
+      return brief ?? rows;
+    },
+    refresh: retell,
+  };
+  // The tooltip lists the charts in the order of the page, whichever was drawn first.
+  if (peers)
+    groups.set(
+      peers,
+      new Set(
+        [...(groups.get(peers) ?? []), self].sort((a, b) =>
+          a.root.compareDocumentPosition(b.root) &
+          view.Node.DOCUMENT_POSITION_PRECEDING
+            ? 1
+            : -1,
+        ),
+      ),
+    );
+
+  /** Says the open tooltip again, after this chart or another of its group changed. */
+  function retell() {
+    told = null;
+    reserve = undefined;
+    if (tip && active !== null) showTip(active);
+  }
+
+  function tellPeers() {
+    if (!peers) return;
+    for (const peer of groups.get(peers) ?? [])
+      if (peer !== self) peer.refresh();
   }
 
   function set(index: number | null, keyed = false) {
     isKeyed = keyed && index !== null;
+    if (keyed) mouse = null;
     leads = true;
     if (keyed) place = index;
     show(index, true);
     leads = active !== null;
     if (peers)
       for (const peer of groups.get(peers) ?? [])
-        if (peer !== follow) peer(active);
+        if (peer !== self) peer.follow(active);
   }
 
   function end() {
@@ -521,7 +630,7 @@ export function createChart(
   /** After a drawing: a day that lost its room is no longer read, and the tooltip follows its point. */
   function settle() {
     if (active !== null && active < (scene?.first ?? 0)) drop();
-    if (tip && active !== null) showTip(active);
+    retell();
   }
 
   function point(event: PointerEvent) {
@@ -542,6 +651,8 @@ export function createChart(
         { signal: touching.signal, capture: true },
       );
     }
+    mouse =
+      event.pointerType === "mouse" ? [event.clientX, event.clientY] : null;
     if (index < 0) drop();
     else set(index);
   }
@@ -680,7 +791,6 @@ export function createChart(
       const before = chartHeight(current, width || guess);
       const own = chartHeight(next, width || guess);
       current = next;
-      widest = undefined;
       if (active !== null && (active >= next.count || next.loading)) drop();
       // The listener may have destroyed the chart.
       if (isDestroyed) return;
@@ -691,9 +801,11 @@ export function createChart(
       list();
       draw(true);
       settle();
+      tellPeers();
     },
     read(index) {
       if (isDestroyed) return;
+      mouse = null;
       if (index === null) drop();
       else set(index);
     },
@@ -712,8 +824,9 @@ export function createChart(
       listeners.abort();
       unobserve();
       if (peers) {
-        groups.get(peers)?.delete(follow);
+        groups.get(peers)?.delete(self);
         if (groups.get(peers)?.size === 0) groups.delete(peers);
+        tellPeers();
       }
       for (const [name, value] of before)
         if (value === null) root.removeAttribute(name);

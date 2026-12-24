@@ -15,6 +15,7 @@ import {
   fitText,
   isNumber,
   label,
+  portions,
   shape,
   textWidth,
   total,
@@ -55,7 +56,6 @@ function partsOf(options: PartsOptions, whole?: number) {
       name: item.name,
       color: item.color,
       value: item.isMissing ? own.words.none : own.format(item.value),
-      note: item.isMissing ? undefined : percent(item.value, all),
     })),
   };
 }
@@ -168,7 +168,7 @@ export function flowChart(options: PartsOptions): Chart {
           });
           return best;
         },
-        at: (index) => [end, boxes[index].to],
+        at: (index) => [width / 2, boxes[index].to],
         live: (index) => [branch(index, true)],
       };
     },
@@ -311,7 +311,7 @@ export interface DonutOptions extends PartsOptions {
 /** Shares of a total with the total itself in the middle. */
 export function donutChart(options: DonutOptions): Chart {
   const { own, items, sum, read, name, legend } = partsOf(options);
-  const thick = 9;
+  const thick = 10;
   return chart(options, sum > 0, {
     height: 160,
     fits: "center",
@@ -336,29 +336,33 @@ export function donutChart(options: DonutOptions): Chart {
         };
       const around = 2 * Math.PI * radius;
       const seen = items.filter((item) => item.value > 0).length;
-      const gap = seen > 1 ? 3 : 0;
+      // The round ends of two parts need more air between them than straight ones.
+      const gap = seen > 1 ? 4 : 0;
       const free = around - gap * seen;
-      let from = 0;
-      // A part too small to see still gets a sliver, taken from the rest in proportion.
-      const least = Math.min(2, free / Math.max(1, seen));
-      const wide = items.map((item) =>
-        item.value > 0 ? Math.max(least, (item.value / sum) * free) : 0,
-      );
-      const fit = free / total(wide);
-      const arcs = items.map((item, index) => {
-        const long = wide[index] * fit;
+      let from = gap / 2;
+      // The smallest part is a dot, as long as the ring is thick.
+      const arcs = portions(
+        items.map((item) => (item.value / sum) * free),
+        thick,
+      ).map((long) => {
         const arc = { from, long };
-        if (item.value > 0) from += long + gap;
+        if (long) from += long + gap;
         return arc;
       });
       const ring = (index: number, wide: number): Mark => {
         const { from: start, long } = arcs[index];
+        const { name, color } = items[index];
+        if (!long) return ["g", { "data-name": name }];
+        // Round ends reach past the dash by half its width. A whole ring has none.
+        const end = gap ? thick / 2 : 0;
+        const dash = Math.max(0.01, long - end * 2);
         return circle(x, y, radius, "none", {
-          "data-name": items[index].name,
-          stroke: items[index].color,
+          "data-name": name,
+          stroke: color,
           "stroke-width": wide,
-          "stroke-dasharray": `${long} ${around - long}`,
-          "stroke-dashoffset": -start - gap / 2,
+          "stroke-linecap": gap ? "round" : undefined,
+          "stroke-dasharray": `${dash} ${around - dash}`,
+          "stroke-dashoffset": -start - end,
           transform: `rotate(-90 ${x} ${y})`,
         });
       };
@@ -391,17 +395,19 @@ export function donutChart(options: DonutOptions): Chart {
             (Math.atan2(px - x, y - py) + 2 * Math.PI) % (2 * Math.PI);
           const at = turn * radius;
           return arcs.findIndex(
-            (arc, index) =>
-              items[index].value > 0 &&
-              at >= arc.from &&
-              at < arc.from + arc.long + gap,
+            (arc) =>
+              arc.long > 0 &&
+              at >= arc.from - gap / 2 &&
+              at < arc.from + arc.long + gap / 2,
           );
         },
         live: (index) => [
-          ring(index, thick + 3),
+          ring(index, thick + 2),
           ...middle(
             legend[index].value,
-            [items[index].name, legend[index].note].filter(Boolean).join(", "),
+            items[index].isMissing
+              ? items[index].name
+              : `${items[index].name}, ${percent(items[index].value, sum)}`,
           ),
         ],
       };

@@ -4,7 +4,6 @@ import {
   base,
   chart,
   level,
-  percent,
   row,
   seriesOf,
   type TimeOptions,
@@ -78,7 +77,6 @@ export function areaChart(options: AreaOptions): Chart {
             name,
             color,
             value: own.format(value),
-            note: percent(value, totals[last]),
           };
     }),
     count: last + 1,
@@ -96,7 +94,12 @@ export function areaChart(options: AreaOptions): Chart {
         rows.push(
           row(`${labels.at(-1)}, ${own.words.forecast}`, forecast, own),
         );
-      return { title: labels[index], rows };
+      const brief = [
+        series.length > 1
+          ? row(options.label, reached[index] ? totals[index] : null, own)
+          : rows[0],
+      ];
+      return { title: labels[index], rows, brief };
     },
     draw(width, height) {
       const plot = frame(width, height, {

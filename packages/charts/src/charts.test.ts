@@ -503,9 +503,11 @@ describe("values", () => {
       { name: "Bit 2", value: 5 },
     ];
     const arcs = donutChart({ label, items }).draw(160, 160, "id").marks;
-    expect(
-      Number(String(arcs[1][1]["stroke-dasharray"]).split(" ")[0]),
-    ).toBeGreaterThan(1.5);
+    // Round ends make a dot of the shortest dash.
+    for (const at of [1, 2]) {
+      expect(arcs[at][1]["stroke-linecap"]).toBe("round");
+      expect(arcs[at][1]["stroke-dasharray"]).toMatch(/^0\.01 /);
+    }
     const ticks = shareChart({ label, items, form: "tick" }).draw(
       300,
       34,
@@ -594,6 +596,67 @@ describe("values", () => {
       name: "Total",
       value: "5",
     });
+  });
+
+  it("keeps a small part of a stack as tall as it is wide, and the column as tall as its total", () => {
+    const heights = (values: number[]) => {
+      const column = barChart({
+        label,
+        labels: ["a", "b"],
+        series: values.map((value, index) => ({
+          name: `Part ${index}`,
+          values: [value, 1000],
+        })),
+      }).draw(200, 160, "id").marks[0][2];
+      return (column as readonly [string, Record<string, number>][]).map(
+        ([, { width, height }]) => ({ width, height }),
+      );
+    };
+    const parts = heights([900, 90, 10]);
+    expect(parts).toHaveLength(3);
+    for (const { width, height } of parts)
+      expect(height).toBeGreaterThanOrEqual(width);
+    const sum = (list: { height: number }[]) =>
+      list.reduce((all, { height }) => all + height + 2, 0);
+    // The other column holds 3,000 and fills the 126px of the plot.
+    expect(sum(parts)).toBeCloseTo(42);
+    // No room for three parts: the smallest are left to the tooltip.
+    expect(heights([60, 20, 10])).toHaveLength(1);
+  });
+
+  it("draws the period before on one scale with the data and names it", () => {
+    const chart = lineChart({
+      label: "Sales",
+      labels: ["a", "b", "c"],
+      values: [1, 2, 3],
+      previous: { values: [40, null, 2], label: "Last week" },
+    });
+    expect(chart.read(0).rows).toMatchObject([
+      { name: "Sales", value: "1" },
+      { name: "Last week", value: "40" },
+    ]);
+    expect(chart.read(1).rows[1].value).toBe("No data");
+    expect(chart.legend?.map((item) => item.name)).toEqual([
+      "Sales",
+      "Last week",
+    ]);
+    expect(drawnAt(chart, 400)).toContain(">40</text>");
+  });
+
+  it("runs a sparkline from edge to edge, with its dots whole", () => {
+    const scene = sparkline({ label, values: [1, 3, 2], edge: true }).draw(
+      200,
+      60,
+      "id",
+    );
+    const drawn = String(scene.marks.at(-1)?.[1].d);
+    expect(drawn.startsWith("M0 ")).toBe(true);
+    expect(drawn).toContain("L200 ");
+    for (const index of [0, 2]) {
+      const dot = scene.live?.(index).at(-1)?.[1] as { cx: number; r: number };
+      expect(dot.cx - dot.r).toBeGreaterThanOrEqual(0);
+      expect(dot.cx + dot.r).toBeLessThanOrEqual(200);
+    }
   });
 
   it("stands a goal on the scale that is drawn", () => {

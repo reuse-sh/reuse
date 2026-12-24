@@ -11,6 +11,7 @@ import {
   label,
   lastIndex,
   niceTicks,
+  slot,
 } from "./scale.js";
 
 export interface RangeOptions extends ChartOptions {
@@ -107,6 +108,7 @@ export function rangeChart(options: RangeOptions): Chart {
         end,
         at: (index) => [xs[index], top],
         live: (index) => [
+          slot(xs[index], cell, 0, bottom),
           ...column(index),
           axisPill(xs, names, index, bottom, width, grid),
         ],
