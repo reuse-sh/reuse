@@ -13,6 +13,7 @@ const unframed = [
   "charts-usage",
   "charts-dashboard",
   "charts-trends",
+  "charts-live",
   "charts-forecasts",
   "charts-stacks",
   "charts-breakdown",

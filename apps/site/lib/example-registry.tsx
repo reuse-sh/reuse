@@ -22,60 +22,61 @@ import { Example as Example19 } from "../examples/charts-detailed-cards/example"
 import { Example as Example20 } from "../examples/charts-forecasts/example";
 import { Example as Example21 } from "../examples/charts-funnel/example";
 import { Example as Example22 } from "../examples/charts-goals/example";
-import { Example as Example23 } from "../examples/charts-number-cards/example";
-import { Example as Example24 } from "../examples/charts-spread/example";
-import { Example as Example25 } from "../examples/charts-stacks/example";
-import { Example as Example26 } from "../examples/charts-start/example";
-import { Example as Example27 } from "../examples/charts-states/example";
-import { Example as Example28 } from "../examples/charts-table/example";
-import { Example as Example29 } from "../examples/charts-themes/example";
-import { Example as Example30 } from "../examples/charts-trends/example";
-import { Example as Example31 } from "../examples/charts-usage/example";
-import { Example as Example32 } from "../examples/copy-code-block/example";
-import { Example as Example33 } from "../examples/copy-share-link/example";
-import { Example as Example34 } from "../examples/copy-start/example";
-import { Example as Example35 } from "../examples/gradients-easing-curves/example";
-import { Example as Example36 } from "../examples/gradients-fade-edge/example";
-import { Example as Example37 } from "../examples/gradients-image-caption/example";
-import { Example as Example38 } from "../examples/gradients-start/example";
-import { Example as Example39 } from "../examples/highlight-menu/example";
-import { Example as Example40 } from "../examples/highlight-navigation/example";
-import { Example as Example41 } from "../examples/highlight-start/example";
-import { Example as Example42 } from "../examples/highlight-tabs/example";
-import { Example as Example43 } from "../examples/hold-delete-file/example";
-import { Example as Example44 } from "../examples/hold-settings/example";
-import { Example as Example45 } from "../examples/hold-start/example";
-import { Example as Example46 } from "../examples/justified-captions/example";
-import { Example as Example47 } from "../examples/justified-lightbox/example";
-import { Example as Example48 } from "../examples/justified-start/example";
-import { Example as Example49 } from "../examples/lightbox-album/example";
-import { Example as Example50 } from "../examples/lightbox-annotated/example";
-import { Example as Example51 } from "../examples/lightbox-carousel/example";
-import { Example as Example52 } from "../examples/lightbox-chat/example";
-import { Example as Example53 } from "../examples/lightbox-contact-sheet/example";
-import { Example as Example54 } from "../examples/lightbox-journal/example";
-import { Example as Example55 } from "../examples/lightbox-mixed-media/example";
-import { Example as Example56 } from "../examples/lightbox-portfolio/example";
-import { Example as Example57 } from "../examples/lightbox-product/example";
-import { Example as Example58 } from "../examples/lightbox-start/example";
-import { Example as Example59 } from "../examples/lightbox-tall-and-wide/example";
-import { Example as Example60 } from "../examples/loaders-chat-reply/example";
-import { Example as Example61 } from "../examples/loaders-figures/example";
-import { Example as Example62 } from "../examples/loaders-start/example";
-import { Example as Example63 } from "../examples/masonry-spans/example";
-import { Example as Example64 } from "../examples/masonry-start/example";
-import { Example as Example65 } from "../examples/preview-collections/example";
-import { Example as Example66 } from "../examples/preview-menu/example";
-import { Example as Example67 } from "../examples/preview-start/example";
-import { Example as Example68 } from "../examples/preview-timeline/example";
-import { Example as Example69 } from "../examples/shadows-cards/example";
-import { Example as Example70 } from "../examples/shadows-scale/example";
-import { Example as Example71 } from "../examples/shadows-start/example";
-import { Example as Example72 } from "../examples/stage-start/example";
-import { Example as Example73 } from "../examples/tooltip-links/example";
-import { Example as Example74 } from "../examples/tooltip-people/example";
-import { Example as Example75 } from "../examples/tooltip-shortcuts/example";
-import { Example as Example76 } from "../examples/tooltip-start/example";
+import { Example as Example23 } from "../examples/charts-live/example";
+import { Example as Example24 } from "../examples/charts-number-cards/example";
+import { Example as Example25 } from "../examples/charts-spread/example";
+import { Example as Example26 } from "../examples/charts-stacks/example";
+import { Example as Example27 } from "../examples/charts-start/example";
+import { Example as Example28 } from "../examples/charts-states/example";
+import { Example as Example29 } from "../examples/charts-table/example";
+import { Example as Example30 } from "../examples/charts-themes/example";
+import { Example as Example31 } from "../examples/charts-trends/example";
+import { Example as Example32 } from "../examples/charts-usage/example";
+import { Example as Example33 } from "../examples/copy-code-block/example";
+import { Example as Example34 } from "../examples/copy-share-link/example";
+import { Example as Example35 } from "../examples/copy-start/example";
+import { Example as Example36 } from "../examples/gradients-easing-curves/example";
+import { Example as Example37 } from "../examples/gradients-fade-edge/example";
+import { Example as Example38 } from "../examples/gradients-image-caption/example";
+import { Example as Example39 } from "../examples/gradients-start/example";
+import { Example as Example40 } from "../examples/highlight-menu/example";
+import { Example as Example41 } from "../examples/highlight-navigation/example";
+import { Example as Example42 } from "../examples/highlight-start/example";
+import { Example as Example43 } from "../examples/highlight-tabs/example";
+import { Example as Example44 } from "../examples/hold-delete-file/example";
+import { Example as Example45 } from "../examples/hold-settings/example";
+import { Example as Example46 } from "../examples/hold-start/example";
+import { Example as Example47 } from "../examples/justified-captions/example";
+import { Example as Example48 } from "../examples/justified-lightbox/example";
+import { Example as Example49 } from "../examples/justified-start/example";
+import { Example as Example50 } from "../examples/lightbox-album/example";
+import { Example as Example51 } from "../examples/lightbox-annotated/example";
+import { Example as Example52 } from "../examples/lightbox-carousel/example";
+import { Example as Example53 } from "../examples/lightbox-chat/example";
+import { Example as Example54 } from "../examples/lightbox-contact-sheet/example";
+import { Example as Example55 } from "../examples/lightbox-journal/example";
+import { Example as Example56 } from "../examples/lightbox-mixed-media/example";
+import { Example as Example57 } from "../examples/lightbox-portfolio/example";
+import { Example as Example58 } from "../examples/lightbox-product/example";
+import { Example as Example59 } from "../examples/lightbox-start/example";
+import { Example as Example60 } from "../examples/lightbox-tall-and-wide/example";
+import { Example as Example61 } from "../examples/loaders-chat-reply/example";
+import { Example as Example62 } from "../examples/loaders-figures/example";
+import { Example as Example63 } from "../examples/loaders-start/example";
+import { Example as Example64 } from "../examples/masonry-spans/example";
+import { Example as Example65 } from "../examples/masonry-start/example";
+import { Example as Example66 } from "../examples/preview-collections/example";
+import { Example as Example67 } from "../examples/preview-menu/example";
+import { Example as Example68 } from "../examples/preview-start/example";
+import { Example as Example69 } from "../examples/preview-timeline/example";
+import { Example as Example70 } from "../examples/shadows-cards/example";
+import { Example as Example71 } from "../examples/shadows-scale/example";
+import { Example as Example72 } from "../examples/shadows-start/example";
+import { Example as Example73 } from "../examples/stage-start/example";
+import { Example as Example74 } from "../examples/tooltip-links/example";
+import { Example as Example75 } from "../examples/tooltip-people/example";
+import { Example as Example76 } from "../examples/tooltip-shortcuts/example";
+import { Example as Example77 } from "../examples/tooltip-start/example";
 
 export const examples: Record<string, ComponentType> = {
   "annotations-data-format": Example0,
@@ -101,58 +102,59 @@ export const examples: Record<string, ComponentType> = {
   "charts-forecasts": Example20,
   "charts-funnel": Example21,
   "charts-goals": Example22,
-  "charts-number-cards": Example23,
-  "charts-spread": Example24,
-  "charts-stacks": Example25,
-  "charts-start": Example26,
-  "charts-states": Example27,
-  "charts-table": Example28,
-  "charts-themes": Example29,
-  "charts-trends": Example30,
-  "charts-usage": Example31,
-  "copy-code-block": Example32,
-  "copy-share-link": Example33,
-  "copy-start": Example34,
-  "gradients-easing-curves": Example35,
-  "gradients-fade-edge": Example36,
-  "gradients-image-caption": Example37,
-  "gradients-start": Example38,
-  "highlight-menu": Example39,
-  "highlight-navigation": Example40,
-  "highlight-start": Example41,
-  "highlight-tabs": Example42,
-  "hold-delete-file": Example43,
-  "hold-settings": Example44,
-  "hold-start": Example45,
-  "justified-captions": Example46,
-  "justified-lightbox": Example47,
-  "justified-start": Example48,
-  "lightbox-album": Example49,
-  "lightbox-annotated": Example50,
-  "lightbox-carousel": Example51,
-  "lightbox-chat": Example52,
-  "lightbox-contact-sheet": Example53,
-  "lightbox-journal": Example54,
-  "lightbox-mixed-media": Example55,
-  "lightbox-portfolio": Example56,
-  "lightbox-product": Example57,
-  "lightbox-start": Example58,
-  "lightbox-tall-and-wide": Example59,
-  "loaders-chat-reply": Example60,
-  "loaders-figures": Example61,
-  "loaders-start": Example62,
-  "masonry-spans": Example63,
-  "masonry-start": Example64,
-  "preview-collections": Example65,
-  "preview-menu": Example66,
-  "preview-start": Example67,
-  "preview-timeline": Example68,
-  "shadows-cards": Example69,
-  "shadows-scale": Example70,
-  "shadows-start": Example71,
-  "stage-start": Example72,
-  "tooltip-links": Example73,
-  "tooltip-people": Example74,
-  "tooltip-shortcuts": Example75,
-  "tooltip-start": Example76,
+  "charts-live": Example23,
+  "charts-number-cards": Example24,
+  "charts-spread": Example25,
+  "charts-stacks": Example26,
+  "charts-start": Example27,
+  "charts-states": Example28,
+  "charts-table": Example29,
+  "charts-themes": Example30,
+  "charts-trends": Example31,
+  "charts-usage": Example32,
+  "copy-code-block": Example33,
+  "copy-share-link": Example34,
+  "copy-start": Example35,
+  "gradients-easing-curves": Example36,
+  "gradients-fade-edge": Example37,
+  "gradients-image-caption": Example38,
+  "gradients-start": Example39,
+  "highlight-menu": Example40,
+  "highlight-navigation": Example41,
+  "highlight-start": Example42,
+  "highlight-tabs": Example43,
+  "hold-delete-file": Example44,
+  "hold-settings": Example45,
+  "hold-start": Example46,
+  "justified-captions": Example47,
+  "justified-lightbox": Example48,
+  "justified-start": Example49,
+  "lightbox-album": Example50,
+  "lightbox-annotated": Example51,
+  "lightbox-carousel": Example52,
+  "lightbox-chat": Example53,
+  "lightbox-contact-sheet": Example54,
+  "lightbox-journal": Example55,
+  "lightbox-mixed-media": Example56,
+  "lightbox-portfolio": Example57,
+  "lightbox-product": Example58,
+  "lightbox-start": Example59,
+  "lightbox-tall-and-wide": Example60,
+  "loaders-chat-reply": Example61,
+  "loaders-figures": Example62,
+  "loaders-start": Example63,
+  "masonry-spans": Example64,
+  "masonry-start": Example65,
+  "preview-collections": Example66,
+  "preview-menu": Example67,
+  "preview-start": Example68,
+  "preview-timeline": Example69,
+  "shadows-cards": Example70,
+  "shadows-scale": Example71,
+  "shadows-start": Example72,
+  "stage-start": Example73,
+  "tooltip-links": Example74,
+  "tooltip-people": Example75,
+  "tooltip-shortcuts": Example76,
+  "tooltip-start": Example77,
 };

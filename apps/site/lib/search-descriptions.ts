@@ -167,6 +167,8 @@ export const searchDescriptions: Record<string, string> = {
     "Trends the size of a word for table rows: a line for direction, bars for amounts and cells for how busy each day was. React and HTML.",
   "/charts/examples/trends":
     "Charts of change over time: a line with its peak, dots people can count, strokes for many points, several lines and articles trading places.",
+  "/charts/examples/live":
+    "A real-time line chart that moves with the clock, eases new values in, holds still while it is read and breaks when the feed goes silent.",
   "/charts/examples/forecasts":
     "A line with a dotted forecast and its likely range, a line colored above and below its goal, and a running total on its way to a limit.",
   "/charts/examples/stacks":

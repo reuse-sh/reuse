@@ -28,6 +28,6 @@
   },
   "charts": {
     "entries": { "charts": "dist/index.js" },
-    "budgets": { "charts.js": 23.4 }
+    "budgets": { "charts.js": 24.4 }
   }
 }

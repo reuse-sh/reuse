@@ -531,3 +531,57 @@ test("four cards in a group never leave one alone in a row", async ({
     expect(found, `at ${width}`).toBe(columns);
   }
 });
+
+test("a live chart moves while it is watched, waits while it is read and rests off screen @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `${box("chart", "margin:200px 0 1600px 300px")}`,
+    `let count = 20;
+const start = Date.now() - count * 1000;
+const feed = () => charts.liveChart({
+  label: "Requests",
+  times: Array.from({ length: count }, (_, index) => start + index * 1000),
+  values: Array.from({ length: count }, (_, index) => 100 + index),
+  seconds: 15,
+});
+window.chart = charts.createChart(root("chart"), feed());
+window.push = () => { count += 1; window.chart.update(feed()); };`,
+  );
+  const chart = page.locator("#chart");
+  /** How many times the drawing changes in 400 ms. */
+  const changes = () =>
+    chart.evaluate(
+      (root) =>
+        new Promise<number>((resolve) => {
+          let count = 0;
+          const watch = new MutationObserver(() => {
+            count += 1;
+          });
+          watch.observe(root, { subtree: true, attributes: true });
+          setTimeout(() => {
+            watch.disconnect();
+            resolve(count);
+          }, 400);
+        }),
+    );
+  expect(await changes()).toBeGreaterThan(5);
+
+  const area = await chart.boundingBox();
+  if (!area) throw new Error("The chart has no box.");
+  await page.mouse.move(area.x + 100, area.y + 60);
+  await expect(chart.locator(".re-chart-tip")).toBeVisible();
+  const said = await chart.getAttribute("aria-valuetext");
+  await page.evaluate("push()");
+  expect(await changes()).toBe(0);
+  await expect(chart).toHaveAttribute("aria-valuetext", said ?? "");
+  await page.mouse.move(5, 5);
+  await expect(chart).toHaveAttribute("aria-valuetext", /Requests 120$/);
+  expect(await changes()).toBeGreaterThan(5);
+
+  await page.evaluate("scrollTo(0, 1400)");
+  await expect.poll(changes).toBe(0);
+  await page.evaluate("scrollTo(0, 0)");
+  await expect.poll(changes).toBeGreaterThan(5);
+});

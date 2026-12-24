@@ -27,6 +27,14 @@ export const chartChoices: readonly {
         page: "examples/trends",
       },
       {
+        question: "What is it doing right now?",
+        name: "Live line",
+        build: "liveChart",
+        use: "Use it for a value that comes every few seconds or faster while someone watches.",
+        avoid: "For values that change by the hour or the day, use a line.",
+        page: "examples/live",
+      },
+      {
         question: "How much was it each day?",
         name: "Bars",
         build: "barChart",

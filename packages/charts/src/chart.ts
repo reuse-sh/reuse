@@ -38,6 +38,15 @@ export interface Scene {
   row?: number;
   /** The first point there is room to draw, when older ones are left out. */
   first?: number;
+  /** The last point drawn, when newer ones wait, such as during a pause. */
+  last?: number;
+}
+
+/** One moment of a chart that moves with the clock. The next one is made from it. */
+export interface Moment {
+  scene: Scene;
+  /** Nothing will move until the chart is updated. */
+  rests: boolean;
 }
 
 /** A chart: what to draw, how to read it, and how tall it is. Built by lineChart, barChart and the rest. */
@@ -55,6 +64,15 @@ export interface Chart {
   name?: (index: number) => string | undefined;
   read: (index: number) => Reading;
   draw: (width: number, height: number, id: string) => Scene;
+  /** For a chart that moves with the clock: the drawing at a time, or at once where it belongs when calm. */
+  play?: (
+    before: Moment | undefined,
+    now: number,
+    width: number,
+    height: number,
+    id: string,
+    calm: boolean,
+  ) => Moment;
   /** Shown over the plot when there is no data. */
   message?: string;
   loading?: boolean;
@@ -244,6 +262,14 @@ export function createChart(
   /** What the live layer shows, which on the way to new values is not where they end. */
   let lit: readonly Mark[] = [];
   let isLit = false;
+  /** Where a chart that moves with the clock stands. */
+  let moment: Moment | undefined;
+  /** Calls off its next frame. */
+  let halt: (() => void) | undefined;
+  /** Its new data, which waits until the reading ends. */
+  let waiting: Chart | undefined;
+  let watcher: IntersectionObserver | undefined;
+  let isSeen = true;
   let isDestroyed = false;
 
   function paintLayers(marks: readonly (readonly Mark[])[]) {
@@ -286,8 +312,66 @@ export function createChart(
     light(legend, name);
   }
 
+  /** Takes a chart that moves with the clock to this moment, and on to the next frame. */
+  function play(now: number) {
+    if (!current.play) return;
+    const { first, last } = scene ?? {};
+    const calm = reduced.matches || !isSeen || document.hidden;
+    const next = current.play(moment, now, width, height, id, calm);
+    moment = next;
+    if (next.scene !== scene) {
+      scene = next.scene;
+      paintLayers([scene.grid, scene.marks]);
+      patch(layers[2], liveMarks());
+      if (scene.first !== first || scene.last !== last) describe();
+    }
+    roll();
+  }
+
+  function roll() {
+    if (halt || !isSeen || !moment || moment.rests) return;
+    if (isDestroyed || active !== null || current.loading) return;
+    const step = (now: number) => {
+      halt = undefined;
+      play(now);
+    };
+    if (reduced.matches) {
+      // The line then moves on by the second, as a clock does.
+      const timer = view.setTimeout(() => step(view.performance.now()), 1000);
+      halt = () => view.clearTimeout(timer);
+    } else {
+      const next = view.requestAnimationFrame(step);
+      halt = () => view.cancelAnimationFrame(next);
+    }
+  }
+
+  function stop() {
+    halt?.();
+    halt = undefined;
+  }
+
   function draw(travels = false) {
     if (width <= 0) return;
+    if (current.play) {
+      view.cancelAnimationFrame(frame);
+      frame = 0;
+      stop();
+      if (!watcher) {
+        watcher = new view.IntersectionObserver((entries) => {
+          isSeen = entries[entries.length - 1].isIntersecting;
+          if (isSeen) roll();
+          else stop();
+        });
+        watcher.observe(root);
+      }
+      for (const layer of layers)
+        layer.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      play(view.performance.now());
+      paintLive();
+      return;
+    }
+    stop();
+    moment = undefined;
     const from = shown;
     const read = active;
     const fromLive = read === null ? [] : lit;
@@ -334,6 +418,9 @@ export function createChart(
   }
 
   function describe() {
+    // The value of a focused slider is read out at every change, which a live chart would never end.
+    if (current.play && active === null && document.activeElement === root)
+      return;
     // A chart keeps its tab stop while it loads, so focus is not thrown back to the page.
     const readable = current.count > 0;
     root.style.setProperty(
@@ -353,7 +440,7 @@ export function createChart(
       "aria-busy": current.loading ? "true" : undefined,
       tabindex: readable ? "0" : undefined,
       "aria-valuemin": readable ? String(scene?.first ?? 0) : undefined,
-      "aria-valuemax": readable ? String(current.count - 1) : undefined,
+      "aria-valuemax": readable ? String(lastIndex()) : undefined,
     };
     const at = active ?? standing();
     values["aria-valuenow"] = readable ? String(at) : undefined;
@@ -368,9 +455,12 @@ export function createChart(
     message.toggleAttribute("data-center", current.fits === "center");
   }
 
+  const lastIndex = () =>
+    Math.min(current.count - 1, scene?.last ?? current.count - 1);
+
   /** Where a reading by key starts: where the last one was, or the newest point. */
   function standing() {
-    const last = current.count - 1;
+    const last = lastIndex();
     return Math.max(
       scene?.first ?? 0,
       Math.min(last, place ?? current.start ?? last),
@@ -570,7 +660,7 @@ export function createChart(
       index === null ||
       current.loading ||
       index < (scene?.first ?? 0) ||
-      index >= current.count
+      index > lastIndex()
         ? null
         : index;
     if (next === null) hideTip();
@@ -583,9 +673,14 @@ export function createChart(
       if (active !== next) return;
     }
     if (next !== null) {
+      stop();
       if (withTip) showTip(next);
       else hideTip();
-    }
+    } else if (waiting) {
+      const chart = waiting;
+      waiting = undefined;
+      update(chart);
+    } else roll();
   }
 
   const peers = options.group;
@@ -727,7 +822,7 @@ export function createChart(
     if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
       return;
     const first = scene?.first ?? 0;
-    const last = current.count - 1;
+    const last = lastIndex();
     const from = active ?? standing();
     const row = scene?.row ?? 1;
     // Down goes to the next row of a list or a calendar. Along an axis it lowers, as in any slider.
@@ -821,26 +916,35 @@ export function createChart(
     }
   });
 
+  function update(next: Chart) {
+    if (isDestroyed) return;
+    waiting = undefined;
+    // Points of a live chart leave at one end and come at the other, so while one is read all stay.
+    if (current.play && next.play && next.count && !next.loading)
+      if (active !== null) {
+        waiting = next;
+        return;
+      } else place = null;
+    const before = chartHeight(current, width || guess);
+    const own = chartHeight(next, width || guess);
+    const hadNone = current.loading || current.count === 0;
+    current = next;
+    if (active !== null && (active >= next.count || next.loading)) drop();
+    // The listener may have destroyed the chart.
+    if (isDestroyed) return;
+    describe();
+    // A box that keeps its height sends no new measure, so a chart of another height asks for it.
+    if (own !== before) spare = root.clientHeight || spare;
+    height = next.grows && spare > own ? spare : own;
+    list();
+    draw(true);
+    settle();
+    if (hadNone) join();
+    tellPeers();
+  }
+
   return {
-    update(next) {
-      if (isDestroyed) return;
-      const before = chartHeight(current, width || guess);
-      const own = chartHeight(next, width || guess);
-      const hadNone = current.loading || current.count === 0;
-      current = next;
-      if (active !== null && (active >= next.count || next.loading)) drop();
-      // The listener may have destroyed the chart.
-      if (isDestroyed) return;
-      describe();
-      // A box that keeps its height sends no new measure, so a chart of another height asks for it.
-      if (own !== before) spare = root.clientHeight || spare;
-      height = next.grows && spare > own ? spare : own;
-      list();
-      draw(true);
-      settle();
-      if (hadNone) join();
-      tellPeers();
-    },
+    update,
     read(index) {
       if (isDestroyed) return;
       mouse = null;
@@ -859,6 +963,8 @@ export function createChart(
       end();
       if (active !== null) drop();
       view.cancelAnimationFrame(frame);
+      stop();
+      watcher?.disconnect();
       listeners.abort();
       unobserve();
       if (peers) {

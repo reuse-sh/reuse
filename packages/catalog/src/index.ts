@@ -1420,6 +1420,11 @@ export const libraries: Library[] = [
         "packages/charts/src/chart.test.ts",
       ],
       [
+        "Move only while it is watched",
+        "A live chart draws no frame off screen, in a hidden tab, when paused or while it is read. New values wait for the reading to end. With reduced motion it steps once a second.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
         "Read a page together",
         "Charts that share a group show the same point at once, and one tooltip lists the values of all of them.",
         "packages/charts/src/chart.test.ts",
@@ -1446,6 +1451,10 @@ export const libraries: Library[] = [
       [
         "lineChart({ label, labels, values | series, fill?, step?, fit?, now?, range?, band?, goal?, events?, peak?, previous? })",
         "A value over time. now turns what follows into a forecast, range draws its likely spread, and goal with split colors the line above and below it. fit starts the axis at the data instead of zero, and previous draws the period before.",
+      ],
+      [
+        "liveChart({ label, times, values | series, seconds?, gap?, fill?, fit?, goal?, paused?, clock? })",
+        "A value as it happens. times holds the milliseconds of each point, seconds is how much of them is in view, and gap is the silence in seconds that breaks the line, five usual pauses by default. Hand over a new chart for every value.",
       ],
       [
         "barChart({ label, labels, values | series, form?, highlight?, goal?, track?, unit? })",
@@ -1515,6 +1524,7 @@ export const libraries: Library[] = [
       "Give a series a color by what it means and keep it across charts. Use quiet for context and for what is left over.",
       "Set --re-chart-surface to the color behind the chart when it is not on a ChartCard, because pale tints are mixed with it.",
       "Pass null for a missing value and 0 only for a real zero.",
+      "Keep the last few hundred points of a live feed and drop the rest. Beside a live chart put a pause button, because it moves on its own.",
       "Do not put more than four lines or six parts in one chart. Group the rest into one quiet series.",
     ],
     pages: [
@@ -1582,6 +1592,12 @@ export const libraries: Library[] = [
             title: "Trends",
             lead: "How a value changes over time, from thirty days of one number to five articles trading places.",
             build: "charts of how values change over time",
+          },
+          {
+            path: "examples/live",
+            title: "Live",
+            lead: "A line that moves with the clock while values keep coming. Point at it and it holds still until you leave.",
+            build: "a chart that moves as values come in",
           },
           {
             path: "examples/forecasts",

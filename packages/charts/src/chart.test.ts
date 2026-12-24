@@ -8,6 +8,7 @@ import {
   donutChart,
   gaugeChart,
   lineChart,
+  liveChart,
 } from "./index.js";
 
 type Entry = {
@@ -67,6 +68,15 @@ globalThis.ResizeObserver = class {
   }
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+
+let isSeen: (seen: boolean) => void = () => {};
+globalThis.IntersectionObserver = class {
+  constructor(notify: (entries: { isIntersecting: boolean }[]) => void) {
+    isSeen = (seen) => notify([{ isIntersecting: seen }]);
+  }
+  observe() {}
+  disconnect() {}
+} as unknown as typeof IntersectionObserver;
 
 function host(content = "<p>Before</p>") {
   const root = document.createElement("div");
@@ -699,5 +709,130 @@ describe("createChart", () => {
     press(root, "Home");
     chart.update(line([1, 2, 3]));
     expect(root.outerHTML).toBe(before);
+  });
+});
+
+describe("a chart that moves with the clock", () => {
+  const live = (values: number[], more = {}) =>
+    liveChart({
+      label: "Requests",
+      // A server clock far from the one of the page.
+      times: values.map((_, index) => 1_800_000_000_000 + index * 1000),
+      values,
+      seconds: 10,
+      gap: 60,
+      ...more,
+    });
+  const run = (ms: number) => {
+    for (let passed = 0; passed < ms; passed += 20) advance(20);
+  };
+
+  it("moves on its own, and only while someone can see it", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    const first = path(root);
+    run(400);
+    expect(path(root)).not.toBe(first);
+    isSeen(false);
+    expect(frames).toHaveLength(0);
+    isSeen(true);
+    expect(frames).toHaveLength(1);
+    chart.update(live([1, 5, 3], { paused: true }));
+    run(2000);
+    expect(frames).toHaveLength(0);
+    chart.update(live([1, 5, 3]));
+    expect(frames).toHaveLength(1);
+    chart.destroy();
+    expect(frames).toHaveLength(0);
+    expect(root.innerHTML).toBe("<p>Before</p>");
+  });
+
+  it("stands still while it is read and then takes the data that came", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    run(100);
+    chart.read(1);
+    run(40);
+    const held = path(root);
+    // The oldest point is gone, so every other one has another index.
+    chart.update(
+      liveChart({
+        label: "Requests",
+        times: [1, 2, 3].map((index) => 1_800_000_000_000 + index * 1000),
+        values: [5, 3, 9],
+        seconds: 10,
+      }),
+    );
+    run(3000);
+    expect(path(root)).toBe(held);
+    expect(frames).toHaveLength(0);
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 5");
+    chart.read(null);
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 9");
+    run(2000);
+    expect(path(root)).not.toBe(held);
+    chart.destroy();
+  });
+
+  it("reads no point that a pause keeps out of the picture", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3], { paused: true }));
+    resize(300);
+    chart.update(live([1, 5, 3, 900], { paused: true }));
+    press(root, "End");
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 3");
+    expect(root.getAttribute("aria-valuemax")).toBe("2");
+    chart.read(3);
+    expect(tip(root)).toBeNull();
+    chart.destroy();
+  });
+
+  it("leaves a focused slider quiet after Escape", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    root.focus();
+    press(root, "ArrowLeft");
+    press(root, "ArrowLeft");
+    press(root, "Escape");
+    const said = root.getAttribute("aria-valuetext");
+    chart.update(live([1, 5, 3, 7]));
+    expect(root.getAttribute("aria-valuetext")).toBe(said);
+    press(root, "ArrowRight");
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 7");
+    chart.destroy();
+  });
+
+  it("steps by the second under reduced motion", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    reduced = true;
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    const first = path(root);
+    now += 900;
+    vi.advanceTimersByTime(900);
+    expect(path(root)).toBe(first);
+    now += 100;
+    vi.advanceTimersByTime(100);
+    expect(path(root)).not.toBe(first);
+    expect(frames).toHaveLength(0);
+    chart.destroy();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("gives way to a chart of another kind and comes back", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    chart.update(line([1, 2, 3], { height: 160 }));
+    run(1000);
+    expect(frames).toHaveLength(0);
+    chart.update(live([1, 5, 3]));
+    expect(frames).toHaveLength(1);
+    chart.destroy();
   });
 });

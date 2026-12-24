@@ -33,7 +33,6 @@ const balance = series(30, (index) =>
   Math.round(100 + 34 * Math.sin(index / 4.2) + (noise() - 0.5) * 22),
 );
 const month = days("2026-11-24", 30);
-const _short = balance.findIndex((value, index) => index > 0 && value < 100);
 const split = lineChart({
   label: "Tickets solved",
   labels: month,
@@ -46,8 +45,6 @@ const december = days("2026-12-01", 31);
 const allowed = 3600;
 const byNewYear = 3930;
 const spent = 90 + 19 * 128;
-// The forecast is a straight line from today to the end of the month.
-const _passes = 19 + Math.ceil((11 * (allowed - spent)) / (byNewYear - spent));
 const budget = areaChart({
   label: "Ad spending so far",
   labels: december,

@@ -189,6 +189,10 @@
 .re-chart-pill {
   fill: var(--re-chart-ink);
 }
+/* The last value of a feed that went silent. */
+.re-chart-pill-quiet {
+  fill: var(--re-chart-muted);
+}
 .re-chart-ahead {
   stroke-dasharray: 1 4;
 }

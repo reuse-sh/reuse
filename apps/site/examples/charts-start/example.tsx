@@ -14,7 +14,6 @@ const sales = series(31, (index) =>
   Math.round(3100 * Math.max(0, Math.sin((index / 30) * Math.PI)) ** 1.35),
 );
 const clock = times(6, 31, 30);
-const _peak = Math.max(...sales);
 const salesChart = lineChart({
   label: "Sales",
   labels: clock,

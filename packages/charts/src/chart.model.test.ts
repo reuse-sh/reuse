@@ -5,6 +5,7 @@ import {
   type Chart,
   createChart,
   lineChart,
+  liveChart,
   renderChart,
   renderLegend,
 } from "./index.js";
@@ -195,4 +196,153 @@ function world(): World {
 
 it("keeps one reading and an honest drawing through every order of events", async () => {
   expect(await explore(world, 3)).toMatchObject({ ok: true });
+}, 60_000);
+
+/** A live chart beside a plain one of its group. Data comes, the page scrolls, and a reader comes and goes. */
+function liveWorld(): World {
+  let now = 0;
+  let head = 3;
+  let paused = false;
+  let isSeen = true;
+  let isGone = false;
+  let frames = new Map<number, FrameRequestCallback>();
+  let ids = 0;
+  let see = (_seen: boolean) => {};
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => {
+    frames.set(++ids, frame);
+    return ids;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(notify: IntersectionObserverCallback) {
+        see = (isIntersecting) =>
+          notify(
+            [{ isIntersecting } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe() {}
+      disconnect() {
+        see = () => {};
+      }
+    },
+  );
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  document.body.innerHTML = "<div>Own</div><div></div>";
+  const [root, beside] = Array.from(document.querySelectorAll("div"));
+  for (const node of [root, beside])
+    node.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 300, height: 160 }) as DOMRect;
+  const before = root.outerHTML;
+  // The last three points, so the oldest leaves whenever one comes. The value names its point.
+  const feed = () =>
+    liveChart({
+      label: "Feed",
+      times: [2, 1, 0].map((back) => (head - back) * 1000),
+      values: [2, 1, 0].map((back) => 100 + head - back),
+      seconds: 10,
+      gap: 600,
+      paused,
+    });
+  let read: number | null = null;
+  let said = "";
+  const live = createChart(root, feed(), {
+    group: "live",
+    onRead: (index) => {
+      read = index;
+      said = "";
+    },
+  });
+  const plain = createChart(beside, long, { group: "live" });
+  resize(300);
+  const hand = () => {
+    live.update(feed());
+  };
+  const point = (type: string, target: Element, clientX = 290) => {
+    const event = new MouseEvent(type, { clientX, clientY: 40, bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: "mouse" });
+    target.dispatchEvent(event);
+  };
+  const isMoving = () =>
+    [...frames.values()].length > 0 && !isGone && read === null;
+  return {
+    steps: {
+      "a value comes": () => {
+        head += 1;
+        hand();
+      },
+      "pause or go on": () => {
+        paused = !paused;
+        hand();
+      },
+      "a frame": () => {
+        now += 16;
+        const due = [...frames.values()];
+        frames = new Map();
+        for (const frame of due) frame(now);
+      },
+      "a long sleep": () => {
+        now += 5000;
+      },
+      "in or out of view": () => {
+        isSeen = !isSeen;
+        see(isSeen);
+      },
+      "mouse on it": () => point("pointermove", root),
+      "mouse leaves": () => point("pointerleave", root),
+      "mouse on the other": () => point("pointermove", beside, 4),
+      "mouse leaves the other": () => point("pointerleave", beside),
+      destroy: () => {
+        isGone = true;
+        live.destroy();
+      },
+    },
+    checks: {
+      "it moves in view, and holds while read, out of view or gone": () => {
+        if (frames.size > 1) return false;
+        if (isGone || read !== null || !isSeen) return frames.size === 0;
+        return paused || isMoving();
+      },
+      "a reading keeps its value whatever comes": () => {
+        if (read === null || isGone) return true;
+        const text = root.getAttribute("aria-valuetext") ?? "";
+        if (!said) said = text;
+        return (
+          said === text && root.getAttribute("aria-valuenow") === `${read}`
+        );
+      },
+      "after a reading it has the newest value": () =>
+        isGone ||
+        paused ||
+        read !== null ||
+        root.getAttribute("aria-valuetext")?.endsWith(`Feed ${100 + head}`) ===
+          true,
+      "it leaves the markup it found": () =>
+        !isGone || root.outerHTML === before,
+    },
+    fingerprint: () =>
+      [
+        paused,
+        isSeen,
+        isGone,
+        read,
+        frames.size,
+        root.getAttribute("aria-valuetext"),
+        root.innerHTML,
+      ].join("|"),
+    home: () => read === null,
+    teardown: () => {
+      live.destroy();
+      plain.destroy();
+      document.body.replaceChildren();
+      vi.restoreAllMocks();
+    },
+  };
+}
+
+it("moves, waits and catches up through every order of events", async () => {
+  expect(await explore(liveWorld, 3)).toMatchObject({ ok: true });
 }, 60_000);

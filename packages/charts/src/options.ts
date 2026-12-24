@@ -97,7 +97,9 @@ export function base(options: ChartOptions) {
   };
 }
 
-export function seriesOf(options: TimeOptions): ResolvedSeries[] {
+export function seriesOf(
+  options: Omit<TimeOptions, "labels"> & { labels: readonly unknown[] },
+): ResolvedSeries[] {
   const { labels, values, series } = options;
   const single = !series || series.length === 1;
   return (series ?? [{ name: options.label, values: values ?? [] }]).map(

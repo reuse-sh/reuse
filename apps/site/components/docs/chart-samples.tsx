@@ -10,6 +10,7 @@ import {
   gaugeChart,
   goalChart,
   lineChart,
+  liveChart,
   radarChart,
   rangeChart,
   rankChart,
@@ -44,12 +45,21 @@ const parts = [
   { name: "Email", value: 64 },
 ];
 const height = 132;
+const liveFrom = Date.UTC(2026, 11, 24, 14, 3);
 
 const samples: Record<string, Parameters<typeof Chart>[0]["chart"]> = {
   Line: lineChart({
     label: "Visitors",
     labels: days("2026-12-01", 23),
     values: wave(23, 300, 620, 160),
+    height,
+  }),
+  "Live line": liveChart({
+    label: "Requests per second",
+    times: series(60, (index) => liveFrom + index * 1000),
+    values: wave(60, 90, 150, 70),
+    seconds: 45,
+    paused: true,
     height,
   }),
   Bars: barChart({

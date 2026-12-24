@@ -13,6 +13,7 @@ export { CHART_COLORS, type ChartColor } from "./color.js";
 export { type FunnelOptions, funnelChart } from "./funnel.js";
 export { type LegendItem, renderLegend } from "./legend.js";
 export { type LineOptions, lineChart } from "./line.js";
+export { type LiveOptions, liveChart } from "./live.js";
 export type {
   ChartItem,
   ChartOptions,

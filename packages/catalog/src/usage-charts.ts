@@ -597,6 +597,74 @@ const channels = createChart(document.querySelector("#channels"), lineChart({
     integration:
       "The axis starts at zero, so a small change looks small. Pass fit: true when only the change matters, such as a rate that stays near 90%. The shade is then left out, because its height would mean nothing.",
   }),
+  "charts/examples/live": recipe("live", {
+    usage:
+      "Keep the last points with the time each was measured, and hand over a new chart when one comes. Between values the chart moves on its own.",
+    react: `"use client";
+
+import { liveChart } from "@reuse-sh/charts";
+import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { useEffect, useState } from "react";
+
+export function Requests() {
+  const [points, setPoints] = useState<{ time: number; value: number }[]>([]);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    const source = new EventSource("/api/requests");
+    source.onmessage = (event) => {
+      const point = { time: Date.now(), value: Number(event.data) };
+      setPoints((points) => [...points.slice(-299), point]);
+    };
+    return () => source.close();
+  }, []);
+
+  return (
+    <ChartCard title="Requests per second">
+      <Chart
+        chart={liveChart({
+          label: "Requests per second",
+          times: points.map((point) => point.time),
+          values: points.map((point) => point.value),
+          seconds: 60,
+          paused,
+          empty: "Waiting for the first value",
+        })}
+      />
+      <button type="button" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button>
+    </ChartCard>
+  );
+}`,
+    markup: `<div id="requests"></div>
+<button id="pause" type="button">Pause</button>`,
+    script: `import { createChart, liveChart } from "@reuse-sh/charts";
+
+let points = [];
+let paused = false;
+const chart = () => liveChart({
+  label: "Requests per second",
+  times: points.map((point) => point.time),
+  values: points.map((point) => point.value),
+  seconds: 60,
+  paused,
+  empty: "Waiting for the first value",
+});
+const requests = createChart(document.querySelector("#requests"), chart());
+const source = new EventSource("/api/requests");
+source.onmessage = (event) => {
+  points = [...points.slice(-299), { time: Date.now(), value: Number(event.data) }];
+  requests.update(chart());
+};
+const pause = document.querySelector("#pause");
+pause.onclick = () => {
+  paused = !paused;
+  pause.textContent = paused ? "Resume" : "Pause";
+  requests.update(chart());
+};`,
+    cleanup: "source.close();\npause.onclick = null;\nrequests.destroy();",
+    integration:
+      "times are milliseconds, oldest first, and may come from the server's clock. Keep enough points for the time in view and drop the rest. When nothing comes for longer than gap, the line breaks and the wait is dotted, so a dead feed never looks like a steady value. null breaks the line at once.",
+  }),
   "charts/examples/forecasts": recipe("forecasts", {
     usage:
       "now is the last real point. The line after it is dotted, and range draws how far the forecast may be off.",

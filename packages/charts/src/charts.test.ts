@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Moment } from "./chart.js";
 import {
   areaChart,
   barChart,
@@ -11,6 +12,7 @@ import {
   gaugeChart,
   goalChart,
   lineChart,
+  liveChart,
   radarChart,
   rangeChart,
   rankChart,
@@ -23,6 +25,7 @@ import {
   swarmChart,
   zoneChart,
 } from "./index.js";
+import type { Mark } from "./marks.js";
 
 type Numbers = readonly number[];
 const label = "Sales";
@@ -58,6 +61,13 @@ const builders: Record<string, (values: Numbers) => Chart> = {
     }),
   step: (values) =>
     lineChart({ label, labels: names(values), values, step: true }),
+  live: (values) =>
+    liveChart({
+      label,
+      times: values.map((_, index) => index * 1000),
+      values,
+      goal: { value: 3 },
+    }),
   bars: (values) => barChart({ label, labels: names(values), values }),
   stack: (values) =>
     barChart({ label, labels: names(values), series: halves(values) }),
@@ -1166,5 +1176,158 @@ describe("axis labels", () => {
         expect(from, `at ${width}`).toBeGreaterThan(texts[index].to);
       });
     }
+  });
+});
+
+describe("a live line", () => {
+  type Frame = Moment & {
+    edge: number;
+    end: number;
+    heads: readonly (number | null)[];
+  };
+  const paths = (moment: Moment) => {
+    const found: { d: string; className: unknown }[] = [];
+    const walk = (marks: readonly Mark[]) => {
+      for (const [, { d, class: className }, content] of marks) {
+        if (d) found.push({ d: String(d), className });
+        if (Array.isArray(content)) walk(content);
+      }
+    };
+    walk(moment.scene.marks);
+    return found;
+  };
+  const lines = (moment: Moment) =>
+    paths(moment).filter(({ d, className }) => !/Z$/.test(d) && !className);
+  /** Draws a chart frame by frame from one time to another. */
+  const roll = (
+    chart: ReturnType<typeof liveChart>,
+    from: number,
+    to: number,
+    before?: Moment,
+  ) => {
+    let moment = before;
+    for (let now = from; now <= to; now += 16)
+      moment = chart.play?.(moment, now, 400, 160, "live", false);
+    return moment as Frame;
+  };
+  const start = 1_800_000_000_000;
+
+  it("keeps the line inside its plot through any feed", () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      let state = seed * 7919;
+      const next = () => {
+        state = (state * 16807) % 2147483647;
+        return state / 2147483647;
+      };
+      const times: number[] = [];
+      const values: (number | null)[] = [];
+      let now = 0;
+      let seconds = 10;
+      let paused = false;
+      let moment: Moment | undefined;
+      for (let frame = 0; frame < 200; frame += 1) {
+        now += next() < 0.02 ? next() * 20_000 : 16;
+        if (next() < 0.1) {
+          times.push(Math.max(times.at(-1) ?? 0, start + now - next() * 40));
+          values.push(next() < 0.1 ? null : (next() - 0.3) * 10 ** (seed % 5));
+        }
+        if (next() < 0.02) paused = !paused;
+        if (next() < 0.02) seconds = seconds === 10 ? 120 : 10;
+        const chart = liveChart({
+          label: "Feed",
+          times: [...times],
+          values: [...values],
+          seconds,
+          paused,
+          fit: seed % 2 === 0,
+        });
+        moment = chart.play?.(moment, now, 400, 160, "live", false);
+        const { end } = moment as Frame;
+        const outside = paths(moment as Moment).filter(({ d }) => {
+          const numbers = d.match(/-?[\d.]+|NaN|Infinity/g)?.map(Number) ?? [];
+          return (
+            !d.includes("H") &&
+            !numbers.every((value, at) =>
+              at % 2
+                ? value > 13.9 && value < 134.1
+                : value > -0.1 && value < end + 0.1,
+            )
+          );
+        });
+        if (outside.length)
+          expect(outside, `seed ${seed}, frame ${frame}`).toEqual([]);
+      }
+    }
+  });
+
+  it("eases a new value in from where the line ends, also when it comes early", () => {
+    for (const early of [-30, 0, 400]) {
+      const feed = (values: number[]) =>
+        liveChart({
+          label: "Feed",
+          times: values.map((_, index) =>
+            index === 2 ? start + 2000 + early : start + index * 1000,
+          ),
+          values,
+          seconds: 10,
+          gap: 5,
+        });
+      const before = roll(feed([10, 20]), 1000, 2000);
+      const after = roll(feed([10, 20, 80]), 2001, 2001, before);
+      expect(after.heads[0]).toBeCloseTo(20, 0);
+      expect(roll(feed([10, 20, 80]), 2017, 4500, after).heads[0]).toBeCloseTo(
+        80,
+        5,
+      );
+    }
+  });
+
+  it("breaks after a silence and never draws one as a value", () => {
+    const chart = liveChart({
+      label: "Feed",
+      times: [0, 1, 2, 7, 8].map((second) => start + second * 1000),
+      values: [1, 2, 3, 4, 5],
+      seconds: 20,
+      gap: 3,
+    });
+    expect(lines(roll(chart, 0, 0))).toHaveLength(2);
+    // Without a gap the usual pause of the feed decides, however much time is in view.
+    const usual = liveChart({
+      label: "Feed",
+      times: [0, 1, 2, 3, 12, 13].map((second) => start + second * 1000),
+      values: [1, 2, 3, 4, 5, 6],
+      seconds: 600,
+    });
+    expect(lines(roll(usual, 0, 0))).toHaveLength(2);
+    const held = roll(chart, 0, 2900);
+    expect(paths(held).some(({ className }) => className)).toBe(false);
+    const silent = roll(chart, 2916, 4000, held);
+    expect(
+      paths(silent).filter(({ className }) => className === "re-chart-ahead"),
+    ).toHaveLength(1);
+    const missing = liveChart({
+      label: "Feed",
+      times: [0, 1, 2].map((second) => start + second * 1000),
+      values: [1, 2, null],
+    });
+    expect(roll(missing, 0, 0).heads).toEqual([null]);
+  });
+
+  it("holds a paused picture whatever comes, and rests", () => {
+    const feed = (values: number[], paused: boolean) =>
+      liveChart({
+        label: "Feed",
+        times: values.map((_, index) => start + index * 1000),
+        values,
+        paused,
+      });
+    const before = roll(feed([1, 2, 3], false), 0, 480);
+    const held = roll(feed([1, 2, 3], true), 496, 3000, before);
+    expect(held.rests).toBe(true);
+    const more = roll(feed([1, 2, 3, 9, 9], true), 3016, 5000, held);
+    expect(paths(more)).toEqual(paths(held));
+    expect(roll(feed([1, 2, 3, 9, 9], false), 5016, 9000, more).heads[0]).toBe(
+      9,
+    );
   });
 });

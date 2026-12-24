@@ -378,7 +378,7 @@ export function axisPill(
 }
 
 /** A narrower plot gives its whole width to the data. The tooltip still says every value. */
-const AXIS_FROM = 240;
+export const AXIS_FROM = 240;
 
 export interface Frame {
   /** Right edge of the plot, before the value labels. */
