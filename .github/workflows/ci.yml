@@ -6,20 +6,30 @@ on:
 permissions:
   contents: read
 
+env:
+  TURBO_CACHE: local:rw
+
 jobs:
   shard:
-    runs-on: ${{ matrix.runner }}
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.1-resolute
-      options: --ipc=host
-    timeout-minutes: 30
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.container && fromJSON('{"image":"mcr.microsoft.com/playwright:v1.66.1-resolute","options":"--ipc=host"}') || null }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
-    env:
-      TURBO_CACHE: local:rw
+        include:
+          - { name: chromium 1, browser: chromium-headless-shell, grep: 'packages|chromium-', of: 3, n: 0, workers: 3 }
+          - { name: chromium 2, browser: chromium-headless-shell, grep: 'packages|chromium-', of: 3, n: 1, workers: 3 }
+          - { name: chromium 3, browser: chromium-headless-shell, grep: 'packages|chromium-', of: 3, n: 2, workers: 3 }
+          - { name: firefox 1, browser: firefox, grep: 'firefox', of: 2, n: 0, workers: 3 }
+          - { name: firefox 2, browser: firefox, grep: 'firefox', of: 2, n: 1, workers: 3 }
+          - { name: webkit 1, container: true, grep: 'webkit', of: 4, n: 0, workers: 1 }
+          - { name: webkit 2, container: true, grep: 'webkit', of: 4, n: 1, workers: 1 }
+          - { name: webkit 3, container: true, grep: 'webkit', of: 4, n: 2, workers: 1 }
+          - { name: webkit 4, container: true, grep: 'webkit', of: 4, n: 3, workers: 1 }
+          - { name: site 1, browser: chromium-headless-shell, grep: 'site', of: 2, n: 0, workers: 3 }
+          - { name: site 2, browser: chromium-headless-shell, grep: 'site', of: 2, n: 1, workers: 3 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -28,25 +38,30 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - if: matrix.browser
+        run: pnpm exec playwright install ${{ matrix.browser }}
+      - if: matrix.grep != 'site'
+        run: |
+          echo "REUSE_NO_SITE=1" >> "$GITHUB_ENV"
+          pnpm build --filter='./packages/*'
+      - if: matrix.grep == 'site'
+        run: pnpm build
       - run: |
-          chown "$(id -u):$(id -g)" /github/home
-          nproc
-          pnpm exec playwright test --list --grep-invert @timing | grep "›" | awk 'NR%8==${{ matrix.shard }}' > list.txt
-          PLAYWRIGHT_JSON_OUTPUT_NAME=report.json pnpm exec playwright test --test-list list.txt --reporter=json,github,list
+          if [ -d /github/home ]; then chown "$(id -u):$(id -g)" /github/home; fi
+          pnpm exec playwright test --list --grep-invert @timing | grep "›" | grep -E "^ *\[(${{ matrix.grep }})" | awk 'NR%${{ matrix.of }}==${{ matrix.n }}' > list.txt
+          wc -l list.txt
+          PLAYWRIGHT_JSON_OUTPUT_NAME=report.json pnpm exec playwright test --test-list list.txt --workers=${{ matrix.workers }} --reporter=json,github,list
       - if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: report-${{ matrix.runner }}-${{ matrix.shard }}
+          name: report-${{ matrix.name }}
           path: report.json
   timing:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-resolute
       options: --ipc=host
-    timeout-minutes: 30
-    env:
-      TURBO_CACHE: local:rw
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
