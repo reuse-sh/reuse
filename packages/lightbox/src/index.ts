@@ -516,8 +516,8 @@ type Session = {
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
-    half: number;
-    reducedMotion?: boolean;
+    paged?: boolean;
+    reducedMotion: boolean;
     buzzed?: boolean;
     samples: Sample[];
   };
@@ -864,6 +864,7 @@ const FLICK_SPEED = 0.4;
 const FLICK_STRETCH = 50;
 const FLICK_TIME = 200;
 const TURN_DISTANCE = 20;
+const PAGE_DISTANCE = 30;
 const SPEED_WINDOW = 80;
 const GLIDE_TIME = 180;
 const GLIDE_DURATION = 400;
@@ -879,6 +880,19 @@ const LANDING_HANDOFF = 0.7;
 const MAX_THUMB_RATIO = 3;
 
 type Pinned = { index: number; zoom: Zoom; left: boolean; right: boolean };
+
+function within(
+  box: Pick<DOMRect, "left" | "top" | "right" | "bottom"> | undefined,
+  { x, y }: Point,
+) {
+  return (
+    box !== undefined &&
+    x >= box.left &&
+    x <= box.right &&
+    y >= box.top &&
+    y <= box.bottom
+  );
+}
 
 // A node from another document's window fails instanceof against this window's classes.
 function isNode(value: unknown): value is Node {
@@ -993,19 +1007,6 @@ function matches(element: Element, selector: string) {
 
 function distance(points: Point[]) {
   return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-}
-
-function within(
-  box: Pick<DOMRect, "left" | "top" | "right" | "bottom"> | undefined,
-  { x, y }: Point,
-) {
-  return (
-    box !== undefined &&
-    x >= box.left &&
-    x <= box.right &&
-    y >= box.top &&
-    y <= box.bottom
-  );
 }
 
 function midpoint(points: Point[]): Point {
@@ -1332,8 +1333,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (s.dialog.dataset.chrome !== model.chrome)
       s.dialog.dataset.chrome = model.chrome;
     if (state.chrome === model.chrome) return;
-    if (notify) publish({ chrome: model.chrome });
-    else updateState({ chrome: model.chrome });
+    (notify ? publish : updateState)({ chrome: model.chrome });
   }
 
   function chromeInput(s: Session, input: ChromeInput, notify = true) {
@@ -1492,7 +1492,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       x: (inset.right - inset.left) / 2,
       y: inset.bottom / 2,
     };
-    const left = rect.left + inset.left;
+    const { left } = s.box;
     const right = rect.right - inset.right;
     const bottom = rect.top + s.box.height;
     let top = 0;
@@ -2165,21 +2165,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       // An image tile shows the photo alone, any other tile the whole picture.
       const margins = tile.localName === "img" && marginsOf(state.index);
       const shown = (margins ? photoSize : imageSize)(state.index, s);
-      const placed =
+      const placed: Size & Partial<Rect> =
         style.objectFit === "contain"
           ? contain(shown, rect, 0)
           : cover(shown, rect, {
               x: Number.isFinite(positions[0]) ? positions[0] : 0.5,
               y: Number.isFinite(positions[1]) ? positions[1] : 0.5,
             });
-      let left =
-        "left" in placed && typeof placed.left === "number"
-          ? placed.left
-          : (rect.width - placed.width) / 2;
-      let top =
-        "top" in placed && typeof placed.top === "number"
-          ? placed.top
-          : (rect.height - placed.height) / 2;
+      let {
+        left = (rect.width - placed.width) / 2,
+        top = (rect.height - placed.height) / 2,
+      } = placed;
       const crop = { ...placed };
       if (margins) {
         left -= margins.left * placed.width;
@@ -2259,26 +2255,24 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       }
       return true;
     };
-    let frameTarget: Keyframe = {
-      transform: clipped.transform,
-      clipPath: clipped.clipPath,
-    };
+    const shapeOnly = ({ transform, clipPath }: Keyframe): Keyframe => ({
+      transform,
+      clipPath,
+    });
+    let frameTarget = shapeOnly(clipped);
     let frameDestination = clipped;
     return Promise.all([
       animate(
         s,
         entry.frame,
-        [{ transform: live.transform, clipPath: live.clipPath }, frameTarget],
+        [shapeOnly(live), frameTarget],
         duration,
         ease,
         (now) => {
           if (!followOrigin(now)) return undefined;
           if (frameDestination !== frame) {
             frameDestination = frame;
-            frameTarget = {
-              transform: frame.transform,
-              clipPath: frame.clipPath,
-            };
+            frameTarget = shapeOnly(frame);
           }
           return frameTarget;
         },
@@ -2907,6 +2901,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session !== s || state.index === index || state.isClosing) return;
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
+    // A press held through a change of photo cannot turn into a dismissal of the new one.
+    if (s.gesture) s.gesture.paged = true;
     s.backdrop.style.opacity = "";
     const old = s.loaded.get(state.index);
     if (old) {
@@ -3724,7 +3720,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     dy: number,
     gesture: NonNullable<Session["gesture"]>,
   ) {
-    const progress = clamp(Math.abs(dy) / gesture.half, 0, 1);
+    const progress = clamp(Math.abs(dy) / (s.box.height / 2), 0, 1);
     const frame = s.loaded.get(state.index)?.frame;
     const { scale, x, y } = state.zoom;
     const shrink = gesture.reducedMotion ? 1 : 1 - progress * 0.25;
@@ -3949,7 +3945,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         moved: false,
         touch: s.gesture?.touch ?? true,
         pinched: false,
-        half: 1,
+        reducedMotion: prefersReducedMotion(s),
         samples,
       };
       return s.gesture;
@@ -3968,7 +3964,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             ))
         )
           return;
-        if (s.wheelTimer !== undefined) {
+        if (s.wheelTimer) {
           clearTimeout(s.wheelTimer);
           s.wheelTimer = undefined;
           publish({});
@@ -3978,6 +3974,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         const sample = pointerSample(event);
         s.pointers.set(event.pointerId, sample);
         const gesture = startGesture([sample]);
+        // A press that catches the strip between two photos only pages.
+        gesture.paged = !isSettled(s);
         gesture.touch = event.pointerType !== "mouse";
         gesture.mouseOnPhoto =
           !gesture.touch &&
@@ -4039,16 +4037,24 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         } else {
           const horizontal = Math.abs(dx);
           const vertical = Math.abs(dy);
+          gesture.paged ||= horizontal > PAGE_DISTANCE;
           if (
             !pinching &&
             gesture.zoom.scale <= 1 &&
             !gesture.pinched &&
-            !gesture.axis &&
+            // The first pixels of a vertical drag can go sideways, so a drag that has not paged far
+            // still turns once it is clearly vertical.
+            (!gesture.axis ||
+              (gesture.axis === "x" &&
+                !gesture.paged &&
+                vertical > 2 * horizontal)) &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
-            (gesture.touch
+            (gesture.touch || gesture.axis
               ? Math.hypot(dx, dy) >= 10
               : gesture.mouseOnPhoto && Math.max(horizontal, vertical) >= 5)
           ) {
+            // The strip gives back the pixels it moved sideways, which the photo carries now.
+            if (gesture.axis) s.carousel.goTo(state.index, "instant");
             const range = panRange(
               gesture.zoom.scale,
               fit(state.index, s),
@@ -4066,19 +4072,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
-            if (gesture.axis === "y") {
-              gesture.half = s.box.height / 2;
-              gesture.reducedMotion = prefersReducedMotion(s);
-              setPhase(s, "dragging");
-            }
+            if (gesture.axis === "y") setPhase(s, "dragging");
           }
           if (
             gesture.zoom.scale > 1 ||
             gesture.pinched ||
             gesture.axis === "pan"
           ) {
-            if (gesture.moved && !s.dialog.dataset.panning)
-              s.dialog.dataset.panning = "true";
+            if (gesture.moved) s.dialog.dataset.panning ||= "true";
             updateState({
               zoom: elasticZoom(
                 {
@@ -4128,20 +4129,25 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           ...sample,
           y: Math.abs(sample.y - gesture.start.y),
         }));
-        // A hand slows down before it lets go, so the fastest stretch shortly before the release
-        // tells a flick, not the speed at the release.
-        const recent = samples.filter(
-          (sample) => sample.time > end.time - FLICK_TIME,
-        );
         const out = Math.abs(end.y - gesture.start.y);
+        const since = end.time - FLICK_TIME;
+        const turned = (from: number) =>
+          samples.some(
+            (sample) => sample.time > from && sample.y - out > TURN_DISTANCE,
+          );
         s.gesture = undefined;
         if (
           released &&
-          !recent.some((sample) => sample.y - out > TURN_DISTANCE) &&
+          !turned(since) &&
           (out > DISMISS_DISTANCE ||
-            recent.some(
+            // A hand slows down before it lets go, so the fastest stretch shortly before the
+            // release tells a flick, not the speed at the release. A jerk out and back can look
+            // like one across its peak.
+            samples.some(
               (sample) =>
-                velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED,
+                sample.time > since &&
+                velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED &&
+                !turned(sample.time - SPEED_WINDOW),
             ))
         ) {
           void close();
@@ -4918,8 +4924,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             "fullscreen",
             strings.fullscreenEnter,
             () => {
-              if (doc.fullscreenElement === stage)
-                void doc.exitFullscreen().catch(() => {});
+              if (doc.fullscreenElement === stage) leaveFullscreen(s);
               else void stage.requestFullscreen().catch(() => {});
             },
             toolbarEnd,
