@@ -502,7 +502,7 @@ export const libraries: Library[] = [
       ],
       [
         "Hold hover while the strip moves",
-        "Slides ignore hover during a fast swipe or wheel scroll and respond again once it slows down.",
+        "Slides ignore hover during a mouse drag until the release, and during a fast swipe or wheel scroll until it slows down.",
         "tests/browser/carousel-motion.spec.ts",
       ],
       [

@@ -19,8 +19,7 @@ function fixture(widths = [100, 100, 100], width = 100, rtl = false, gap = 0) {
   const sizes = new WeakMap<Element, number>();
   const widthOf = (element: Element) =>
     sizes.get(element) ??
-    Number.parseFloat((element as HTMLElement).style.flexBasis) ??
-    0;
+    (Number.parseFloat((element as HTMLElement).style.flexBasis) || 0);
   for (const [index, size] of widths.entries()) {
     const slide = document.createElement("div");
     slide.dataset.carouselSlide = "";

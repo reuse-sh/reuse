@@ -32,9 +32,7 @@
   scale: var(--re-carousel-press-scale);
 }
 
-/* The slide a mouse drag holds shows its grabbing cursor, over the cursors of its content. */
-.re-carousel[data-re-scrolling]:not([data-re-dragging]) > .re-carousel__slide,
-.re-carousel[data-re-scrolling][data-re-dragging] > .re-carousel__slide > * {
+.re-carousel[data-re-scrolling] > .re-carousel__slide {
   pointer-events: none;
 }
 
