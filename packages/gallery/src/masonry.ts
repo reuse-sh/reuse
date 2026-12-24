@@ -22,6 +22,26 @@ interface Owned {
   wroteMargin?: string;
 }
 
+/** What the last placement found, to tell whether a load changed any of it. */
+interface Found {
+  above: string;
+  items: Map<HTMLElement, { box: DOMRect; below: string; attributes: string }>;
+}
+
+function attributesOf(element: Element): string {
+  return Array.from(
+    element.attributes,
+    ({ name, value }) => `${name}=${value}`,
+  ).join("|");
+}
+
+/** The attributes of an element and everything it is inside of. */
+function attributesAbove(element: Element | null): string {
+  return element
+    ? `${attributesOf(element)}/${attributesAbove(element.parentElement)}`
+    : "";
+}
+
 function spanOf(value: string): number {
   const match = /span\s+(\d+)/.exec(value);
   return match ? Number(match[1]) : 1;
@@ -81,7 +101,11 @@ export function createMasonry(container: HTMLElement): Masonry {
   };
   const owned = new Map<HTMLElement, Owned>();
   const observed = new Set<HTMLElement>();
+  // Unset without pictures, or when lanes of different widths gave an item
+  // more than one size.
+  let found: Found | undefined;
   let frame = 0;
+  let resized = false;
   let destroyed = false;
 
   const own = (item: HTMLElement) => {
@@ -127,8 +151,33 @@ export function createMasonry(container: HTMLElement): Masonry {
     }
   }
 
+  // The fallback's own styles hide a new span or margin from the computed
+  // ones, so any attribute that changed counts as one.
+  const look = (item: HTMLElement, box = item.getBoundingClientRect()) => ({
+    box,
+    below: view.getComputedStyle(item).marginBottom,
+    attributes: attributesOf(item),
+  });
+
+  const isUnchanged = () => {
+    if (!found || found.above !== attributesAbove(container)) return false;
+    for (const [item, before] of found.items) {
+      const now = look(item);
+      // Equal lanes, and so their items, still differ by a rounding step.
+      if (
+        Math.abs(now.box.width - before.box.width) > 1 / 32 ||
+        Math.abs(now.box.height - before.box.height) > 1 / 32 ||
+        now.below !== before.below ||
+        now.attributes !== before.attributes
+      )
+        return false;
+    }
+    return true;
+  };
+
   const place = () => {
     if (destroyed) return;
+    found = undefined;
     for (const item of [...owned.keys()]) {
       if (item.parentElement !== container) release(item);
     }
@@ -229,10 +278,16 @@ export function createMasonry(container: HTMLElement): Masonry {
     // Tracks that differ by a layout rounding step are equal lanes.
     const even = tracks.every((track) => Math.abs(track - tracks[0]) <= 1 / 32);
     const sizes = items.map(() => [] as number[]);
-    const outer = (item: HTMLElement, index: number) =>
-      item.getBoundingClientRect().height +
-      authored[index].margin +
-      (Number.parseFloat(view.getComputedStyle(item).marginBottom) || 0);
+    const measured = new Map<HTMLElement, DOMRect>();
+    const outer = (item: HTMLElement, index: number) => {
+      const box = item.getBoundingClientRect();
+      measured.set(item, box);
+      return (
+        box.height +
+        authored[index].margin +
+        (Number.parseFloat(view.getComputedStyle(item).marginBottom) || 0)
+      );
+    };
     // Measured with every lane holding an item, as the widths were read:
     // equal lanes once, in place; lanes of different widths once per lane,
     // each pass turning every item one lane further round, so each item is
@@ -286,18 +341,31 @@ export function createMasonry(container: HTMLElement): Masonry {
     } else {
       container.setAttribute("style", heldStyle);
     }
+    // Only a picture's load reads this, so items without one skip its cost.
+    if (even && container.querySelector("img")) {
+      found = {
+        above: attributesAbove(container),
+        items: new Map(
+          children.map((child) => [child, look(child, measured.get(child))]),
+        ),
+      };
+    }
     mutation?.takeRecords();
   };
 
   // A width change places in its own frame; an item that changes size places
   // on the next frame, where items that change in one frame share one
-  // placement. A picture's load schedules from its own task, so the placement
-  // lands before the frame that would show the taller item paints.
+  // placement. A picture's load, or its failure, which shows the alt text,
+  // schedules from its own task, so the placement lands in the next frame,
+  // mostly the first to show the taller item. A picture that loads into the
+  // room its size attributes keep changes nothing around it, so its load
+  // places nothing.
   const schedule = () => {
     if (frame) return;
     frame = view.requestAnimationFrame(() => {
       frame = 0;
-      place();
+      if (resized || !isUnchanged()) place();
+      resized = false;
     });
   };
   const resize = observeLayout(
@@ -305,7 +373,10 @@ export function createMasonry(container: HTMLElement): Masonry {
     container,
     () => container.clientWidth,
     place,
-    schedule,
+    () => {
+      resized = true;
+      schedule();
+    },
   );
   // Hiding, showing or re-spanning an item changes its size, which the resize
   // observer reports; only items coming and going need watching here.
@@ -320,6 +391,7 @@ export function createMasonry(container: HTMLElement): Masonry {
   place();
   mutation?.observe(container, { childList: true });
   container.addEventListener("load", onLoad, true);
+  container.addEventListener("error", onLoad, true);
   container.addEventListener("loadedmetadata", onLoad, true);
 
   return {
@@ -334,6 +406,7 @@ export function createMasonry(container: HTMLElement): Masonry {
       resize?.disconnect();
       mutation?.disconnect();
       container.removeEventListener("load", onLoad, true);
+      container.removeEventListener("error", onLoad, true);
       container.removeEventListener("loadedmetadata", onLoad, true);
       for (const item of [...owned.keys()]) release(item);
       observed.clear();

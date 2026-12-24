@@ -119,10 +119,7 @@ const defaultStrings: LightboxStrings = {
 };
 
 export type LightboxSlotName =
-  | "toolbarStart"
-  | "toolbarEnd"
-  | "footer"
-  | "aside";
+  "toolbarStart" | "toolbarEnd" | "footer" | "aside";
 
 export type LightboxSlot<Item extends LightboxItem = LightboxItem> = (context: {
   lightbox: Lightbox<Item>;
@@ -480,6 +477,7 @@ type Session = {
   counters: HTMLSpanElement[];
   counterText: string;
   status: HTMLDivElement;
+  statusFrame?: number;
   caption: HTMLParagraphElement;
   captionText: string | (() => Node);
   captionShown: string | (() => Node);
@@ -498,7 +496,7 @@ type Session = {
   thumbs: HTMLButtonElement[];
   makeSlide: () => HTMLDivElement;
   makeThumbs: (strings: LightboxStrings) => void;
-  pointers: Map<number, Point>;
+  pointers: Map<number, Sample>;
   box: Rect;
   area: Area;
   /** Where a photo more than twice as tall as wide rests: inside the box, clear of the toolbar and the side arrows. */
@@ -514,10 +512,12 @@ type Session = {
     focus: Point;
     moved: boolean;
     touch: boolean;
+    mouseOnPhoto?: boolean;
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
-    half: number;
+    paged?: boolean;
+    reducedMotion: boolean;
     buzzed?: boolean;
     samples: Sample[];
   };
@@ -860,7 +860,11 @@ const NUDGE_DURATION = 220;
 const DOUBLE_TAP_TIME = 300;
 const DOUBLE_TAP_DISTANCE = 30;
 const DISMISS_DISTANCE = 120;
-const DISMISS_SPEED = 0.5;
+const FLICK_SPEED = 0.4;
+const FLICK_STRETCH = 50;
+const FLICK_TIME = 200;
+const TURN_DISTANCE = 20;
+const PAGE_DISTANCE = 30;
 const SPEED_WINDOW = 80;
 const GLIDE_TIME = 180;
 const GLIDE_DURATION = 400;
@@ -876,6 +880,19 @@ const LANDING_HANDOFF = 0.7;
 const MAX_THUMB_RATIO = 3;
 
 type Pinned = { index: number; zoom: Zoom; left: boolean; right: boolean };
+
+function within(
+  box: Pick<DOMRect, "left" | "top" | "right" | "bottom"> | undefined,
+  { x, y }: Point,
+) {
+  return (
+    box !== undefined &&
+    x >= box.left &&
+    x <= box.right &&
+    y >= box.top &&
+    y <= box.bottom
+  );
+}
 
 // A node from another document's window fails instanceof against this window's classes.
 function isNode(value: unknown): value is Node {
@@ -967,13 +984,17 @@ function milliseconds(value: string, fallback: number) {
     : number * 1000;
 }
 
-function releaseVelocity(samples: Sample[], time: number, at: Point): Point {
-  const first = samples.find((sample) => sample.time >= time - SPEED_WINDOW);
-  if (!first || time - first.time <= 0) return { x: 0, y: 0 };
-  return {
-    x: (at.x - first.x) / (time - first.time),
-    y: (at.y - first.y) / (time - first.time),
-  };
+function pointerSample(event: PointerEvent): Sample {
+  return { time: event.timeStamp, x: event.clientX, y: event.clientY };
+}
+
+// The mean speed over the window that ends at a sample. A stretch shorter than `shortest`
+// counts as that long, so two events a few milliseconds apart are not a fast move.
+function velocity(samples: Sample[], at: Sample, shortest = 0): Point {
+  const first =
+    samples.find((sample) => sample.time >= at.time - SPEED_WINDOW) ?? at;
+  const elapsed = Math.max(at.time - first.time, shortest) || Infinity;
+  return { x: (at.x - first.x) / elapsed, y: (at.y - first.y) / elapsed };
 }
 
 function matches(element: Element, selector: string) {
@@ -1255,10 +1276,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session === s) publish({ isPlaying: on });
     else updateState({ isPlaying: on });
     if (!button) return;
-    button.setAttribute(
-      "aria-label",
-      on ? s.strings.slideshowStop : s.strings.slideshowStart,
-    );
+    setLabel(button, on ? s.strings.slideshowStop : s.strings.slideshowStart);
     showStateIcon(button, "slideshow", "slideshowPause", on);
   }
 
@@ -1315,8 +1333,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (s.dialog.dataset.chrome !== model.chrome)
       s.dialog.dataset.chrome = model.chrome;
     if (state.chrome === model.chrome) return;
-    if (notify) publish({ chrome: model.chrome });
-    else updateState({ chrome: model.chrome });
+    (notify ? publish : updateState)({ chrome: model.chrome });
   }
 
   function chromeInput(s: Session, input: ChromeInput, notify = true) {
@@ -1475,7 +1492,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       x: (inset.right - inset.left) / 2,
       y: inset.bottom / 2,
     };
-    const left = rect.left + inset.left;
+    const { left } = s.box;
     const right = rect.right - inset.right;
     const bottom = rect.top + s.box.height;
     let top = 0;
@@ -1505,10 +1522,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
   }
 
-  function view(s: Session): Size {
-    return s.box;
-  }
-
   function area(s: Session, scale: number): Area {
     return scale > 1 ? s.area : room(state.index, s);
   }
@@ -1532,7 +1545,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   function filling(aspect: number, s: Session): Size {
-    const { width, height } = view(s);
+    const { width, height } = s.box;
     return {
       width: Math.max(width, height * aspect),
       height: Math.max(height, width / aspect),
@@ -1573,7 +1586,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     for (const image of [s.loaded.get(index)?.image, tileImage(index)])
       if (image?.naturalWidth && image.naturalHeight)
         return filling(image.naturalWidth / image.naturalHeight, s);
-    return view(s);
+    return s.box;
   }
 
   function framed(index: number, s: Session) {
@@ -1584,7 +1597,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   function room(index: number, s: Session): Area {
-    return framed(index, s) ? s.window : view(s);
+    return framed(index, s) ? s.window : s.box;
   }
 
   function spacing(index: number, s: Session) {
@@ -1706,10 +1719,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
     s.viewport.style.touchAction = state.zoom.scale > 1 ? "none" : "pan-x";
     const out = range.tap < 1 ? state.zoom.scale >= 1 : state.zoom.scale > 1;
-    zoomButton?.setAttribute(
-      "aria-label",
-      out ? s.strings.zoomOut : s.strings.zoomIn,
-    );
+    setLabel(zoomButton, out ? s.strings.zoomOut : s.strings.zoomIn);
     zoomButton?.setAttribute("aria-pressed", String(state.zoom.scale > 1));
     if (zoomButton) showStateIcon(zoomButton, "zoom", "zoomOut", out);
     s.dialog.dataset.zoomed = String(state.zoom.scale > 1);
@@ -1746,6 +1756,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function hideOrigin(s: Session) {
     restoreOrigin(s);
+    if (items[state.index]?.type === "iframe") return;
     const origin = originOf(state.index);
     if (!origin?.isConnected) return;
     s.hiddenOrigin = { element: origin, visibility: origin.style.visibility };
@@ -2091,7 +2102,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const size = fit(state.index, s);
     const duration = flightDuration(s, closing);
     const ease = s.timing.ease;
-    if (prefersReducedMotion(s))
+    if (item.type === "iframe" || prefersReducedMotion(s))
       return animate(
         s,
         entry.frame,
@@ -2149,21 +2160,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       // An image tile shows the photo alone, any other tile the whole picture.
       const margins = tile.localName === "img" && marginsOf(state.index);
       const shown = (margins ? photoSize : imageSize)(state.index, s);
-      const placed =
+      const placed: Size & Partial<Rect> =
         style.objectFit === "contain"
           ? contain(shown, rect, 0)
           : cover(shown, rect, {
               x: Number.isFinite(positions[0]) ? positions[0] : 0.5,
               y: Number.isFinite(positions[1]) ? positions[1] : 0.5,
             });
-      let left =
-        "left" in placed && typeof placed.left === "number"
-          ? placed.left
-          : (rect.width - placed.width) / 2;
-      let top =
-        "top" in placed && typeof placed.top === "number"
-          ? placed.top
-          : (rect.height - placed.height) / 2;
+      let {
+        left = (rect.width - placed.width) / 2,
+        top = (rect.height - placed.height) / 2,
+      } = placed;
       const crop = { ...placed };
       if (margins) {
         left -= margins.left * placed.width;
@@ -2243,26 +2250,24 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       }
       return true;
     };
-    let frameTarget: Keyframe = {
-      transform: clipped.transform,
-      clipPath: clipped.clipPath,
-    };
+    const shapeOnly = ({ transform, clipPath }: Keyframe): Keyframe => ({
+      transform,
+      clipPath,
+    });
+    let frameTarget = shapeOnly(clipped);
     let frameDestination = clipped;
     return Promise.all([
       animate(
         s,
         entry.frame,
-        [{ transform: live.transform, clipPath: live.clipPath }, frameTarget],
+        [shapeOnly(live), frameTarget],
         duration,
         ease,
         (now) => {
           if (!followOrigin(now)) return undefined;
           if (frameDestination !== frame) {
             frameDestination = frame;
-            frameTarget = {
-              transform: frame.transform,
-              clipPath: frame.clipPath,
-            };
+            frameTarget = shapeOnly(frame);
           }
           return frameTarget;
         },
@@ -2367,6 +2372,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       });
     }
     applyZoom(s);
+  }
+
+  function queueResize(s: Session) {
+    s.resizeFrame ??= s.dialog.ownerDocument.defaultView?.requestAnimationFrame(
+      () => resized(s),
+    );
   }
 
   // A footer slot that changes height keeps a flight or a page in progress running.
@@ -2481,12 +2492,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
   }
 
+  function setLabel(element: Element | null | undefined, label: string) {
+    element?.setAttribute("aria-label", label);
+  }
+
   function spin(s: Session, frame: HTMLElement) {
     const doc = s.dialog.ownerDocument;
     const status = doc.createElement("span");
     status.className = "re-lightbox-loading";
     status.setAttribute("role", "status");
-    status.setAttribute("aria-label", s.strings.loading);
+    setLabel(status, s.strings.loading);
     const canvas = doc.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     status.append(canvas);
@@ -2502,11 +2517,15 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   // A player mounts in its own layer above the poster, which stays under it.
-  function mountMedia(s: Session, index: number, entry: LoadedSlide) {
+  function mountMedia(s: Session, index: number, opening?: boolean) {
+    const entry = s.loaded.get(index);
+    if (!entry) return;
+    // The tile's crop ends with the flight, so content beside the photo is not cut.
+    if (opening) entry.frame.style.clipPath = "";
     const media = entry.media;
     const item = items[index];
-    if (!media || media.mounted || session !== s || item.type === undefined)
-      return;
+    if (!media || session !== s || item.type === undefined) return;
+    if (media.mounted) return media.mounted.resume?.();
     const doc = s.dialog.ownerDocument;
     const holder = doc.createElement("div");
     holder.className = "re-lightbox-media";
@@ -2597,7 +2616,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       frame.className = "re-lightbox-frame";
       const image = doc.createElement("img");
       image.className = "re-lightbox-image";
-      image.alt = item.alt || "";
+      image.alt = (item.type !== "video" && item.alt) || "";
       image.draggable = false;
       image.decoding = "async";
       if (item.type !== undefined) {
@@ -2606,7 +2625,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         );
         if (!content) continue;
         frame.dataset.media = content.type;
-        const poster = previewOf(index);
+        const poster = item.type === "iframe" ? undefined : previewOf(index);
         if (poster) image.src = poster;
         frame.append(image);
         s.slides[index].append(frame);
@@ -2624,7 +2643,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.loaded.set(index, entry);
         // A poster flies open like a photo, and its player mounts once the flight lands.
         if (!(s.flying && index === state.index && poster))
-          mountMedia(s, index, entry);
+          mountMedia(s, index);
         continue;
       }
       let alive = true;
@@ -2873,10 +2892,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
-  function activeChanged(s: Session, index: number, report = true) {
+  function activeChanged(s: Session, index: number, scrubbing?: boolean) {
     if (session !== s || state.index === index || state.isClosing) return;
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
+    // A press held through a change of photo cannot turn into a dismissal of the new one.
+    if (s.gesture) s.gesture.paged = true;
     s.backdrop.style.opacity = "";
     const old = s.loaded.get(state.index);
     if (old) {
@@ -2893,26 +2914,31 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.paged = true;
     publish({ index, zoom: restZoom(s, index) });
     update(s, forward ? 1 : -1);
-    arrived(s, index, report);
+    arrived(s, index, scrubbing);
   }
 
-  function arrived(s: Session, index: number, report = true) {
-    const entry = s.loaded.get(index);
-    if (entry?.media?.mounted) entry.media.mounted.resume?.();
-    else if (entry) mountMedia(s, index, entry);
+  function arrived(s: Session, index: number, scrubbing?: boolean) {
+    mountMedia(s, index);
     holdForMedia(s);
     restartSlideshow(s);
-    if (report) announce(s, index);
+    if (!scrubbing) announce(s, index);
   }
 
-  function announce(s: Session, index: number) {
-    s.reported = index;
+  function announce(s: Session, index: number, opening?: boolean) {
+    if (
+      session !== s ||
+      state.isClosing ||
+      (opening && (s.flying || s.scrubbing || s.status.textContent))
+    )
+      return;
+    if (!opening) s.reported = index;
+    const item = items[index];
     s.status.textContent = s.strings.slide(
       index,
       items.length,
-      items[index]?.caption || undefined,
+      item?.caption?.trim() || item?.alt?.trim() || undefined,
     );
-    emit("change", s);
+    if (!opening) emit("change", s);
   }
 
   function showCaption(s: Session, item: LightboxItem, direction: 1 | -1 | 0) {
@@ -3118,7 +3144,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (s.marked === undefined) {
       for (const [index, slide] of s.slides.entries()) {
         mark(index, index === state.index);
-        slide.setAttribute("aria-label", s.strings.slide(index, items.length));
+        setLabel(slide, s.strings.slide(index, items.length));
       }
     } else if (s.marked !== state.index) {
       mark(s.marked, false);
@@ -3139,25 +3165,30 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.roving = index;
   }
 
-  function inRoom(s: Session, x: number, y: number) {
+  // The room the thumbnails, the panel and the theme keep beside the photo.
+  function inRoom(s: Session, point: Point) {
     const rect = s.viewport.getBoundingClientRect();
     return (
-      x < rect.left + s.room.left ||
-      x > rect.right - s.room.right ||
-      y > rect.bottom - s.room.bottom
+      overThumbnails(s, point) ||
+      point.x < rect.left + s.room.left ||
+      point.x > rect.right - s.room.right ||
+      point.y > rect.bottom - s.room.bottom
     );
   }
 
-  function overThumbnails(s: Session, x: number, y: number) {
+  function overThumbnails(s: Session, point: Point) {
     const first = s.thumbs[0]?.getBoundingClientRect();
     const last = s.thumbs.at(-1)?.getBoundingClientRect();
     const strip = s.thumbStrip?.getBoundingClientRect();
     if (!first || !last || !strip?.width) return false;
-    return (
-      x >= Math.max(strip.left, Math.min(first.left, last.left)) &&
-      x <= Math.min(strip.right, Math.max(first.right, last.right)) &&
-      y >= Math.max(strip.top, Math.min(first.top, last.top)) &&
-      y <= Math.min(strip.bottom, Math.max(first.bottom, last.bottom))
+    return within(
+      {
+        left: Math.max(strip.left, Math.min(first.left, last.left)),
+        right: Math.min(strip.right, Math.max(first.right, last.right)),
+        top: Math.max(strip.top, Math.min(first.top, last.top)),
+        bottom: Math.min(strip.bottom, Math.max(first.bottom, last.bottom)),
+      },
+      point,
     );
   }
 
@@ -3224,7 +3255,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     clearStands(s);
     s.centeredThumb = index;
     quietly(() => {
-      activeChanged(s, index, false);
+      activeChanged(s, index, true);
       s.carousel.goTo(index, "instant");
     });
     trimSlides(s);
@@ -3245,8 +3276,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (!s.scrubbing) return;
     s.scrubbing = false;
     if (session !== s) return;
-    if (!state.isClosing && s.reported !== state.index)
-      announce(s, state.index);
+    announce(s, state.index, s.reported === state.index);
     rove(s, state.index);
     const thumb = s.thumbs[state.index];
     const active = s.dialog.ownerDocument.activeElement;
@@ -3306,10 +3336,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     clearTimeout(s.tapTimer);
     clearTimeout(s.scrubTimer);
     const win = s.dialog.ownerDocument.defaultView;
-    if (s.scrubFrame !== undefined) win?.cancelAnimationFrame(s.scrubFrame);
-    if (s.motion) win?.cancelAnimationFrame(s.motion.frame);
+    for (const frame of [
+      s.scrubFrame,
+      s.motion?.frame,
+      s.statusFrame,
+      s.resizeFrame,
+    ])
+      if (frame !== undefined) win?.cancelAnimationFrame(frame);
     s.motion = undefined;
-    if (s.resizeFrame !== undefined) win?.cancelAnimationFrame(s.resizeFrame);
     s.resizeFrame = undefined;
     finishFade(s, false);
     clearStands(s);
@@ -3675,11 +3709,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     applyZoom(s);
   }
 
-  function dismissDrag(s: Session, dx: number, dy: number, half: number) {
-    const progress = clamp(Math.abs(dy) / half, 0, 1);
+  function dismissDrag(
+    s: Session,
+    dx: number,
+    dy: number,
+    gesture: NonNullable<Session["gesture"]>,
+  ) {
+    const progress = clamp(Math.abs(dy) / (s.box.height / 2), 0, 1);
     const frame = s.loaded.get(state.index)?.frame;
     const { scale, x, y } = state.zoom;
-    const shrink = 1 - progress * 0.25;
+    const shrink = gesture.reducedMotion ? 1 : 1 - progress * 0.25;
     if (frame)
       frame.style.transform = `translate(${x * shrink + dx}px, ${y * shrink + dy}px) scale(${scale * shrink})`;
     s.backdrop.style.opacity = String(1 - progress);
@@ -3724,16 +3763,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s: Session,
     gesture: NonNullable<Session["gesture"]>,
     event: PointerEvent,
-    pinch: boolean,
-    pinched: boolean,
+    released: boolean,
   ) {
+    const pinched = gesture.pinched;
     const scale = state.zoom.scale;
     const { min, max } = limits(s);
-    if (pinched && scale < PINCH_CLOSE * min && event.type === "pointerup") {
+    if (pinched && scale < PINCH_CLOSE * min && released) {
       void close();
       if (state.isClosing || session !== s) return;
     }
-    const viewport = view(s);
+    const viewport = s.box;
     const reduced = prefersReducedMotion(s);
     let target: Zoom;
     if (scale < min)
@@ -3742,12 +3781,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       target = bound(s, zoomAround(state.zoom, max, gesture.focus));
     else {
       const speed =
-        pinch || reduced || event.type !== "pointerup" || gesture.axis === "x"
-          ? { x: 0, y: 0 }
-          : releaseVelocity(gesture.samples, event.timeStamp, {
-              x: event.clientX,
-              y: event.clientY,
-            });
+        reduced || !released || gesture.axis === "x"
+          ? identity
+          : velocity(gesture.samples, pointerSample(event));
       target = bound(s, {
         scale,
         x: state.zoom.x + speed.x * GLIDE_TIME,
@@ -3760,7 +3796,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         pinned &&
         gesture.touch &&
         !pinched &&
-        event.type === "pointerup" &&
+        released &&
         Math.abs(dx) > Math.abs(dy) &&
         Math.abs(dx) > viewport.width * EDGE_PAGE &&
         (dx < 0 ? pinned.right : pinned.left)
@@ -3813,10 +3849,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const image = s.loaded.get(state.index)?.image;
     const source = image?.currentSrc || image?.src;
     const size = photoSize(state.index, s);
+    const paint = (picture: CanvasImageSource, width: number, height: number) =>
+      new Promise<Blob>((resolve, reject) => {
+        const canvas = doc.createElement("canvas");
+        canvas.width = Math.round(width);
+        canvas.height = Math.round(height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No canvas");
+        context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
+          "image/png",
+        );
+      });
     const draw = async (file: Blob) => {
-      const canvas = doc.createElement("canvas");
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No canvas");
       if (file.type.split(";")[0].trim() === "image/svg+xml") {
         const url = win.URL.createObjectURL(file);
         try {
@@ -3826,40 +3872,23 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             svg.onerror = reject;
             svg.src = url;
           });
-          canvas.width = Math.round(size.width);
-          canvas.height = Math.round(size.height);
-          context.drawImage(svg, 0, 0, canvas.width, canvas.height);
+          return await paint(svg, size.width, size.height);
         } finally {
           win.URL.revokeObjectURL(url);
         }
-      } else {
-        const bitmap = await win.createImageBitmap(file);
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        context.drawImage(bitmap, 0, 0);
-        bitmap.close();
       }
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
-      );
+      const bitmap = await win.createImageBitmap(file);
+      const png = await paint(bitmap, bitmap.width, bitmap.height);
+      bitmap.close();
+      return png;
     };
     const shown = () => {
       if (!image?.complete || !image.naturalWidth) throw new Error("No image");
-      const canvas = doc.createElement("canvas");
       const svg = formatOf(source ?? "", doc.baseURI) === "svg";
-      canvas.width = Math.round(svg ? size.width : image.naturalWidth);
-      canvas.height = Math.round(svg ? size.height : image.naturalHeight);
-      canvas
-        .getContext("2d")
-        ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
+      return paint(
+        image,
+        svg ? size.width : image.naturalWidth,
+        svg ? size.height : image.naturalHeight,
       );
     };
     // Only a tainted canvas fetches the file, since a page's connect-src may refuse data: and blob:.
@@ -3886,20 +3915,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function installGestures(s: Session) {
     const signal = s.abort.signal;
-    const point = (event: PointerEvent): Point => ({
-      x: event.clientX,
-      y: event.clientY,
-    });
     const focus = (p: Point): Point => ({
       x: p.x - s.box.left - s.box.width / 2,
       y: p.y - s.box.top - s.box.height / 2,
     });
-    const resetGesture = () => {
+    const startGesture = (samples: Sample[]) => {
       const points = [...s.pointers.values()];
-      if (!points.length) {
-        s.gesture = undefined;
-        return;
-      }
       const range = panRange(
         state.zoom.scale,
         fit(state.index, s),
@@ -3919,9 +3940,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         moved: false,
         touch: s.gesture?.touch ?? true,
         pinched: false,
-        half: 1,
-        samples: [],
+        reducedMotion: prefersReducedMotion(s),
+        samples,
       };
+      return s.gesture;
     };
     s.viewport.addEventListener(
       "pointerdown",
@@ -3937,30 +3959,30 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             ))
         )
           return;
-        if (s.wheelTimer !== undefined) {
+        if (s.wheelTimer) {
           clearTimeout(s.wheelTimer);
           s.wheelTimer = undefined;
           publish({});
         }
         interruptImageMotion(s);
         if (!s.pointers.size) measure(s);
-        s.pointers.set(event.pointerId, point(event));
-        resetGesture();
-        if (s.gesture) {
-          s.gesture.touch = event.pointerType !== "mouse";
-          s.gesture.samples.push({
-            time: event.timeStamp,
-            x: event.clientX,
-            y: event.clientY,
-          });
-          const pinned = s.pinned;
-          if (
-            s.pointers.size === 1 &&
-            pinned?.index === state.index &&
-            sameZoom(pinned.zoom, state.zoom)
-          )
-            s.gesture.pinned = pinned;
-        }
+        const sample = pointerSample(event);
+        s.pointers.set(event.pointerId, sample);
+        const gesture = startGesture([sample]);
+        // A press that catches the strip between two photos only pages.
+        gesture.paged = !isSettled(s);
+        gesture.touch = event.pointerType !== "mouse";
+        gesture.mouseOnPhoto =
+          !gesture.touch &&
+          !items[state.index]?.type &&
+          event.target === s.loaded.get(state.index)?.image;
+        const pinned = s.pinned;
+        if (
+          s.pointers.size === 1 &&
+          pinned?.index === state.index &&
+          sameZoom(pinned.zoom, state.zoom)
+        )
+          gesture.pinned = pinned;
         if (s.pointers.size === 2) {
           clearTimeout(s.tapTimer);
           s.tapTimer = undefined;
@@ -3978,21 +4000,22 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       "pointermove",
       (event) => {
         if (!s.pointers.has(event.pointerId) || !s.gesture) return;
-        s.pointers.set(event.pointerId, point(event));
-        const points = [...s.pointers.values()];
+        const sample = pointerSample(event);
+        s.pointers.set(event.pointerId, sample);
+        const pinching = s.pointers.size > 1;
         const gesture = s.gesture;
-        const dx = event.clientX - gesture.start.x;
-        const dy = event.clientY - gesture.start.y;
-        if (Math.hypot(dx, dy) > 8 || points.length > 1) gesture.moved = true;
-        gesture.samples.push({
-          time: event.timeStamp,
-          x: event.clientX,
-          y: event.clientY,
-        });
-        while (gesture.samples[0].time < event.timeStamp - SPEED_WINDOW * 2)
+        const dx = sample.x - gesture.start.x;
+        const dy = sample.y - gesture.start.y;
+        if (Math.hypot(dx, dy) > 8 || pinching) gesture.moved = true;
+        gesture.samples.push(sample);
+        while (
+          gesture.samples[0].time <
+          sample.time - SPEED_WINDOW - FLICK_TIME
+        )
           gesture.samples.shift();
-        if (points.length > 1 && gesture.distance > 0) {
+        if (pinching && gesture.distance > 0) {
           event.preventDefault();
+          const points = [...s.pointers.values()];
           const middle = midpoint(points);
           const range = limits(s);
           const scale = clamp(
@@ -4007,43 +4030,51 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           updateState({ zoom });
           applyZoom(s, false);
         } else {
+          const horizontal = Math.abs(dx);
+          const vertical = Math.abs(dy);
+          gesture.paged ||= horizontal > PAGE_DISTANCE;
           if (
-            gesture.touch &&
-            points.length === 1 &&
+            !pinching &&
             gesture.zoom.scale <= 1 &&
             !gesture.pinched &&
-            !gesture.axis &&
-            Math.hypot(dx, dy) >= 10
+            // The first pixels of a vertical drag can go sideways, so a drag that has not paged far
+            // still turns once it is clearly vertical.
+            (!gesture.axis ||
+              (gesture.axis === "x" &&
+                !gesture.paged &&
+                vertical > 2 * horizontal)) &&
+            // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
+            (gesture.touch || gesture.axis
+              ? Math.hypot(dx, dy) >= 10
+              : gesture.mouseOnPhoto && Math.max(horizontal, vertical) >= 5)
           ) {
+            // The strip gives back the pixels it moved sideways, which the photo carries now.
+            if (gesture.axis) s.carousel.goTo(state.index, "instant");
             const range = panRange(
               gesture.zoom.scale,
               fit(state.index, s),
               area(s, gesture.zoom.scale),
             ).y;
             gesture.axis =
-              Math.abs(dy) <= Math.abs(dx)
+              vertical <= horizontal
                 ? "x"
                 : range.max - range.min > 1 &&
                     !(dy > 0 && gesture.zoom.y >= range.max - 0.5)
                   ? "pan"
                   : "y";
             if (gesture.axis !== "x") {
+              gesture.moved = true;
               s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
-            if (gesture.axis === "y") {
-              gesture.half = view(s).height / 2;
-              setPhase(s, "dragging");
-            }
+            if (gesture.axis === "y") setPhase(s, "dragging");
           }
           if (
             gesture.zoom.scale > 1 ||
             gesture.pinched ||
             gesture.axis === "pan"
           ) {
-            event.preventDefault();
-            if (gesture.moved && !s.dialog.dataset.panning)
-              s.dialog.dataset.panning = "true";
+            if (gesture.moved) s.dialog.dataset.panning ||= "true";
             updateState({
               zoom: elasticZoom(
                 {
@@ -4057,13 +4088,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             });
             applyZoom(s, false);
           } else if (gesture.axis === "y") {
-            event.preventDefault();
-            dismissDrag(s, dx, dy, gesture.half);
-            if (!gesture.buzzed && Math.abs(dy) > DISMISS_DISTANCE) {
+            dismissDrag(s, dx, dy, gesture);
+            if (
+              gesture.touch &&
+              !gesture.buzzed &&
+              vertical > DISMISS_DISTANCE
+            ) {
               gesture.buzzed = true;
               s.dialog.ownerDocument.defaultView?.navigator.vibrate?.(10);
             }
-          }
+          } else return;
+          event.preventDefault();
         }
       },
       { signal, passive: false },
@@ -4074,23 +4109,41 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         swapHeld(s);
     };
     const lift = (event: PointerEvent) => {
-      if (!s.pointers.has(event.pointerId)) return;
+      if (!s.pointers.delete(event.pointerId)) return;
       const gesture = s.gesture;
-      const hadPinch = s.pointers.size > 1;
-      s.pointers.delete(event.pointerId);
-      if (gesture?.moved) s.suppressClickUntil = Date.now() + 400;
       delete s.dialog.dataset.panning;
-      if (gesture?.axis === "y" && !hadPinch) {
+      if (!gesture) return;
+      if (gesture.moved) s.suppressClickUntil = Date.now() + 400;
+      const released = event.type === "pointerup";
+      if (gesture.axis === "y") {
         s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
-        const dy = event.clientY - gesture.start.y;
-        const speed = releaseVelocity(gesture.samples, event.timeStamp, {
-          x: event.clientX,
-          y: event.clientY,
-        }).y;
-        resetGesture();
+        const end = pointerSample(event);
+        gesture.samples.push(end);
+        // Distances from the start, so a drag taken back a little past it is no flick the other way.
+        const samples = gesture.samples.map((sample) => ({
+          ...sample,
+          y: Math.abs(sample.y - gesture.start.y),
+        }));
+        const out = Math.abs(end.y - gesture.start.y);
+        const since = end.time - FLICK_TIME;
+        const turned = (from: number) =>
+          samples.some(
+            (sample) => sample.time > from && sample.y - out > TURN_DISTANCE,
+          );
+        s.gesture = undefined;
         if (
-          event.type === "pointerup" &&
-          (Math.abs(dy) > DISMISS_DISTANCE || Math.abs(speed) > DISMISS_SPEED)
+          released &&
+          !turned(since) &&
+          (out > DISMISS_DISTANCE ||
+            // A hand slows down before it lets go, so the fastest stretch shortly before the
+            // release tells a flick, not the speed at the release. A jerk out and back can look
+            // like one across its peak.
+            samples.some(
+              (sample) =>
+                sample.time > since &&
+                velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED &&
+                !turned(sample.time - SPEED_WINDOW),
+            ))
         ) {
           void close();
           if (state.isClosing || session !== s) return;
@@ -4099,33 +4152,22 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         return;
       }
       if (
-        event.type === "pointerup" &&
-        gesture?.touch &&
+        released &&
+        gesture.touch &&
         !gesture.moved &&
-        !hadPinch &&
+        !s.pointers.size &&
         !gesture.pinched
       ) {
         const now = Date.now();
         s.suppressClickUntil = now + 400;
-        const current = point(event);
-        const box = photoRect(s);
-        const onPhoto =
-          box !== undefined &&
-          current.x >= box.left &&
-          current.x <= box.right &&
-          current.y >= box.top &&
-          current.y <= box.bottom;
+        const current = pointerSample(event);
+        const onPhoto = within(photoRect(s), current);
         const previous = s.lastTap;
         const pending = s.tapTimer !== undefined;
         clearTimeout(s.tapTimer);
         s.tapTimer = undefined;
         s.lastTap = undefined;
-        if (
-          !onPhoto &&
-          (overThumbnails(s, current.x, current.y) ||
-            inRoom(s, current.x, current.y))
-        )
-          return;
+        if (!onPhoto && inRoom(s, current)) return;
         const doubleTap =
           settings.imageClick !== "close" &&
           settings.doubleTapZoom !== false &&
@@ -4143,7 +4185,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           ) < DOUBLE_TAP_DISTANCE
         ) {
           toggleZoom(focus(current));
-          resetGesture();
+          s.gesture = undefined;
           return;
         } else {
           if (pending) chromeInput(s, { type: "tap" });
@@ -4158,21 +4200,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         }
       }
       if (s.pointers.size > 0) {
-        const focusPoint = gesture?.focus;
-        resetGesture();
-        if (s.gesture) {
-          s.gesture.moved = true;
-          s.gesture.pinched = true;
-          if (focusPoint) s.gesture.focus = focusPoint;
-        }
+        const remaining = startGesture([]);
+        remaining.moved = true;
+        remaining.pinched = true;
+        remaining.focus = gesture.focus;
         s.lastTap = undefined;
         return;
       }
-      if (gesture)
-        settle(s, gesture, event, hadPinch, hadPinch || gesture.pinched);
-      resetGesture();
-      if (gesture?.axis === "pan" && session === s) applyZoom(s, false);
-      if (hadPinch) s.lastTap = undefined;
+      settle(s, gesture, event, released);
+      s.gesture = undefined;
+      if (gesture.axis === "pan" && session === s) applyZoom(s, false);
     };
     s.dialog.ownerDocument.defaultView?.addEventListener("pointerup", release, {
       signal,
@@ -4225,25 +4262,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         )
           return;
         // A pan captures the pointer, which retargets its click to the viewport.
-        const box = photoRect(s);
-        const onPhoto =
-          target.closest(".re-lightbox-frame") !== null ||
-          (box !== undefined &&
-            event.clientX >= box.left &&
-            event.clientX <= box.right &&
-            event.clientY >= box.top &&
-            event.clientY <= box.bottom);
-        if (!onPhoto) {
-          if (
-            !overThumbnails(s, event.clientX, event.clientY) &&
-            !inRoom(s, event.clientX, event.clientY)
-          )
-            void close();
+        const point = { x: event.clientX, y: event.clientY };
+        if (
+          !target.closest(".re-lightbox-frame") &&
+          !within(photoRect(s), point)
+        ) {
+          if (!inRoom(s, point)) void close();
           return;
         }
         if (settings.imageClick === "close") void close();
         else if (settings.imageClick !== "none" && isSettled(s))
-          toggleZoom(focus({ x: event.clientX, y: event.clientY }));
+          toggleZoom(focus(point));
       },
       { signal },
     );
@@ -4285,7 +4314,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             event.deltaMode === 1
               ? 16
               : event.deltaMode === 2
-                ? view(s).height
+                ? s.box.height
                 : 1;
           updateState({
             zoom: bound(s, {
@@ -4465,10 +4494,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       s.aside = aside;
       s.dialog.dataset.aside = "";
     }
-    if (relayout) {
-      const win = s.dialog.ownerDocument.defaultView;
-      s.resizeFrame ??= win?.requestAnimationFrame(() => resized(s));
-    }
+    if (relayout) queueResize(s);
   }
 
   // A side column turns into the bottom strip below 720px, where the strip pages as a carousel.
@@ -4528,8 +4554,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       "fullscreenchange",
       () => {
         const full = doc.fullscreenElement === s.stage;
-        s.fullscreenButton?.setAttribute(
-          "aria-label",
+        setLabel(
+          s.fullscreenButton,
           full ? s.strings.fullscreenExit : s.strings.fullscreenEnter,
         );
         if (s.fullscreenButton)
@@ -4682,30 +4708,28 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const strings = { ...defaultStrings, ...settings.strings };
     s.strings = strings;
     const doc = s.dialog.ownerDocument;
-    const name = (selector: string, label: string) =>
-      s.stage.querySelector(selector)?.setAttribute("aria-label", label);
-    s.dialog.setAttribute("aria-label", strings.dialog);
-    s.viewport.setAttribute("aria-label", strings.dialog);
+    setLabel(s.dialog, strings.dialog);
+    setLabel(s.viewport, strings.dialog);
     s.carousel.setOptions({ strings: { carouselRole: strings.carouselRole } });
-    name(".re-lightbox-close", strings.close);
-    name(".re-lightbox-prev", strings.previous);
-    name(".re-lightbox-next", strings.next);
-    name(".re-lightbox-download", strings.download);
-    name(
-      ".re-lightbox-fullscreen",
+    setLabel(s.stage.querySelector(".re-lightbox-close"), strings.close);
+    setLabel(s.prev, strings.previous);
+    setLabel(s.next, strings.next);
+    setLabel(s.download, strings.download);
+    setLabel(
+      s.fullscreenButton,
       doc.fullscreenElement === s.stage
         ? strings.fullscreenExit
         : strings.fullscreenEnter,
     );
-    name(
-      ".re-lightbox-slideshow",
+    setLabel(
+      s.slideshowButton,
       s.slideshow ? strings.slideshowStop : strings.slideshowStart,
     );
-    s.thumbStrip?.setAttribute("aria-label", strings.thumbnails);
+    setLabel(s.thumbStrip, strings.thumbnails);
     for (const [index, thumb] of s.thumbs.entries())
-      thumb.setAttribute("aria-label", strings.thumbnail(index, items.length));
+      setLabel(thumb, strings.thumbnail(index, items.length));
     for (const node of s.stage.querySelectorAll(".re-lightbox-loading"))
-      node.setAttribute("aria-label", strings.loading);
+      setLabel(node, strings.loading);
     for (const node of s.stage.querySelectorAll(".re-lightbox-error p"))
       node.textContent = strings.error;
     for (const node of s.stage.querySelectorAll(".re-lightbox-retry"))
@@ -4816,7 +4840,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     dialog.className = ["re-lightbox", settings.className]
       .filter(Boolean)
       .join(" ");
-    dialog.setAttribute("aria-label", strings.dialog);
+    setLabel(dialog, strings.dialog);
     dialog.dataset.chrome = "shown";
     dialog.dataset.phase = "entering";
     if (settings.protect) dialog.dataset.protect = "";
@@ -4828,7 +4852,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const viewport = doc.createElement("div");
     viewport.className = "re-lightbox-viewport";
     viewport.tabIndex = 0;
-    viewport.setAttribute("aria-label", strings.dialog);
+    setLabel(viewport, strings.dialog);
     const makeSlide = () => {
       const slide = doc.createElement("div");
       slide.className = "re-lightbox-slide";
@@ -4864,7 +4888,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const element = doc.createElement(tag);
       if (tag === "button") element.setAttribute("type", "button");
       element.className = `re-lightbox-button re-lightbox-${name === "previous" ? "prev" : name}`;
-      element.setAttribute("aria-label", label);
+      setLabel(element, label);
       showControlIcon(element, name);
       if (action)
         element.addEventListener("click", action, { signal: abort.signal });
@@ -4895,8 +4919,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             "fullscreen",
             strings.fullscreenEnter,
             () => {
-              if (doc.fullscreenElement === stage)
-                void doc.exitFullscreen().catch(() => {});
+              if (doc.fullscreenElement === stage) leaveFullscreen(s);
               else void stage.requestFullscreen().catch(() => {});
             },
             toolbarEnd,
@@ -5023,7 +5046,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       thumbStrip = doc.createElement("div");
       thumbStrip.className = "re-lightbox-thumbnails";
       thumbStrip.setAttribute("role", "group");
-      thumbStrip.setAttribute("aria-label", strings.thumbnails);
+      setLabel(thumbStrip, strings.thumbnails);
       thumbRing = doc.createElement("span");
       thumbRing.className = "re-lightbox-thumbnail-ring";
       thumbRing.setAttribute("aria-hidden", "true");
@@ -5042,7 +5065,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               item.width > MAX_THUMB_RATIO * item.height
                 ? String(MAX_THUMB_RATIO)
                 : `${item.width} / ${item.height}`;
-          thumb.setAttribute("aria-label", labels.thumbnail(i, items.length));
+          setLabel(thumb, labels.thumbnail(i, items.length));
           const thumbnailSrc = item.thumbnailSrc || item.previewSrc;
           if (thumbnailSrc) {
             const image = doc.createElement("img");
@@ -5272,7 +5295,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           (state.zoom.scale > 1 || (pan[0] === 0 && tall(state.index, s)))
         ) {
           event.preventDefault();
-          panBy(s, pan[0] * view(s).width, pan[1] * view(s).height);
+          panBy(s, pan[0] * s.box.width, pan[1] * s.box.height);
         } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           const rtl =
@@ -5298,15 +5321,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       },
       { signal: abort.signal },
     );
-    doc.defaultView?.addEventListener(
-      "resize",
-      () => {
-        s.resizeFrame ??= doc.defaultView?.requestAnimationFrame(() =>
-          resized(s),
-        );
-      },
-      { signal: abort.signal },
-    );
+    doc.defaultView?.addEventListener("resize", () => queueResize(s), {
+      signal: abort.signal,
+    });
     viewport.addEventListener(
       "pointerdown",
       () => {
@@ -5435,12 +5452,15 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       if (session !== s || state.isClosing) return;
       s.flying = false;
       swapHeld(s);
-      const current = s.loaded.get(state.index);
-      // The tile's crop ends with the flight, so content beside the photo is not cut.
-      if (current) current.frame.style.clipPath = "";
-      if (current?.media?.mounted) current.media.mounted.resume?.();
-      else if (current) mountMedia(s, state.index, current);
+      mountMedia(s, state.index, true);
       if (s.phase === "opening") setPhase(s, "open");
+      // Give assistive technology a frame with an empty region, even when the flight is instant.
+      s.statusFrame = win?.requestAnimationFrame(() => {
+        s.statusFrame = win.requestAnimationFrame(() => {
+          s.statusFrame = undefined;
+          announce(s, state.index, true);
+        });
+      });
       emit("opened", s);
     });
   }
@@ -5673,13 +5693,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     });
     publish({ index: target, count: items.length });
     update(s);
-    if (arrowsBefore !== items.length > 1) {
-      const win = s.dialog.ownerDocument.defaultView;
-      s.resizeFrame ??= win?.requestAnimationFrame(() => resized(s));
-    }
+    if (arrowsBefore !== items.length > 1) queueResize(s);
     s.reported = target;
     if (!kept) arrived(s, target);
-    else if (changed) emit("change", s);
+    else if (changed) announce(s, target);
   }
 
   const controller: Lightbox<Item> = {

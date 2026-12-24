@@ -76,23 +76,45 @@ function cutoutClip(cutout: Cutout): string {
   return `path(evenodd, "M-10000 -10000H10000V10000H-10000Z${hole}")`;
 }
 
-function createMaskSlot(element: HTMLElement, property: string) {
-  const value = element.style.getPropertyValue(property);
-  const priority = element.style.getPropertyPriority(property);
-  const originalStyle = element.getAttribute("style");
-  const originalCssText = element.style.cssText;
-  return {
-    set(mask: string) {
-      element.style.setProperty(property, mask);
+interface Original {
+  value: string;
+  priority: string;
+  style: string | null;
+  cssText: string;
+  slots: Set<object>;
+}
+
+const originals = new WeakMap<HTMLElement, Original>();
+
+// An avatar that moves between groups is in both until the old one looks
+// again, so they share its original clip and the last to leave puts it back.
+function createClipSlot(element: HTMLElement) {
+  const original = originals.get(element) ?? {
+    value: element.style.getPropertyValue("clip-path"),
+    priority: element.style.getPropertyPriority("clip-path"),
+    style: element.getAttribute("style"),
+    cssText: element.style.cssText,
+    slots: new Set(),
+  };
+  originals.set(element, original);
+  const slot = {
+    set(clip: string) {
+      element.style.setProperty("clip-path", clip);
     },
     restore() {
-      if (value) element.style.setProperty(property, value, priority);
-      else element.style.removeProperty(property);
-      if (originalStyle !== null && element.style.cssText === originalCssText)
-        element.setAttribute("style", originalStyle);
+      original.slots.delete(slot);
+      if (original.slots.size > 0) return;
+      originals.delete(element);
+      const { value, priority, style, cssText } = original;
+      if (value) element.style.setProperty("clip-path", value, priority);
+      else element.style.removeProperty("clip-path");
+      if (style !== null && element.style.cssText === cssText)
+        element.setAttribute("style", style);
       else if (!element.style.length) element.removeAttribute("style");
     },
   };
+  original.slots.add(slot);
+  return slot;
 }
 
 function layoutPosition(element: HTMLElement) {
@@ -257,38 +279,118 @@ function boxRelativeTo(
     : null;
 }
 
+/** Measures one cutout and returns the write that applies it. */
+type Cut = () => (() => void) | undefined;
+
+// Every measurement comes before the first write: a write between two of them
+// lays the page out again for each.
+function cutTogether(cuts: Iterable<Cut>) {
+  const writes = Array.from(cuts, (cut) => cut());
+  for (const write of writes) write?.();
+}
+
+let created: Cut[] = [];
+
+// Cuts everything created in one task together, before anything paints.
+function cutSoon(cut: Cut) {
+  created.push(cut);
+  if (created.length > 1) return;
+  queueMicrotask(() => {
+    const cuts = created;
+    created = [];
+    cutTogether(cuts);
+  });
+}
+
+interface Watcher {
+  observe(element: Element, cut: Cut): void;
+  unobserve(element: Element, cut: Cut): void;
+}
+
+const watchers = new WeakMap<Document, Watcher>();
+
+// One resize observer and one resize listener per document, so a list that is
+// shown or resized at once is measured together. The last element to leave
+// takes both down. A frame keeps its window object when it navigates, so the
+// window cannot be the key.
+function watcherOf(view: Window & typeof globalThis): Watcher {
+  const { document } = view;
+  const existing = watchers.get(document);
+  if (existing) return existing;
+  const watched = new Map<Element, Set<Cut>>();
+  const cutAround = (elements: Iterable<Element>) =>
+    cutTogether(
+      new Set(
+        Array.from(elements).flatMap((element) => [
+          ...(watched.get(element) ?? []),
+        ]),
+      ),
+    );
+  const observer =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver((entries) =>
+          cutAround(entries.map((entry) => entry.target)),
+        )
+      : null;
+  const resize = () => cutAround(watched.keys());
+  const watcher: Watcher = {
+    observe(element, cut) {
+      const cuts = watched.get(element) ?? new Set();
+      watched.set(element, cuts.add(cut));
+      // Only a new observation reports, and a cut that joins needs a report to
+      // see what the page changed after it, before the frame paints.
+      observer?.unobserve(element);
+      observer?.observe(element);
+      // Last in line, so the page's own listeners move badges before the cut.
+      view.removeEventListener("resize", resize);
+      view.addEventListener("resize", resize);
+    },
+    unobserve(element, cut) {
+      const cuts = watched.get(element);
+      if (!cuts?.delete(cut) || cuts.size > 0) return;
+      watched.delete(element);
+      observer?.unobserve(element);
+      if (watched.size > 0) return;
+      observer?.disconnect();
+      view.removeEventListener("resize", resize);
+      watchers.delete(document);
+    },
+  };
+  watchers.set(document, watcher);
+  return watcher;
+}
+
 export function enhanceAvatar(root: HTMLElement) {
   const view = root.ownerDocument.defaultView;
   if (!view) throw new Error("The avatar must belong to a window.");
   const face = root.querySelector<HTMLElement>("[data-re-avatar-face]");
   const badge = root.querySelector<HTMLElement>("[data-re-avatar-badge]");
   const image = root.querySelector<HTMLImageElement>("img");
-  const badgeMask = face ? createMaskSlot(face, "clip-path") : null;
+  const badgeMask = face ? createClipSlot(face) : null;
   const originalImageStyle = image?.getAttribute("style") ?? null;
   let destroyed = false;
-  const refresh = () => {
-    if (destroyed) return;
-    if (face && badge) {
-      const box = boxRelativeTo(badge, face, root, view);
-      if (!box) {
-        badgeMask?.set("");
-        return;
-      }
-      const clearance = Number.parseFloat(
-        view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
-      );
-      const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
-      badgeMask?.set(
-        cutoutClip({
-          x: box.x - gap,
-          y: box.y - gap,
-          width: box.width + gap * 2,
-          height: box.height + gap * 2,
-          radius: box.height / 2 + gap,
-        }),
-      );
-    }
+  const write = (clip: string) => () => {
+    if (!destroyed) badgeMask?.set(clip);
   };
+  const cut: Cut = () => {
+    if (destroyed || !face || !badge) return;
+    const box = boxRelativeTo(badge, face, root, view);
+    if (!box) return write("");
+    const clearance = Number.parseFloat(
+      view.getComputedStyle(root).getPropertyValue("--re-avatar-clearance"),
+    );
+    const gap = Number.isFinite(clearance) && clearance >= 0 ? clearance : 2;
+    return write(
+      cutoutClip({
+        x: box.x - gap,
+        y: box.y - gap,
+        width: box.width + gap * 2,
+        height: box.height + gap * 2,
+        radius: box.height / 2 + gap,
+      }),
+    );
+  };
+  const refresh = () => cut()?.();
   const load = () => {
     if (image)
       image.style.visibility = image.naturalWidth > 0 ? "visible" : "hidden";
@@ -301,21 +403,16 @@ export function enhanceAvatar(root: HTMLElement) {
     image.addEventListener("error", error);
     if (image.complete) load();
   }
-  const observer =
-    typeof view.ResizeObserver === "function"
-      ? new view.ResizeObserver(refresh)
-      : null;
-  observer?.observe(root);
-  if (badge) observer?.observe(badge);
-  view.addEventListener("resize", refresh);
-  refresh();
+  const watched = face && badge ? [root, badge] : [];
+  const watcher = watched.length > 0 ? watcherOf(view) : null;
+  for (const element of watched) watcher?.observe(element, cut);
+  cutSoon(cut);
   return {
     refresh,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      observer?.disconnect();
-      view.removeEventListener("resize", refresh);
+      for (const element of watched) watcher?.unobserve(element, cut);
       image?.removeEventListener("load", load);
       image?.removeEventListener("error", error);
       badgeMask?.restore();
@@ -422,13 +519,13 @@ export function createAvatarGroup(
     throw new RangeError("Group spacing must be nonnegative.");
   const previousStyle = root.getAttribute("style");
   const hadClass = root.classList.contains("re-avatar-group");
-  const clips = new Map<HTMLElement, ReturnType<typeof createMaskSlot>>();
+  const clips = new Map<HTMLElement, ReturnType<typeof createClipSlot>>();
   root.classList.add("re-avatar-group");
   root.style.setProperty("--re-avatar-overlap", `${overlap}px`);
   let destroyed = false;
   const faceOf = (avatar: HTMLElement) =>
     avatar.querySelector<HTMLElement>("[data-re-avatar-face]") ?? avatar;
-  const refresh = () => {
+  const cut: Cut = () => {
     if (destroyed) return;
     const avatars = Array.from(root.children).filter(
       (child): child is HTMLElement =>
@@ -436,66 +533,66 @@ export function createAvatarGroup(
         child.hasAttribute("data-re-avatar"),
     );
     const faces = avatars.map(faceOf);
-    const present = new Set(avatars);
-    for (const [avatar, clip] of clips)
-      if (!present.has(avatar)) {
-        clip.restore();
-        clips.delete(avatar);
-      }
     const boxes = avatars.map((avatar, index) => {
       const next = faces[index + 1];
       return next && boxRelativeTo(next, avatar, root, view);
     });
-    avatars.forEach((avatar, index) => {
-      let slot = clips.get(avatar);
-      if (!slot) {
-        slot = createMaskSlot(avatar, "clip-path");
-        clips.set(avatar, slot);
-      }
-      const box = boxes[index];
-      if (!box) {
-        slot.set("");
-        return;
-      }
-      slot.set(
-        cutoutClip({
-          x: box.x - clearance,
-          y: box.y - clearance,
-          width: box.width + 2 * clearance,
-          height: box.height + 2 * clearance,
-          radius: Math.min(box.width, box.height) / 2 + clearance,
-        }),
-      );
-    });
-    for (const avatar of observed)
-      if (!present.has(avatar)) {
-        resizeObserver?.unobserve(avatar);
-        observed.delete(avatar);
-      }
-    for (const avatar of avatars)
-      if (!observed.has(avatar)) {
-        resizeObserver?.observe(avatar);
-        observed.add(avatar);
-      }
+    return () => {
+      if (destroyed) return;
+      const present = new Set(avatars);
+      for (const [avatar, clip] of clips)
+        if (!present.has(avatar)) {
+          clip.restore();
+          clips.delete(avatar);
+        }
+      avatars.forEach((avatar, index) => {
+        let slot = clips.get(avatar);
+        if (!slot) {
+          slot = createClipSlot(avatar);
+          clips.set(avatar, slot);
+        }
+        const box = boxes[index];
+        if (!box) {
+          slot.set("");
+          return;
+        }
+        slot.set(
+          cutoutClip({
+            x: box.x - clearance,
+            y: box.y - clearance,
+            width: box.width + 2 * clearance,
+            height: box.height + 2 * clearance,
+            radius: Math.min(box.width, box.height) / 2 + clearance,
+          }),
+        );
+      });
+      for (const avatar of observed)
+        if (!present.has(avatar)) {
+          watcher.unobserve(avatar, cut);
+          observed.delete(avatar);
+        }
+      for (const avatar of avatars)
+        if (!observed.has(avatar)) {
+          watcher.observe(avatar, cut);
+          observed.add(avatar);
+        }
+    };
   };
+  const refresh = () => cut()?.();
   const observed = new Set<HTMLElement>();
-  const resizeObserver =
-    typeof view.ResizeObserver === "function"
-      ? new view.ResizeObserver(refresh)
-      : null;
-  resizeObserver?.observe(root);
+  const watcher = watcherOf(view);
+  watcher.observe(root, cut);
   const mutations = new view.MutationObserver(refresh);
   mutations.observe(root, { childList: true });
-  view.addEventListener("resize", refresh);
-  refresh();
+  cutSoon(cut);
   return {
     refresh,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      resizeObserver?.disconnect();
+      for (const avatar of observed) watcher.unobserve(avatar, cut);
+      watcher.unobserve(root, cut);
       mutations.disconnect();
-      view.removeEventListener("resize", refresh);
       for (const clip of clips.values()) clip.restore();
       if (!hadClass) root.classList.remove("re-avatar-group");
       if (previousStyle === null) root.removeAttribute("style");

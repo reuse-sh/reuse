@@ -140,6 +140,8 @@ for (const [path, recipe] of Object.entries(usageRecipes)) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("tooltip")).toHaveCount(0);
     }
+    if (path.startsWith("charts/") && path !== "charts/guides/choosing")
+      await expect(page.locator(".re-chart svg").first()).toBeVisible();
     if (path.startsWith("demo-stage/")) {
       await expect(page.locator(".re-stage-cursor[data-visible]")).toHaveCount(
         1,

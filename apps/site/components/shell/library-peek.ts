@@ -5,6 +5,7 @@ import {
 } from "@reuse-sh/annotations";
 import { createAvatar, createAvatarGroup } from "@reuse-sh/avatars";
 import { createCarousel } from "@reuse-sh/carousel";
+import { createChart, lineChart } from "@reuse-sh/charts";
 import { createJustifiedGallery, createMasonry } from "@reuse-sh/gallery";
 import { easingGradient } from "@reuse-sh/gradients";
 import {
@@ -975,12 +976,76 @@ function demoStage(): Scene {
   };
 }
 
+function charts(): Scene {
+  const figure = el("b", "", "$700");
+  const plot = target(el("div", "pk-ch-plot"), "plot");
+  const toggle = target(el("span", "pk-ch-toggle", "Month"), "toggle");
+  const root = el(
+    "div",
+    "pk pk-ch",
+    el("span", "pk-ch-head", el("small", "", "Sales"), toggle),
+    figure,
+    plot,
+  );
+  const line = (values: number[]) =>
+    lineChart({
+      label: "Sales",
+      labels:
+        values === week
+          ? ["M", "T", "W", "T", "F", "S", "S"]
+          : ["1", "5", "10", "15", "20", "25", "30"],
+      values,
+      height: 88,
+      color: "blue",
+    });
+  const week = [320, 410, 380, 520, 610, 450, 700];
+  const month = [480, 390, 560, 620, 540, 760, 820];
+  let values = week;
+  let controller: ReturnType<typeof createChart> | undefined;
+  const say = (index: number | null) => {
+    figure.textContent = `$${values[index ?? values.length - 1]}`;
+  };
+  const show = (next: number[]) => {
+    values = next;
+    controller?.update(line(next));
+    say(null);
+  };
+  const ensure = once(() => {
+    controller = createChart(plot, line(week), { onRead: say });
+  });
+  return {
+    root,
+    label:
+      "A pointer reads a line chart point by point, then switches it to a month.",
+    rest: { x: 206, y: 128 },
+    reset() {
+      ensure();
+      controller?.read(null);
+      show(week);
+    },
+    async script(act) {
+      await act.move({ x: 36, y: 100 });
+      await act.wait(150);
+      await act.move({ x: 178, y: 84 });
+      await act.wait(500);
+      await act.click("toggle");
+      show(month);
+      await act.wait(900);
+      await act.move({ x: 90, y: 100 });
+      await act.wait(700);
+      await act.move({ x: 206, y: 128 });
+    },
+    cleanup: () => controller?.destroy(),
+  };
+}
+
 const scenes: Record<MenuSlug, () => Scene> = {
   lightbox,
   carousel,
   annotations,
   "justified-gallery": justified,
   masonry,
+  charts,
   avatars,
   "floating-tooltip": tooltip,
   "moving-highlight": highlight,

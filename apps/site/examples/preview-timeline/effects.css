@@ -17,7 +17,7 @@
   .re-preview-timeline time {
     @apply text-label text-muted-foreground tabular-nums;
   }
-  .re-preview-timeline h3 {
+  .re-preview-timeline h2 {
     @apply mt-4 text-ui font-medium text-foreground;
   }
   .re-preview-timeline p {

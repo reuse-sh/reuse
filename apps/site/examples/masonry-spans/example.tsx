@@ -24,9 +24,9 @@ export function Example() {
             sizes="(max-width: 48rem) 100vw, 400px"
             alt=""
           />
-          <h3 className="mt-2.5 text-ui font-medium text-foreground">
+          <h2 className="mt-2.5 text-ui font-medium text-foreground">
             {photo.caption}
-          </h3>
+          </h2>
           <p className="text-caption text-muted-foreground">{photo.author}</p>
         </article>
       ))}

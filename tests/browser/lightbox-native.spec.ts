@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mount, photo as tile, touchDrag } from "./harness";
+import { dragAlong, mount, photo as tile } from "./harness";
 
 type Lightbox = {
   getState(): {
@@ -400,7 +400,7 @@ test.describe("lightbox dismiss vibration", { tag: "@touch" }, () => {
       });
     });
     const { x, y } = await center(page);
-    await touchDrag(
+    await dragAlong(
       page,
       [
         { x, y: y - 150 },

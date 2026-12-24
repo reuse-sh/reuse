@@ -8,6 +8,7 @@ export const menuGroups = [
   [
     "Interface",
     [
+      "charts",
       "avatars",
       "floating-tooltip",
       "moving-highlight",
@@ -29,6 +30,7 @@ export const shortLines: Record<MenuSlug, string> = {
   annotations: "Marks and notes on images",
   "justified-gallery": "Photo rows that fill the width",
   masonry: "Cards stacked into columns",
+  charts: "Clean charts for every widget",
   avatars: "Faces, badges and groups",
   "floating-tooltip": "A hint that follows the pointer",
   "moving-highlight": "A surface that follows focus",

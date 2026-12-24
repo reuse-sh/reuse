@@ -258,6 +258,32 @@ test.describe("lightbox tall photos with keys and the wheel", {
     await expect.poll(async () => (await state(page)).index).toBe(1);
   });
 
+  test("a mouse drag scrolls a tall photo before a pull down from the top can close it", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, [[1170, 8000]]);
+    const view = await screen(page);
+    const top = (await photo(page)).y;
+    const x = view.x + view.width / 2;
+    const y = view.y + view.height / 2;
+    const drag = async (dy: number) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + dy, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    await drag(-300);
+    expect((await photo(page)).y).toBeCloseTo(top - 300, 0);
+    await drag(310);
+    expect((await photo(page)).y).toBeCloseTo(top, 0);
+    expect((await state(page)).isOpen).toBe(true);
+
+    await drag(160);
+    await expect(page.locator("dialog")).toHaveCount(0);
+  });
+
   test("a tall photo at its width shows the zoom-out cursor, since a click shows it whole, and zoom-in once whole", async ({
     page,
   }) => {

@@ -1,5 +1,17 @@
 # @reuse-sh/gallery
 
+## 0.0.13
+
+### Patch Changes
+
+- 130b18a: Masonry makes room for the alt text of a picture that failed to load in the first frame after the failure, not one frame later, so it rarely shows over the next item.
+
+## 0.0.12
+
+### Patch Changes
+
+- 03b7fa6: Masonry no longer places every item again when a picture loads into the room its width and height already keep. When a load also adds a stylesheet that moves items without resizing them, call `refresh()`.
+
 ## 0.0.11
 
 ### Patch Changes

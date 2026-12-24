@@ -243,7 +243,7 @@ describe("floating tooltip", () => {
     media.dispatchEvent(new Event("change"));
 
     expect(popup.style.transform).toBe(
-      "translate3d(150px, 48px, 0) rotate(0deg)",
+      "translate3d(150px, 48px, 0px) rotate(0deg)",
     );
   });
 
@@ -255,11 +255,11 @@ describe("floating tooltip", () => {
     vi.advanceTimersByTime(40);
     expect(popup.textContent).toBe("First");
     expect(popup.style.transform).toBe(
-      "translate3d(110px, 48px, 0) rotate(0deg)",
+      "translate3d(110px, 48px, 0px) rotate(0deg)",
     );
     pointer(first, "pointermove", 200, 90);
     expect(popup.style.transform).toBe(
-      "translate3d(150px, 58px, 0) rotate(0deg)",
+      "translate3d(150px, 58px, 0px) rotate(0deg)",
     );
     pointer(second, "pointerover", 300, 80);
     expect(popup.textContent).toBe("Second");
@@ -292,7 +292,7 @@ describe("floating tooltip", () => {
     vi.advanceTimersByTime(20);
     expect(popup.hidden).toBe(false);
     expect(popup.style.transform).toBe(
-      "translate3d(120px, 78px, 0) rotate(0deg)",
+      "translate3d(120px, 78px, 0px) rotate(0deg)",
     );
   });
   it.each(["hidden", "inert", "disabled", "reparented"])(
@@ -366,11 +366,11 @@ describe("floating tooltip", () => {
     first.focus();
     expect(popup.hidden).toBe(false);
     expect(popup.style.transform).toBe(
-      "translate3d(90px, 68px, 0) rotate(0deg)",
+      "translate3d(90px, 68px, 0px) rotate(0deg)",
     );
     pointer(first, "pointermove", 500, 600);
     expect(popup.style.transform).toBe(
-      "translate3d(90px, 68px, 0) rotate(0deg)",
+      "translate3d(90px, 68px, 0px) rotate(0deg)",
     );
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(popup.hidden).toBe(true);
@@ -378,7 +378,7 @@ describe("floating tooltip", () => {
     pointer(first, "pointerover", -20, 1);
     vi.advanceTimersByTime(40);
     expect(popup.style.transform).toBe(
-      "translate3d(12px, 12px, 0) rotate(0deg)",
+      "translate3d(12px, 12px, 0px) rotate(0deg)",
     );
   });
   it("settles a retargeted spring and cancels open work on teardown", () => {
@@ -388,7 +388,7 @@ describe("floating tooltip", () => {
     pointer(second, "pointerover", 300, 80);
     vi.advanceTimersByTime(1200);
     expect(popup.style.transform).toBe(
-      "translate3d(250px, 48px, 0) rotate(0deg)",
+      "translate3d(250px, 48px, 0px) rotate(0deg)",
     );
     controller.dismiss();
     pointer(first, "pointerover", 160, 80);
@@ -415,7 +415,7 @@ describe("floating tooltip", () => {
     expect(popup.hasAttribute("data-rich")).toBe(true);
     expect(popup.querySelector(".keys kbd")?.textContent).toBe("S");
     expect(popup.style.transform).toBe(
-      "translate3d(170px, 90px, 0) rotate(0deg)",
+      "translate3d(170px, 90px, 0px) rotate(0deg)",
     );
   });
   it("follows only the pointer that opened it", () => {
@@ -513,7 +513,7 @@ describe("floating tooltip", () => {
     pointer(first, "pointerover", 160, 80);
     vi.advanceTimersByTime(40);
     expect(popup.style.transform).toBe(
-      "translate3d(110px, 48px, 0) rotate(0deg)",
+      "translate3d(110px, 48px, 0px) rotate(0deg)",
     );
     controller.update({
       side: "bottom-right",
@@ -521,7 +521,7 @@ describe("floating tooltip", () => {
       className: "tip-b",
     });
     expect(popup.style.transform).toBe(
-      "translate3d(180px, 100px, 0) rotate(0deg)",
+      "translate3d(180px, 100px, 0px) rotate(0deg)",
     );
     expect(popup.classList.contains("tip-a")).toBe(false);
     expect(popup.classList.contains("tip-b")).toBe(true);
@@ -620,7 +620,7 @@ describe("moving highlight", () => {
     const { rows, fill } = setup({ mode: "selected" });
     pointer(rows[1], "pointerover");
     rows[1].focus();
-    expect(fill.style.translate).toBe("4px 0px");
+    expect(fill.style.translate).toBe("4px");
     rows[0].removeAttribute("data-current");
     rows[1].setAttribute("data-current", "");
     await Promise.resolve();
@@ -634,7 +634,7 @@ describe("moving highlight", () => {
     expect(root.querySelectorAll(".re-moving-highlight")).toHaveLength(2);
     pointer(rows[1], "pointerover");
     expect(hoverFill.style.translate).toBe("4px 40px");
-    expect(fill.style.translate).toBe("4px 0px");
+    expect(fill.style.translate).toBe("4px");
     hover.destroy();
     expect(hoverFill.isConnected).toBe(false);
     expect(fill.isConnected).toBe(true);
@@ -651,15 +651,15 @@ describe("moving highlight", () => {
   });
   it("follows pointer and keyboard, ignores disabled rows, and returns to selection", () => {
     const { rows, fill } = setup();
-    expect(fill.style.translate).toBe("4px 0px");
+    expect(fill.style.translate).toBe("4px");
     pointer(rows[1], "pointerover");
     expect(fill.style.translate).toBe("4px 40px");
     rows[0].focus();
-    expect(fill.style.translate).toBe("4px 0px");
+    expect(fill.style.translate).toBe("4px");
     pointer(rows[1], "pointermove");
     expect(fill.style.translate).toBe("4px 40px");
     pointer(rows[2], "pointerover");
-    expect(fill.style.translate).toBe("4px 0px");
+    expect(fill.style.translate).toBe("4px");
   });
   it("measures scaled containers and snaps under reduced motion", () => {
     reduced = true;

@@ -1,0 +1,64 @@
+{
+  "name": "@reuse-sh/charts",
+  "version": "0.1.0",
+  "description": "Clean charts for widgets, tables and dashboards: lines, bars, shares, goals, calendars, funnels and more, drawn in SVG with no dependencies.",
+  "keywords": [
+    "reuse",
+    "charts",
+    "sparkline",
+    "dashboard",
+    "svg",
+    "visualization"
+  ],
+  "homepage": "https://reuse.sh/charts",
+  "bugs": "https://github.com/reuse-sh/reuse/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reuse-sh/reuse.git",
+    "directory": "packages/charts"
+  },
+  "license": "MIT",
+  "author": "nK <https://nkdev.info>",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json && node ../../scripts/copy-styles.mjs && node ../../scripts/build-browser.mjs",
+    "type-check": "bun check -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": ">=19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

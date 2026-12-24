@@ -19,8 +19,7 @@ function fixture(widths = [100, 100, 100], width = 100, rtl = false, gap = 0) {
   const sizes = new WeakMap<Element, number>();
   const widthOf = (element: Element) =>
     sizes.get(element) ??
-    Number.parseFloat((element as HTMLElement).style.flexBasis) ??
-    0;
+    (Number.parseFloat((element as HTMLElement).style.flexBasis) || 0);
   for (const [index, size] of widths.entries()) {
     const slide = document.createElement("div");
     slide.dataset.carouselSlide = "";
@@ -533,9 +532,10 @@ describe("native carousel", () => {
     pointer(viewport, "pointermove", 100);
     expect(viewport.style.cursor).toBe("grab");
     pointer(viewport, "pointerdown", 100);
-    expect(viewport.style.cursor).toBe("grabbing");
+    expect(viewport.hasAttribute("data-re-held")).toBe(true);
     pointer(window, "pointerup", 100);
-    expect(viewport.style.cursor).toBe("grab");
+    vi.advanceTimersByTime(1);
+    expect(viewport.hasAttribute("data-re-held")).toBe(false);
     carousel.setEnabled(false);
     expect(viewport.style.cursor).toBe("default");
     carousel.destroy();
@@ -548,6 +548,25 @@ describe("native carousel", () => {
     const undraggable = createCarousel(off.viewport, { drag: false });
     cleanups.push(undraggable.destroy);
     expect(off.viewport.style.cursor).toBe("");
+  });
+
+  it("lets go of a slide whose release never arrived on the next press", () => {
+    const { viewport, slides } = fixture();
+    const carousel = createCarousel(viewport);
+    cleanups.push(carousel.destroy);
+    slides[0].addEventListener("pointerup", (event) => event.stopPropagation());
+    pointer(viewport, "pointermove", 50);
+    pointer(slides[0], "pointerdown", 50);
+    pointer(slides[0], "pointerup", 50);
+    pointer(slides[1], "pointerdown", 50);
+    expect(slides.map((slide) => slide.hasAttribute("data-re-held"))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    pointer(slides[1], "pointerup", 50);
+    vi.advanceTimersByTime(1);
+    expect(slides[1].hasAttribute("data-re-held")).toBe(false);
   });
 
   it("stops a moving strip on a press that cannot drag it", () => {
@@ -1295,6 +1314,7 @@ describe("one motion and strip state", () => {
     expect(viewport.hasAttribute("data-re-dragging")).toBe(true);
     pointer(window, "pointerup", 0);
     expect(viewport.hasAttribute("data-re-dragging")).toBe(false);
+    vi.advanceTimersByTime(1);
     carousel.goTo(2, "instant");
     expect(marked()).toEqual(["data-re-at-end"]);
     carousel.destroy();

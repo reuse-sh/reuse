@@ -27,9 +27,9 @@ export function Example() {
       <div className="rounded-frame bg-frame p-1 shadow-ring">
         <div className="rounded-panel bg-card p-5 flex flex-col items-start gap-4 sm:flex-row sm:items-center re-shadow-ring-xs">
           <div>
-            <h3 className="m-0 text-body font-semibold leading-5.5">
+            <h2 className="m-0 text-body font-semibold leading-5.5">
               Order a test print
-            </h3>
+            </h2>
             <p className="m-0 mt-0.5 text-ui leading-5 text-muted-foreground">
               A 20 × 15 cm proof of Coral sky on the same cotton paper, shipped
               in two days.

@@ -134,6 +134,21 @@ function sampleShown(page: Page, duration: number) {
   );
 }
 
+function untilOnScreen(page: Page, index: number) {
+  return page.waitForFunction(
+    (at) => {
+      const viewport = document.querySelector(".re-lightbox-viewport");
+      const slide = viewport?.querySelectorAll(".re-lightbox-slide")[at];
+      if (!viewport || !slide?.querySelector(".re-lightbox-frame")) return;
+      const port = viewport.getBoundingClientRect();
+      const { left, right } = slide.getBoundingClientRect();
+      return right > port.left + 1 && left < port.right - 1;
+    },
+    index,
+    { polling: "raf" },
+  );
+}
+
 // From photo 6 to photo 1 in a loop of 8, the slot beside the target is half a lap from photo 6.
 for (const { loop, from, to } of [
   { loop: false, from: 0, to: 6 },
@@ -196,6 +211,7 @@ for (const loop of [false, true])
     );
     const samples = sampleShown(page, 2200);
     await page.getByRole("button", { name: "Show image 7" }).click();
+    await untilOnScreen(page, 6);
     await page.waitForTimeout(120);
     await page.getByRole("button", { name: "Show image 3" }).click();
     const frames = await samples;
@@ -264,6 +280,7 @@ for (const loop of [false, true])
     await open(page, { thumbnails: "bottom", loop });
     const samples = sampleShown(page, 2000);
     await page.getByRole("button", { name: "Show image 7" }).click();
+    await untilOnScreen(page, 6);
     await page.waitForTimeout(120);
     await page.evaluate(() =>
       (window as unknown as { lightbox: { prev(): void } }).lightbox.prev(),

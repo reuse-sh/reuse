@@ -1,5 +1,17 @@
 # @reuse-sh/interactions
 
+## 0.3.3
+
+### Patch Changes
+
+- a3d1881: Pressing a hold-to-confirm button again while its fill falls back fills it over the whole hold, instead of looking full before it confirms.
+
+## 0.3.2
+
+### Patch Changes
+
+- 03b7fa6: Ease the hold to confirm fill out when you let go early, and keep a long press from selecting the button's label. Moving highlight finds the selected row faster in long lists.
+
 ## 0.3.1
 
 ### Patch Changes

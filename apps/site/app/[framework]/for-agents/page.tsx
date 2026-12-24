@@ -1,6 +1,5 @@
 import { libraries } from "@reuse-sh/catalog";
 import { MovingHighlight } from "@reuse-sh/interactions/react";
-import type { Metadata } from "next";
 import { Card, CardContent } from "@/components/ui/card";
 import { FeatureCopy } from "@/components/ui/features";
 import { Heading, Text } from "@/components/ui/typography";
@@ -8,9 +7,15 @@ import { PromptButton } from "../../../components/copy-control";
 import { Icon, type IconName } from "../../../components/icons";
 import { SiteFrame } from "../../../components/site-frame";
 import { type FrameworkParams, frameworkFrom } from "../../../lib/framework";
+import { pageMetadata } from "../../../lib/metadata";
 import { agentPrompt } from "../../../lib/prompt";
 
-export const metadata: Metadata = { title: "Agent guides" };
+export const metadata = pageMetadata({
+  title: "Agent guides",
+  description:
+    "Every Reuse library has a guide for coding agents. It opens with the principles to keep, then covers the markup, the options, the cleanup and the checks to run.",
+  path: "/for-agents",
+});
 
 const steps = [
   [

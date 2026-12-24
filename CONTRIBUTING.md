@@ -10,9 +10,13 @@ Every library lists its principles in packages/catalog. They are the rules the c
 
 Do not change an entry to available until it has working code, a demo, usage, an agent guide, and verification. Do not publish packages or create a deployment as part of a local component change.
 
+## Build cache
+
+The Checks workflow uses GitHub OIDC to read and write the `nk-crew` Vercel Remote Cache. In an Amp orb, the root `pnpm` scripts get a short-lived token using the orb's workspace identity and only read the remote cache. Cache misses still write to the local cache. Use `TURBO_CACHE=local:rw` to work without remote access. Release checks use only the local cache, and the npm publish step builds from source without restoring any cached output.
+
 ## Browser tests
 
-`pnpm test:browser` runs Playwright. Untagged tests in tests/browser run in the `packages` project, desktop Chromium at 1000×700. Tag a test `@touch` to run it in `chromium-touch` and `webkit-touch`, phones at 390×844 with touch, and `@desktop` to run it in `chromium-desktop` and `firefox-desktop`, laptops at 1440×900 with a mouse. Run `pnpm exec playwright install chromium firefox webkit` once.
+`pnpm test:browser` runs Playwright. Untagged tests in tests/browser run in the `packages` project, desktop Chromium at 1000×700. Tag a test `@touch` to run it in `chromium-touch` and `webkit-touch`, phones at 390×844 with touch, and `@desktop` to run it in `chromium-desktop` and `firefox-desktop`, laptops at 1440×900 with a mouse. Run `pnpm exec playwright install chromium firefox webkit` once. Tag a test `@timing` when it limits a frame or a task, so a busy machine fails it: those tests run alone, in Chromium.
 
 tests/browser/harness.ts holds the shared helpers: `mount` serves the built packages to a test page, `swipe` drags a finger or the mouse at a given speed with a pause before release or a cancel, `tap` taps a finger once or several times, `pinch` moves two fingers, `ctrlWheel` sends a wheel with ctrlKey, `safariPinch` sends Safari's gesture events, `countLayoutReads` counts getBoundingClientRect and getComputedStyle calls inside pointer move, wheel and scroll listeners, `recordFrames` records frame durations and long tasks, and `frameInterval` replaces requestAnimationFrame with a fixed frame rate. Chromium gets trusted touches; WebKit gets synthesized pointer events, which run handlers but cannot scroll natively; the harness makes setPointerCapture ignore them, since WebKit throws for a synthesized pointer.
 
@@ -26,7 +30,9 @@ Carousel and Lightbox build `dist/browser/`, one minified ES module per entry wi
 
 Packages publish through Changesets. Add a changeset with `pnpm changeset` in every pull request that changes a published package. The release workflow keeps a "chore: version packages" pull request open. Merging it bumps versions, writes each package's CHANGELOG.md, and publishes to npm with trusted publishing from GitHub Actions.
 
-Run `pnpm check` locally before you open a pull request. To run the full suite on GitHub, start the Checks workflow by hand. When versions are missing from npm, the release workflow runs separate package and site jobs. Both jobs run lint, type checks, unit tests, and the build. The package job runs `tests/browser` and must pass before publication. The site job runs `tests/site` and reports its result independently. Each job runs its timing tests serially.
+Run `pnpm check` locally before you open a pull request. To run the full suite on GitHub, start the Checks workflow by hand. When versions are missing from npm, the release workflow runs the package, site and timing checks as separate jobs. The package checks are lint, type checks, unit tests and `tests/browser`, and must pass before publication. The site checks build the site and run `tests/site`. The site and timing checks report their results independently.
+
+On GitHub, `.github/workflows/check.yml` splits the browser tests over free GitHub runners by browser, and scripts/browser-shard.mjs picks the tests of each one. Add a shard to the matrix when one job takes much longer than the rest. The timing tests run on a Blacksmith runner, because GitHub's cores are too slow for their limits.
 
 The first publish of 0.0.1 is done once by hand, because npm only accepts a trusted publisher for a package that already exists:
 

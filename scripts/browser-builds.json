@@ -25,5 +25,9 @@
       "html.js": 0.28,
       "embed.js": 1.54
     }
+  },
+  "charts": {
+    "entries": { "charts": "dist/index.js" },
+    "budgets": { "charts.js": 24.8 }
   }
 }

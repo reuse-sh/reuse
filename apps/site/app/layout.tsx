@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { Fraunces } from "next/font/google";
 import type { ReactNode } from "react";
 import { Analytics } from "../components/analytics";
+import { siteDescription, siteTitle, siteUrl } from "../lib/metadata";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -13,13 +14,9 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://reuse.sh"),
-  title: {
-    default: "Reuse · Interface parts for any stack",
-    template: "%s · Reuse",
-  },
-  description:
-    "A lightbox, a carousel, tooltips, loaders and more, as plain browser modules with React wrappers and guides your coding agent can follow on any stack.",
+  metadataBase: new URL(siteUrl),
+  title: { default: siteTitle, template: "%s · Reuse" },
+  description: siteDescription,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -8,19 +8,9 @@ const types: Record<string, string> = {
   ".css": "text/css",
 };
 
-// Serves the built packages at /modules/<package>/<file>, the way a plain page would load them.
-export async function mount(
-  page: Page,
-  body: string,
-  styles: string[] = [],
-  origin = "http://reuse.test",
-) {
-  await page.route(`${origin}/**`, async (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === "/") {
-      await route.fulfill({
-        contentType: "text/html",
-        body: `<!doctype html><html><head><meta charset="utf-8">
+// The page every browser test starts from: an import map to the built packages and the given styles.
+export function html(body: string, styles: string[] = []) {
+  return `<!doctype html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{
   "@reuse-sh/carousel":"/modules/carousel/index.js",
   "@reuse-sh/carousel/controls":"/modules/carousel/controls.js",
@@ -35,22 +25,41 @@ export async function mount(
   "@reuse-sh/lightbox/embed":"/modules/lightbox/embed.js",
   "@reuse-sh/gallery":"/modules/gallery/index.js",
   "@reuse-sh/stage":"/modules/stage/index.js",
+  "@reuse-sh/charts":"/modules/charts/index.js",
   "@reuse-sh/core/escape-html":"/modules/core/escape-html.js"
 }}</script>
 ${styles.map((href) => `<link rel="stylesheet" href="/modules/${href}">`).join("")}
-<style>body{margin:0}</style></head><body>${body}</body></html>`,
+<style>body{margin:0}</style></head><body>${body}</body></html>`;
+}
+
+// Reads the built packages at /modules/<package>/<file>, the way a plain page would load them.
+export async function moduleFile(pathname: string) {
+  const match = /^\/modules\/([a-z-]+)\/(.+)$/.exec(pathname);
+  if (!match) return undefined;
+  const file = normalize(join(root, "packages", match[1], "dist", match[2]));
+  if (!file.startsWith(join(root, "packages"))) return undefined;
+  return {
+    contentType: types[extname(file)] ?? "application/octet-stream",
+    body: await readFile(file),
+  };
+}
+
+export async function mount(
+  page: Page,
+  body: string,
+  styles: string[] = [],
+  origin = "http://reuse.test",
+) {
+  await page.route(`${origin}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/") {
+      await route.fulfill({
+        contentType: "text/html",
+        body: html(body, styles),
       });
       return;
     }
-    const match = /^\/modules\/([a-z-]+)\/(.+)$/.exec(pathname);
-    if (!match) return route.fulfill({ status: 404 });
-    const file = normalize(join(root, "packages", match[1], "dist", match[2]));
-    if (!file.startsWith(join(root, "packages")))
-      return route.fulfill({ status: 404 });
-    await route.fulfill({
-      contentType: types[extname(file)] ?? "application/octet-stream",
-      body: await readFile(file),
-    });
+    await route.fulfill((await moduleFile(pathname)) ?? { status: 404 });
   });
   await page.goto(`${origin}/`);
 }
@@ -193,10 +202,19 @@ export async function synthesizeTouches(
   );
 }
 
-// Steps follow the clock because some engines' input calls take longer than a frame.
-async function* timeline(page: Page, duration: number) {
+// Steps follow the clock because some engines' input calls take longer than a frame. A fixed step
+// keeps every point of a path whose shape matters, and a late call then only starts later.
+async function* timeline(page: Page, duration: number, step = 0) {
   yield 0;
   const start = Date.now();
+  if (step) {
+    for (let due = step; due < duration; due += step) {
+      await page.waitForTimeout(Math.max(0, start + due - Date.now()));
+      yield due / duration;
+    }
+    yield 1;
+    return;
+  }
   for (let share = 0; share < 1; ) {
     await page.waitForTimeout(16);
     share = Math.min(1, (Date.now() - start) / duration);
@@ -211,6 +229,7 @@ async function touchPath(
   at: (share: number) => Point[],
   hold: number,
   last: "end" | "cancel" = "end",
+  step?: number,
 ) {
   const cdp = isChromium(page)
     ? await page.context().newCDPSession(page)
@@ -259,7 +278,7 @@ async function touchPath(
           : points.map((point, id) => ({ ...point, id })),
     });
   };
-  for await (const share of timeline(page, duration))
+  for await (const share of timeline(page, duration, step))
     await send(share === 0 ? "start" : "move", at(share), share * duration);
   if (hold > 0) await page.waitForTimeout(hold);
   await send(last, at(1), duration + hold);
@@ -317,6 +336,32 @@ export async function swipe(
   await mousePath(page, duration, at, hold);
 }
 
+// One vertical drag of a hand: each leg goes to an offset from the start in the given time,
+// speeding up and slowing down the way a wrist does, and the release comes `hold` ms later.
+export async function pull(
+  page: Page,
+  from: Point,
+  legs: readonly (readonly [offset: number, duration: number])[],
+  hold: number,
+) {
+  const total = legs.reduce((sum, [, duration]) => sum + duration, 0);
+  const at = (share: number): Point => {
+    let time = share * total;
+    let y = 0;
+    for (const [offset, duration] of legs) {
+      const t = Math.min(1, time / duration);
+      if (t > 0) y += (offset - y) * t ** 3 * (10 - 15 * t + 6 * t * t);
+      time -= duration;
+      if (time <= 0) break;
+    }
+    return { x: from.x, y: from.y + y };
+  };
+  const frame = 1000 / 60;
+  if (await hasTouch(page))
+    await touchPath(page, total, (share) => [at(share)], hold, "end", frame);
+  else await mousePath(page, total, at, hold, frame);
+}
+
 // Each mouse event carries the time its point was due, as touches do; only CDP sets that
 // time on trusted input, so the other engines get synthesized pointer events.
 async function mousePath(
@@ -324,6 +369,7 @@ async function mousePath(
   duration: number,
   at: (share: number) => Point,
   hold: number,
+  step?: number,
 ) {
   const cdp = isChromium(page)
     ? await page.context().newCDPSession(page)
@@ -384,7 +430,7 @@ async function mousePath(
       ] as const,
     );
   };
-  for await (const share of timeline(page, duration)) {
+  for await (const share of timeline(page, duration, step)) {
     await send("move", share * duration);
     if (share === 0) await send("down", 0);
   }
@@ -634,40 +680,55 @@ type TraceEvent = {
   pid: number;
   tid: number;
   tdur?: number;
-  args?: { name?: string };
+  args?: { name?: string; elementCount?: number };
 };
+
+async function traceMain(page: Page, category: string) {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("Tracing needs a browser");
+  await browser.startTracing(page, { categories: [category] });
+  return async (name: string) => {
+    const { traceEvents } = JSON.parse(
+      (await browser.stopTracing()).toString(),
+    ) as { traceEvents: TraceEvent[] };
+    const main = new Set(
+      traceEvents
+        .filter(
+          (event) =>
+            event.name === "thread_name" &&
+            event.args?.name === "CrRendererMain",
+        )
+        .map((event) => `${event.pid}:${event.tid}`),
+    );
+    return traceEvents.filter(
+      (event) =>
+        event.ph === "X" &&
+        event.name === name &&
+        main.has(`${event.pid}:${event.tid}`),
+    );
+  };
+}
 
 // A busy runner stretches frames and tasks by wall time, so this reads the CPU time each
 // task took on the page's main thread from a Chromium trace.
 export async function traceMainThread(page: Page) {
-  const browser = page.context().browser();
-  if (!browser) throw new Error("Tracing needs a browser");
-  await browser.startTracing(page, {
-    categories: ["disabled-by-default-devtools.timeline"],
-  });
+  const stop = await traceMain(page, "disabled-by-default-devtools.timeline");
   return {
-    stop: async () => {
-      const { traceEvents } = JSON.parse(
-        (await browser.stopTracing()).toString(),
-      ) as { traceEvents: TraceEvent[] };
-      const main = new Set(
-        traceEvents
-          .filter(
-            (event) =>
-              event.name === "thread_name" &&
-              event.args?.name === "CrRendererMain",
-          )
-          .map((event) => `${event.pid}:${event.tid}`),
-      );
-      return traceEvents.flatMap((event) =>
-        event.ph === "X" &&
-        event.name === "RunTask" &&
-        event.tdur !== undefined &&
-        main.has(`${event.pid}:${event.tid}`)
-          ? [event.tdur / 1000]
-          : [],
-      );
-    },
+    stop: async () =>
+      (await stop("RunTask")).flatMap(({ tdur }) =>
+        tdur === undefined ? [] : [tdur / 1000],
+      ),
+  };
+}
+
+// How many elements each style recalculation went over, from a Chromium trace.
+export async function traceStyleRecalcs(page: Page) {
+  const stop = await traceMain(page, "devtools.timeline");
+  return {
+    stop: async () =>
+      (await stop("UpdateLayoutTree")).map(
+        ({ args }) => args?.elementCount ?? 0,
+      ),
   };
 }
 
@@ -703,37 +764,33 @@ export async function frameInterval(page: Page, interval: number) {
   }, interval);
 }
 
-// One finger along a polyline, at a constant speed over the whole path.
-export async function touchDrag(page: Page, path: Point[], duration: number) {
+// One finger or a mouse along a polyline, at a constant speed over the whole path.
+export async function dragAlong(page: Page, path: Point[], duration: number) {
   const lengths = path
     .slice(1)
     .map((point, index) =>
       Math.hypot(point.x - path[index].x, point.y - path[index].y),
     );
   const total = lengths.reduce((sum, length) => sum + length, 0);
-  await touchPath(
-    page,
-    duration,
-    (share) => {
-      let left = share * total;
-      for (const [index, length] of lengths.entries()) {
-        if (left <= length || index === lengths.length - 1) {
-          const part = length ? Math.min(1, left / length) : 1;
-          const from = path[index];
-          const to = path[index + 1];
-          return [
-            {
-              x: from.x + (to.x - from.x) * part,
-              y: from.y + (to.y - from.y) * part,
-            },
-          ];
-        }
-        left -= length;
+  const at = (share: number): Point => {
+    let left = share * total;
+    for (const [index, length] of lengths.entries()) {
+      if (left <= length || index === lengths.length - 1) {
+        const part = length ? Math.min(1, left / length) : 1;
+        const from = path[index];
+        const to = path[index + 1];
+        return {
+          x: from.x + (to.x - from.x) * part,
+          y: from.y + (to.y - from.y) * part,
+        };
       }
-      return [path[path.length - 1]];
-    },
-    0,
-  );
+      left -= length;
+    }
+    return path[path.length - 1];
+  };
+  if (await hasTouch(page))
+    await touchPath(page, duration, (share) => [at(share)], 0);
+  else await mousePath(page, duration, at, 0);
 }
 
 // Call before mount. Records which elements matching the selector had their geometry read

@@ -229,7 +229,7 @@ for (const framework of ["react", "html"]) {
       };
     });
     expect(geometry).toEqual({
-      width: 10,
+      width: 24,
       height: 24,
       dotWidth: "4px",
       dotHeight: "4px",
@@ -257,7 +257,7 @@ for (const framework of ["react", "html"]) {
           (element) => getComputedStyle(element, "::after").transform,
         ),
       )
-      .toBe("matrix(1, 0, 0, 1, 10, 0)");
+      .toBe("matrix(1, 0, 0, 1, 24, 0)");
   });
 }
 
@@ -527,9 +527,9 @@ test("the panel style mirrors its rise when paging back and continues from where
   });
 });
 
-test("the panel style list glides when quick paging changes the text height", async ({
-  page,
-}) => {
+test("the panel style list glides when quick paging changes the text height", {
+  tag: "@timing",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/lightbox/looks/panel");
   // Evening sail wraps to two lines, Cloud peak to one, Dusk beach to two.
@@ -1024,12 +1024,15 @@ test("a narrow annotated screenshot drops the pointer label gutter", async ({
   const image = figure.locator("[data-annot-media] img");
   await expect(image).toBeVisible();
   await expect(figure.locator("[data-annot-drawing]")).toBeHidden();
-  const [shown, frame] = await Promise.all([
-    image.boundingBox(),
-    figure.boundingBox(),
-  ]);
-  expect(frame?.width).toBeGreaterThan(300);
-  expect(shown?.width).toBe(frame?.width);
+  // Hydration replaces the figure, which leaves a measurement in progress without a box.
+  await expect(async () => {
+    const [shown, frame] = await Promise.all([
+      image.boundingBox(),
+      figure.boundingBox(),
+    ]);
+    expect(frame?.width).toBeGreaterThan(300);
+    expect(shown?.width).toBe(frame?.width);
+  }).toPass();
 });
 
 test("only the press to grab example shrinks its slides during a mouse drag", async ({
@@ -1421,7 +1424,7 @@ test("arrow keys on the look tabs keep focus on the page while each frame opens"
 });
 
 test("a framed look viewer reports no visit", async ({ page }) => {
-  const visits = /cloud\.umami\.is|cdn\.visitors\.now/;
+  const visits = /cdn\.visitors\.now|openpanel\.dev/;
   await page.route(visits, (route) => route.abort());
   const requested: string[] = [];
   page.on("request", (request) => {
@@ -1524,15 +1527,13 @@ test("every library preview plays its real scene and keeps the menu open", async
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
-  await page.route("https://cloud.umami.is/script.js", (route) =>
-    route.abort(),
-  );
+  await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Libraries" }).click();
   await page.mouse.move(1200, 700);
   const rows = page.locator("[data-peek]");
   const count = await rows.count();
-  expect(count).toBe(15);
+  expect(count).toBe(16);
   for (let index = 0; index < count; index++) {
     await rows.nth(index).hover();
     await expect(

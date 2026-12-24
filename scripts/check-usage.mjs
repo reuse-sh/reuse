@@ -24,6 +24,7 @@ try {
     "shadows",
     "gallery",
     "stage",
+    "charts",
   ]) {
     const manifest = JSON.parse(
       await readFile(join(root, "packages", name, "package.json"), "utf8"),
@@ -63,10 +64,14 @@ try {
       files,
     }),
   );
-  const check = spawnSync("pnpm", ["exec", "tsc", "-p", config], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const check = spawnSync(
+    "pnpm",
+    ["exec", "bun", "check", "--no-script", "-p", config],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
   if (check.status !== 0) throw new Error(check.stdout + check.stderr);
   process.stdout.write(
     `Published React usage compiled: ${files.length - 1} modules.\n`,

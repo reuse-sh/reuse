@@ -31,7 +31,8 @@ function pointer(target: EventTarget, type: string, x: number, kind: string) {
 }
 
 export function carouselMotion(): World {
-  vi.useFakeTimers();
+  // jsdom queues its own document tasks with setImmediate; the carousel never uses it.
+  vi.useFakeTimers({ toNotFake: ["setImmediate", "clearImmediate"] });
   vi.stubGlobal("matchMedia", (query: string) =>
     Object.assign(new EventTarget(), { matches: query.includes("fine") }),
   );

@@ -161,13 +161,6 @@ function settleFrequency(distance: number, duration: number) {
   return Math.max(u, 1) / duration;
 }
 
-// Synthesized pointers, such as WebKit's touch emulation, are not active and cannot be captured.
-function capture(element: HTMLElement, id: number) {
-  try {
-    element.setPointerCapture?.(id);
-  } catch {}
-}
-
 const stateAttributes = [
   "data-re-dragging",
   "data-re-scrolling",
@@ -345,7 +338,6 @@ export function createCarousel(
   const hadClass = viewport.classList.contains("re-carousel");
   const previousOverflow = viewport.style.overflowX;
   const previousSnap = viewport.style.scrollSnapType;
-  const previousUserSelect = viewport.style.userSelect;
   const previousCursor = viewport.style.cursor;
   const ownedSlides = new Set<HTMLElement>();
   const slideStyles = new Map<
@@ -402,6 +394,14 @@ export function createCarousel(
   let snapMode: "mandatory" | "proximity" | "none" = "mandatory";
   let snapport = 0;
   let dragReady = false;
+  // Covers the slides during a drag and holds its pointer capture. Browsers hover the capturing
+  // element and show its cursor, so a slide there would stay hovered, and a cursor on the viewport
+  // would restyle every slide, since they inherit it.
+  const shield = document.createElement("span");
+  shield.style.cssText =
+    "all: initial; position: absolute; user-select: none; inset: 0; z-index: 9999; cursor: grabbing";
+  let held: HTMLElement = viewport;
+  let shieldTimer: ReturnType<typeof setTimeout> | undefined;
   let refreshFrame = 0;
   let refreshQueued = false;
   let pointer: {
@@ -563,9 +563,7 @@ export function createCarousel(
   function updateCursor() {
     viewport.style.cursor =
       enabled && dragReady && options.drag !== false && max > 0 && !destroyed
-        ? pointer
-          ? "grabbing"
-          : "grab"
+        ? "grab"
         : previousCursor;
   }
 
@@ -854,67 +852,48 @@ export function createCarousel(
       : nearest;
   }
 
-  function indexAhead(direction: 1 | -1) {
-    const current = position();
+  function nearestAhead(
+    from: number,
+    direction: 1 | -1,
+    accepts: (index: number, distance: number) => boolean,
+  ) {
     let best = -1;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    targets.forEach((_target, index) => {
-      if (!snaps(index)) return;
-      const base = targetAt(index, current);
-      for (const candidate of span
-        ? [base - span, base, base + span]
-        : [base]) {
-        const distance = (candidate - current) * direction;
-        if (distance > 1 && distance < bestDistance) {
-          best = index;
-          bestDistance = distance;
-        }
-      }
-    });
-    return best < 0 ? nearestIndex() : best;
-  }
-
-  function firstStop(from: number, to: number, direction: 1 | -1) {
-    let first = -1;
     let nearest = Number.POSITIVE_INFINITY;
     targets.forEach((_target, index) => {
-      if (!stops[index] || !snaps(index)) return;
+      if (!snaps(index)) return;
       const base = targetAt(index, from);
       for (const candidate of span
         ? [base - span, base, base + span]
         : [base]) {
         const distance = (candidate - from) * direction;
-        if (
-          distance > 1 &&
-          distance < nearest &&
-          (candidate - to) * direction < 0.5
-        ) {
-          first = index;
+        if (distance > 1 && distance < nearest && accepts(index, distance)) {
+          best = index;
           nearest = distance;
         }
       }
     });
-    return first;
+    return best;
   }
 
-  function dragVelocity(
-    samples: { time: number; position: number }[],
-    now: number,
-  ) {
-    const last = samples.at(-1);
-    if (!last || now - last.time > 80) return 0;
-    const first = samples.find((sample) => sample.time >= last.time - 100);
-    if (!first || last.time - first.time < 1) return 0;
-    return (last.position - first.position) / (last.time - first.time);
+  function indexAhead(direction: 1 | -1) {
+    const best = nearestAhead(position(), direction, () => true);
+    return best < 0 ? nearestIndex() : best;
   }
 
-  function releaseVelocity(
-    samples: { time: number; position: number }[],
-    now: number,
-  ) {
-    const recent = samples.filter(
-      (sample) => sample.time >= now - RELEASE_SAMPLE_WINDOW,
+  function firstStop(from: number, to: number, direction: 1 | -1) {
+    return nearestAhead(
+      from,
+      direction,
+      (index, distance) =>
+        stops[index] && distance < (to - from) * direction + 0.5,
     );
+  }
+
+  function meanVelocity(
+    samples: { time: number; position: number }[],
+    since: number,
+  ) {
+    const recent = samples.filter((sample) => sample.time >= since);
     const first = recent[0];
     const last = recent.at(-1);
     if (!first || !last || last.time - first.time < 1) return 0;
@@ -1304,11 +1283,14 @@ export function createCarousel(
       const outer = slide.parentElement?.closest(selector);
       return !outer || !viewport.contains(outer);
     });
-    if (options.slides || selected.length)
-      return selected.filter((slide) => !spacers.includes(slide));
-    return Array.from(viewport.children).filter(
-      (child): child is HTMLElement =>
-        child instanceof window.HTMLElement && !spacers.includes(child),
+    const found =
+      options.slides || selected.length
+        ? selected
+        : Array.from(viewport.children).filter(
+            (child) => child instanceof window.HTMLElement,
+          );
+    return found.filter(
+      (slide) => slide !== shield && !spacers.includes(slide),
     );
   }
 
@@ -1348,6 +1330,8 @@ export function createCarousel(
     mutation?.disconnect();
     for (const spacer of spacers) spacer.remove();
     spacers.length = 0;
+    // Slides may leave during a drag, so the strip is measured without its shield.
+    shield.style.width = "0";
     for (const [slide, original] of slideStyles) {
       slide.style.translate = original.translate;
       slide.style.removeProperty("--re-carousel-shift");
@@ -1425,6 +1409,7 @@ export function createCarousel(
       );
     }
     width = viewportWidth;
+    shield.style.width = `${max + width - 1}px`;
     measured.clear();
     measured.set(viewport, viewportBox(styles));
     slides.forEach((slide, index) => {
@@ -1552,14 +1537,12 @@ export function createCarousel(
 
   function endDrag(snap: boolean, time = window.performance.now()) {
     if (!pointer) return;
-    const { id, moved, caught, samples } = pointer;
-    const velocity = moved && snap ? dragVelocity(samples, time) : 0;
-    const speed = moved && snap ? releaseVelocity(samples, time) : 0;
+    const { moved, caught, samples } = pointer;
+    const last = samples.at(-1)?.time ?? 0;
+    const velocity = time - last <= 80 ? meanVelocity(samples, last - 100) : 0;
+    const speed = meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW);
     pointer = null;
     viewport.removeAttribute("data-re-dragging");
-    if (viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id);
-    viewport.style.userSelect = previousUserSelect;
-    updateCursor();
     suppressClick = (moved || caught) && snap;
     internalHold("pointer", false);
     const current = position() + stretch;
@@ -1707,6 +1690,8 @@ export function createCarousel(
     destroy() {
       if (destroyed) return;
       endDrag(false);
+      clearTimeout(shieldTimer);
+      letGo();
       destroyed = true;
       taken = null;
       clearTimeout(timer);
@@ -1756,8 +1741,7 @@ export function createCarousel(
       else viewport.setAttribute("tabindex", initialTabIndex);
       viewport.style.overflowX = previousOverflow;
       viewport.style.scrollSnapType = previousSnap;
-      viewport.style.userSelect = previousUserSelect;
-      viewport.style.cursor = previousCursor;
+      updateCursor();
     },
   };
 
@@ -1822,12 +1806,19 @@ export function createCarousel(
     }, SCROLL_QUIET);
   }
 
+  // WebKit refreshes the cursor of a still mouse only when a cursor changes under it, so the mark
+  // leaves with the shield.
+  function letGo() {
+    held.removeAttribute("data-re-held");
+    shield.remove();
+  }
+
   function moveDrag(event: Event) {
     const input = event as PointerEvent;
-    if (!pointer || input.pointerId !== pointer.id) return;
+    if (input.pointerId !== pointer?.id) return;
     const delta = input.clientX - pointer.x;
-    if (!pointer.moved && Math.abs(delta) < 5) return;
     if (!pointer.moved) {
+      if (Math.abs(delta) < 5) return;
       // A driver or a move from code that started during the press moved the strip, so the drag starts from there.
       if (taken || pendingIndex !== undefined) {
         if (taken) interruptTake();
@@ -1836,9 +1827,13 @@ export function createCarousel(
         pointer.position = position() + (rtl ? -delta : delta);
       }
       pointer.moved = true;
-      capture(viewport, pointer.id);
+      held.setAttribute("data-re-held", "");
+      viewport.append(shield);
+      // Synthesized pointers, such as WebKit's touch emulation, are not active and cannot be captured.
+      try {
+        shield.setPointerCapture(pointer.id);
+      } catch {}
       viewport.style.scrollSnapType = "none";
-      viewport.style.userSelect = "none";
       viewport.setAttribute("data-re-dragging", "");
     }
     input.preventDefault();
@@ -1846,11 +1841,10 @@ export function createCarousel(
     const edge = clamp(goal, max);
     scrollTo(edge, "instant");
     if (!span && max > 0) setStretch(rubberBand(goal - edge));
-    pointer.samples.push({
-      time: input.timeStamp,
-      position: position() + stretch,
-    });
-    if (pointer.samples.length > 8) pointer.samples.shift();
+    pointer.samples = [
+      ...pointer.samples.slice(-7),
+      { time: input.timeStamp, position: position() + stretch },
+    ];
     recenterLoop();
     render();
     publish(nearestIndex());
@@ -1866,15 +1860,21 @@ export function createCarousel(
       return;
     dragReady = true;
     listen(window, "pointermove", moveDrag);
-    listen(window, "pointerup", (event) => {
-      if ((event as PointerEvent).pointerId === pointer?.id)
-        endDrag(true, event.timeStamp);
+    // A shield that a page removes with the slides loses the capture at the document. WebKit sends the
+    // click after a release to the page if the shield leaves before it, so the shield waits for this task.
+    for (const type of ["pointerup", "lostpointercapture", "pointercancel"])
+      listen(window, type, (event) => {
+        if ((event as PointerEvent).pointerId === pointer?.id)
+          endDrag(type !== "pointercancel", event.timeStamp);
+        clearTimeout(shieldTimer);
+        shieldTimer = setTimeout(() => {
+          if (!pointer) letGo();
+        });
+      });
+    listen(window, "blur", () => {
+      endDrag(false);
+      letGo();
     });
-    listen(window, "pointercancel", (event) => {
-      if ((event as PointerEvent).pointerId === pointer?.id) endDrag(false);
-    });
-    listen(window, "blur", () => endDrag(false));
-    listen(viewport, "lostpointercapture", () => endDrag(true));
     listen(viewport, "dragstart", (event) => {
       if (pointer) event.preventDefault();
     });
@@ -2059,6 +2059,10 @@ export function createCarousel(
       (spring !== null || window.performance.now() - lastScroll < 100);
     interrupt(false);
     suppressClick = false;
+    // The release of an earlier press may never have arrived. A shield left by it stays until this
+    // press ends: removing it here loses its capture, which would end the new drag.
+    held.removeAttribute("data-re-held");
+    held = slides.find((slide) => slide.contains(target)) ?? viewport;
     pointer = {
       id: input.pointerId,
       x: input.clientX,
@@ -2067,7 +2071,9 @@ export function createCarousel(
       caught,
       samples: [],
     };
-    updateCursor();
+    // A slide with a cursor of its own keeps it until the drag starts.
+    if (window.getComputedStyle(held).cursor === "grab")
+      held.setAttribute("data-re-held", "");
     internalHold("pointer", true);
   });
   // Touch pointers are captured by the element they pressed, so their release reaches the viewport.
@@ -2077,8 +2083,8 @@ export function createCarousel(
     clearTimeout(settleTimer);
     settleTimer = setTimeout(settle, 180);
   };
-  listen(viewport, "pointerup", releaseTouch);
-  listen(viewport, "pointercancel", releaseTouch);
+  for (const type of ["pointerup", "pointercancel"])
+    listen(viewport, type, releaseTouch);
   // A native pan cancels its pointer while the finger stays down, so fingers are counted from touch events.
   const countFingers = (event: Event) => {
     const before = fingers;

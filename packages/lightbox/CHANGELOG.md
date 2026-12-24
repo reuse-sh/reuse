@@ -1,5 +1,47 @@
 # @reuse-sh/lightbox
 
+## 0.4.10
+
+### Patch Changes
+
+- a2a372f: A slide dragged with the mouse no longer stays hovered for the whole drag, so its hover image, video or zoom goes away as the drag starts. The same fix covers paging and the thumbnail strip in the lightbox.
+- Updated dependencies [a2a372f]
+  - @reuse-sh/carousel@0.2.6
+
+## 0.4.9
+
+### Patch Changes
+
+- 98db892: A mouse press on a slide, a sideways drag and a release restyle only that slide instead of every slide, so strips and galleries with hundreds of items respond faster.
+- e240334: A vertical drag that starts a few pixels sideways now carries the photo and closes, and a quick jerk out and back returns the photo however long it is held afterwards.
+- Updated dependencies [98db892]
+  - @reuse-sh/carousel@0.2.5
+
+## 0.4.8
+
+### Patch Changes
+
+- dbd49df: A short vertical swipe with a mouse or a finger now closes the viewer although the hand slows down before it lets go. Before, only a swipe released at full speed or past 120px did, so most ordinary swipes sent the photo back. A drag taken back before the release now returns the photo, also when it is still far out.
+
+## 0.4.7
+
+### Patch Changes
+
+- fafb4d5: Announce the first slide and use alt text when a slide has no caption. Give the video player its accessible name without repeating it on the poster.
+
+## 0.4.6
+
+### Patch Changes
+
+- ce2015c: Drag a photo up or down with the mouse to close the viewer, just as with a touch swipe.
+
+## 0.4.5
+
+### Patch Changes
+
+- a9738b0: Iframe pages now fade in and out in place and start loading immediately instead of waiting for the thumbnail to expand.
+- 20a929f: Fix a jump at the end of the close animation when gallery styles force a thumbnail's width or height with `!important`.
+
 ## 0.4.4
 
 ### Patch Changes

@@ -47,10 +47,10 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 
 ### Hold to confirm
 
-- **Confirm once per hold.** A completed hold calls onConfirm exactly once, and the next action needs a new press.
+- **Confirm once per hold.** A completed hold calls onConfirm exactly once, as its fill gets full, and the next action needs a new press. A press while the fill still falls back takes the whole hold again.
 - **Hold the result.** A confirmed button keeps its fill and ignores presses until resetMs ends it. Releasing, blur or disabling it does not empty the fill early.
-- **Cancel on any doubt.** Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold. A release from another pointer does not.
-- **Accept pointer and keys.** A pointer, Space or Enter can hold, and keyboard auto-repeat never starts a new hold.
+- **Cancel on any doubt.** Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold, and the fill falls back fast at first, then slows. A release from another pointer does not.
+- **Accept pointer and keys.** A pointer, Space or Enter can hold, a long press never selects the label, and keyboard auto-repeat never starts a new hold.
 - **Let assistive technology click.** A click without a physical press, as from a screen reader, confirms at once.
 - **Own the gesture, not the action.** Your code owns the request, the loading state, success and failure.
 - **Keep the native button.** It enhances a button you already have and restores its markup on destroy.

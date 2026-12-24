@@ -15,7 +15,6 @@ function escapeHtml(value: string) {
 const photos = [photo("pink-summit"), photo("open-sea"), photo("dunes")];
 
 function Template({ id, html }: { id: string; html: string }) {
-  // biome-ignore lint/security/noDangerouslySetInnerHtml: the markup is built from fixed synthetic strings, escaped with escapeHtml.
   return <template id={id} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

@@ -45,6 +45,17 @@
 .re-lightbox-viewport::-webkit-scrollbar {
   display: none;
 }
+/* The same rules as @reuse-sh/carousel/styles.css, which a page may not load. */
+/* biome-ignore-start lint/complexity/noImportantStyles: a slide's inline cursor or user-select, and the strip's inline grab cursor, would win. */
+.re-lightbox [data-re-held] {
+  cursor: grabbing !important;
+}
+.re-lightbox [data-re-dragging][data-re-held],
+.re-lightbox [data-re-dragging] [data-re-held] {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end of the held rules. */
 .re-lightbox-slide {
   --re-carousel-gap: initial;
   --re-carousel-slide-width: initial;
@@ -116,17 +127,32 @@
   .re-lightbox-frame {
   cursor: zoom-out;
 }
+/* A pressed zoomed photo holds the pointer capture on the viewport, whose cursor then shows. */
 .re-lightbox[data-zoomed="true"]
-  :is(.re-lightbox-viewport:active, .re-lightbox-viewport:active *) {
+  :is(
+    .re-lightbox-viewport,
+    .re-lightbox-slide:active,
+    .re-lightbox-slide:active *
+  ) {
   cursor: grab;
+}
+.re-lightbox[data-zoomed="true"] .re-lightbox-slide:not(:active) {
+  cursor: auto;
 }
 .re-lightbox[data-zoomed="true"][data-panning="true"]
   :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
   cursor: grabbing;
 }
-.re-lightbox[data-chrome="hidden"]:not([data-zoomed="true"])
+.re-lightbox[data-chrome="hidden"]:not(
+    [data-zoomed="true"],
+    [data-phase="dragging"]
+  )
   :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
   cursor: none;
+}
+.re-lightbox[data-phase="dragging"]
+  :is(.re-lightbox-viewport, .re-lightbox-viewport *) {
+  cursor: grabbing;
 }
 .re-lightbox-image {
   display: block;
@@ -149,6 +175,14 @@
 }
 .re-lightbox-media[data-lightbox-interactive] {
   touch-action: pan-y;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .re-lightbox-frame[data-media="iframe"][data-loading] .re-lightbox-media {
+    opacity: 0;
+  }
+  .re-lightbox-frame[data-media="iframe"] .re-lightbox-media {
+    transition: opacity var(--re-lightbox-fade-duration, 240ms) ease;
+  }
 }
 .re-lightbox-media > :is(video, iframe, .re-lightbox-html) {
   display: block;
@@ -308,7 +342,7 @@
 @media (hover: hover) {
   /* WebKit routes native wheel scrolling through a hit-testable scroll container. */
   .re-lightbox[data-thumbnails="bottom"]
-  .re-lightbox-thumbnails:has(> button:hover) {
+    .re-lightbox-thumbnails:has(> button:hover) {
     pointer-events: auto;
   }
 }

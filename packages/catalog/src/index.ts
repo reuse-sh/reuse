@@ -1,5 +1,6 @@
 import type { UsagePlatform } from "./usage-types.js";
 
+export { type ChartChoice, chartChoices } from "./chart-choices.js";
 export { type GestureRow, lightboxGestures } from "./gestures.js";
 export { lightboxShareSlot } from "./share.js";
 /** A name and its explanation: an API entry or a principle. */
@@ -72,6 +73,8 @@ const avatarsDescription =
   "Photos and initials with badges and groups, cut out cleanly on any background.";
 const justifiedDescription =
   "Rows of pictures that keep their proportions and fill the width edge to edge.";
+const chartsDescription =
+  "Clean charts for cards, tables and dashboards, each with one clear job and one shared look.";
 const stageDescription =
   "A scripted cursor that plays your real components in a live, looping product demo.";
 const masonryDescription =
@@ -121,6 +124,11 @@ export const libraries: Library[] = [
         "The image grows out of its cropped preview with the tile's rounded corners and shrinks back into the current photo's tile on close. The gallery's thumbnail width and height rules cannot resize the returning photo. Without a visible tile, the photo fades out at its current size and position.",
       ],
       [
+        "Fade pages in place",
+        "An iframe starts loading as the viewer opens and fades in and out without enlarging or hiding the tile behind it.",
+        "tests/browser/lightbox-media-modules.spec.ts",
+      ],
+      [
         "Carry what is drawn on the photo",
         "An item's margins make the photo and the room around it one picture that fits the screen, zooms to the photo's own pixels, pans and flies as a whole. What renderContent draws in it, labels beside the photo included, grows out of the tile with the photo, rests uncut and lands back with it, never fading or moving apart. An image tile shows the photo alone and any other tile the whole picture. A footer slot's height joins the room under the photo.",
         "tests/browser/lightbox-content.spec.ts",
@@ -157,7 +165,7 @@ export const libraries: Library[] = [
       ],
       [
         "Dismiss like a photos app",
-        "A vertical swipe carries the photo, fades the backdrop and the controls with it, and closes past a distance or a speed. A cancelled pointer never closes, a second finger leaves the swipe with the first, and a close ends the gesture.",
+        "A vertical swipe or mouse drag carries the photo, fades the backdrop and the controls, and closes past a distance or a speed. A flick closes although the hand slows down before it lets go, and a drag whose first pixels go sideways still turns vertical, while a slow short pull, a short one held still, and one taken back, at any speed, return the photo. Sideways drags still page, zoomed photos still pan, and a long photo scrolls before a pull down can close it from its top edge. A cancelled pointer never closes, a second finger leaves the swipe with the first, and a close ends the gesture.",
         "tests/browser/lightbox-gestures.spec.ts",
       ],
       [
@@ -172,8 +180,13 @@ export const libraries: Library[] = [
       ],
       [
         "Change the caption with the photo",
-        "Each page fades the caption out while it rises 0.4em and fades the next one in as it rises from 0.4em below, over --re-lightbox-fade-duration, the other way when paging back, and swaps its text, or the nodes captionContent builds, while it is hidden, so a caption of another height, or none, never jumps into view. A page during the fade goes on from the opacity and the shift on screen with the newest caption, the shift adds to a host's own translate, and reduced motion swaps it at once. The announcement of the settled photo reads its number and its caption once, through strings.slide(index, count, caption), so a translation sets the order and the separator.",
+        "Each page fades the caption out while it rises 0.4em and fades the next one in as it rises from 0.4em below, over --re-lightbox-fade-duration, the other way when paging back, and swaps its text, or the nodes captionContent builds, while it is hidden, so a caption of another height, or none, never jumps into view. A page during the fade goes on from the opacity and the shift on screen with the newest caption, the shift adds to a host's own translate, and reduced motion swaps it at once.",
         "tests/browser/lightbox-controls.spec.ts",
+      ],
+      [
+        "Announce the current slide",
+        "The lightbox announces the slide's number and count when the open flight ends and when the slide changes, with its caption or, if blank, its alt. Early paging does not repeat the announcement, and dragging the thumbnail strip announces only where it settles. Zoom leaves the announcement alone. A video's poster is decorative so the player carries its accessible name.",
+        "tests/browser/lightbox-accessibility.spec.ts",
       ],
       [
         "Return to what is on screen",
@@ -217,7 +230,7 @@ export const libraries: Library[] = [
       ],
       [
         "Hand the photo to the system",
-        "The photo is a real image: the browser's menu saves and copies it, and Cmd or Ctrl and C copies it. protect turns these off. A mouse drag on it pages like a finger, so saving stays on Download and the context menu.",
+        "The photo is a real image: the browser's menu saves and copies it, and Cmd or Ctrl and C copies it. protect turns these off. A mouse drag on it works like a swipe, so saving stays on Download and the context menu.",
         "tests/browser/lightbox-native.spec.ts",
       ],
       [
@@ -309,10 +322,10 @@ export const libraries: Library[] = [
     ],
     notes: [
       'A click on the image zooms by default, and a click beside it closes. On a phone a tap on the photo shows or hides the controls once the 300ms double-tap window passes, a double tap zooms, and a tap beside it closes. For a publishing gallery, set imageClick: "close", which also turns off the double tap.',
-      "A vertical swipe either way closes past 120px or 0.5px/ms, measured over the last 80ms before the finger lifts. The controls hide after autoHide ms of a still mouse, 2500 by default, and while zoomed, and come back on a key, a 24px move, or a tap; while zoomed only close and zoom come back, and a drag shows the grabbing cursor. The open and close flights take --re-lightbox-open-duration and --re-lightbox-close-duration on the --re-lightbox-ease curve, a zoom by a button, a key, a click or a double tap --re-lightbox-zoom-duration (350ms) on the same curve, while a pinch and a wheel follow the input at once, and a fade to a distant photo --re-lightbox-fade-duration (240ms); 0ms makes each instant.",
+      "A swipe or a mouse drag on the photo closes in either vertical direction past 120px or after a flick faster than 0.4px/ms in the last 200ms before release, also when it started up to 30px sideways, and a drag taken back returns the photo. The controls hide after autoHide ms of a still mouse, 2500 by default, and while zoomed, and come back on a key, a 24px move, or a tap; while zoomed only close and zoom come back, and a drag shows the grabbing cursor. The open and close flights take --re-lightbox-open-duration and --re-lightbox-close-duration on the --re-lightbox-ease curve, a zoom by a button, a key, a click or a double tap --re-lightbox-zoom-duration (350ms) on the same curve, while a pinch and a wheel follow the input at once, and a fade to a distant photo --re-lightbox-fade-duration (240ms); 0ms makes each instant.",
       "Zoom follows the file's pixels: a double tap, a click or the zoom button goes to 1:1, or to tapZoom (2.5) when that is larger, and maxZoom (1) is a multiple of 1:1. A photo the screen already shows at full resolution has no zoom, and an SVG zooms up to maxZoom times its fitted size, 4 by default. A pinch below 0.75 closes, Ctrl or Cmd with the wheel and a trackpad pinch zoom, and a plain wheel does nothing until you zoom in, then pans. While zoomed the arrow keys pan and a pan glides on release; the next photo is a second swipe once the photo rests against its edge.",
       "A photo more than twice as tall as it is wide rests in a window clear of the controls, ringed with --re-lightbox-media-ring, 14% of the foreground in the default theme; one that would run past two windows at the window's width opens at that width, top first, and scrolls inside it; a swipe down closes it only from its top edge, and a double tap shows its whole height. A photo more than three times as wide as it is tall opens whole and zooms to the screen's height on a double tap. PNG, WebP, AVIF, GIF and SVG photos sit on --re-lightbox-media-background, #f2f2f2 in the default theme; JPEG gets none. An SVG takes its size from its own width and height, else its viewBox.",
-      "The photo is a real img: right click and a long press open the browser's image menu, a mouse drag on it pages like a swipe, and Cmd or Ctrl and C copies it as PNG where the browser supports image copy. protect: true turns off the menu and the copy. A swipe that passes the closing distance taps the vibration motor once where the device has one.",
+      "The photo is a real img: right click and a long press open the browser's image menu, a mouse drag on it works like a swipe, and Cmd or Ctrl and C copies it as PNG where the browser supports image copy. protect: true turns off the menu and the copy. A touch swipe that passes the closing distance taps the vibration motor once where the device has one.",
       'Built-in controls: the counter sits top left before the toolbarStart slot, and zoom, slideshow, fullscreen, download, the toolbarEnd slot and close sit top right; the arrows sit at the sides, previous on the right and next on the left with mirrored icons on a right-to-left page, a slot\'s icon("previous") and icon("next") too, and hide below 480px. controls turns each one on or off, and fullscreen, download and slideshow start off. Each built-in control draws a 24px SVG icon in currentColor, zoom, slideshow and fullscreen switching theirs with their state, and icons replaces any of them by key, zoomOut, slideshowPause and fullscreenExit for the second state. A slot\'s icon(name) returns the same icons. Fullscreen covers the viewer\'s stage, since browsers refuse a dialog, and is missing where document.fullscreenEnabled is false. Download links the widest srcset candidate, else src, only when it is an http, https or blob URL or a PNG, JPEG, GIF, WebP or AVIF data URL; a web file, same-origin included, is fetched when the button is pressed and saved under its Content-Disposition name when the page can read it, else its decoded name, or opens in a new tab when its server refuses scripts. thumbnails: "bottom" is a carousel strip that keeps the current thumbnail centered, crops thumbnails wider than 3:1, and takes one Tab stop whose arrow, Home and End keys page the viewer; "side" is a column at the end edge that becomes the strip below 720px, the photo fits above the strip and before the column, and both hide below 480px of height. thumbnailsVisible and setOptions hide or show the configured thumbnails while the viewer remains open and on the same photo. caption: "side" moves captions into the aside panel. The slideshow advances every slideshow.interval ms, 4000 by default, waits while a video or audio slide plays and on an embed until the visitor pages, returns to the first photo at the end without loop the way a jump does, and publishes --re-lightbox-slideshow-progress from 0 to 1.',
       "Paging runs on the carousel package. Only the current and neighboring images stay loaded. Next and previous scroll smoothly, and a jump to a distant thumbnail pages in like the next photo, so the photos between never flash past.",
       "Give an item a srcset and the viewer picks the file: it sets sizes to the photo's shown width, or uses yours, and 150ms after a zoom comes to rest asks for the zoomed width, swapping the file in only once it has decoded and never for a smaller one. While the photo flies open it shows the tile's loaded pixels or previewSrc. The current photo loads at high fetch priority and its neighbors at low priority once it has decoded, and Save-Data skips the neighbors. A photo still loading after 300ms shows a spinner from @reuse-sh/loaders over the --re-lightbox-placeholder background, and a failed one shows strings.error with a strings.retry button.",
@@ -492,7 +505,7 @@ export const libraries: Library[] = [
       ],
       [
         "Hold hover while the strip moves",
-        "Slides ignore hover during a fast swipe or wheel scroll and respond again once it slows down.",
+        "Slides ignore hover during a mouse drag until the release, and during a fast swipe or wheel scroll until it slows down.",
         "tests/browser/carousel-motion.spec.ts",
       ],
       [
@@ -606,7 +619,7 @@ export const libraries: Library[] = [
       'With group: 3 or group: "page", only the first slide of each group, and the slide a move was sent to, keeps scroll-snap-align, so touch and trackpad swipes move a group like the buttons. The others get scroll-snap-align: none, and destroy gives back their own value.',
       'state.seamSlides lists the slides a looping strip shows while it crosses the seam: the first slides and the last slides that each fill one viewport width. When the server renders the strip, give the images in those slides loading="eager" and leave the rest lazy, so crossing the seam never shows an image that is still loading.',
       'To let the first and last slides of a centered strip reach the middle without a loop, set align: "center" and give the viewport padding-inline and scroll-padding-inline of half the difference between the viewport and a slide, such as #prints { --re-carousel-slide-width: 320px; padding-inline: calc(50% - 160px); scroll-padding-inline: calc(50% - 160px); } for a viewport as wide as its parent.',
-      "The viewport carries data-re-dragging during a mouse drag, data-re-scrolling during a fast swipe or wheel scroll, data-re-static when nothing overflows, and data-re-at-start and data-re-at-end at the edges of a strip that does not loop. The package CSS turns off hover on the slides while data-re-scrolling is set. bindCarouselControls marks the prev, next and dots it binds with data-re-static while their strip is static, and the package CSS hides those, in place or in a data-carousel-controls group. The package CSS hides no control it did not bind: a page that writes its own arrows hides them with a rule on the viewport's attribute, such as .gallery:has(> [data-re-static]) .arrows { display: none }.",
+      "The viewport carries data-re-dragging during a mouse drag, data-re-scrolling during a fast swipe or wheel scroll, data-re-static when nothing overflows, and data-re-at-start and data-re-at-end at the edges of a strip that does not loop. The package CSS turns off hover on the slides while data-re-scrolling is set, and during a mouse drag only on what is inside them. bindCarouselControls marks the prev, next and dots it binds with data-re-static while their strip is static, and the package CSS hides those, in place or in a data-carousel-controls group. The package CSS hides no control it did not bind: a page that writes its own arrows hides them with a rule on the viewport's attribute, such as .gallery:has(> [data-re-static]) .arrows { display: none }.",
       "Set --re-carousel-press-scale, such as 0.96, and the slides shrink to it while a mouse drags the strip, over --re-carousel-press-duration (300ms). Without it the slides keep their size.",
       "scroll-snap-type on the viewport sets how a released drag ends: mandatory snaps, proximity snaps only near a snap point, and none glides to a stop.",
       "A mouse drag inside a nested strip that can scroll moves only that strip.",
@@ -960,7 +973,7 @@ export const libraries: Library[] = [
       ["DOM order is reading order", "Items are never moved in the document."],
       [
         "A resize paints the new layout",
-        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame.",
+        "When the browser resizes the window, the layout for the new width lands in that frame, before it paints. When your script changes the width, call refresh() in the same frame. Any other size change lays out on the next frame, except for a picture: one that loads or fails at a new size is placed in the first frame after its event, and one that loads into the room its width and height keep moves nothing.",
       ],
       ["Hidden keeps its layout", "Width 0 never lays out."],
       [
@@ -1354,6 +1367,292 @@ export const libraries: Library[] = [
         path: "api",
         title: "API",
         lead: "The module exports easingGradient and easingStops for gradients, and createFadeEdge for scrollers.",
+      },
+    ],
+  },
+  {
+    slug: "charts",
+    name: "Charts",
+    description: chartsDescription,
+    packageName: "@reuse-sh/charts",
+    principles: [
+      [
+        "Give each chart one job",
+        "Every chart answers one question, such as where a value is heading or what a total is made of. The guide names the question first and the chart second, and says when to pick another.",
+      ],
+      [
+        "Draw one family",
+        "One line, one bar, one dotted grid and one palette run through every chart, so any two can sit side by side. Color marks what the reader should tell apart, and grey carries the rest.",
+      ],
+      [
+        "Draw at the real size",
+        "A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, and long names end in an ellipsis.",
+        "packages/charts/src/charts.test.ts",
+      ],
+      [
+        "Read the nearest point",
+        "The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back. The tooltip keeps up with the pointer, holds one width and changes sides only when it runs out of room.",
+        "tests/browser/charts.spec.ts",
+      ],
+      [
+        "Read the same by key and touch",
+        "Each chart is one tab stop. Arrows move by a point, Page Up and Page Down by a tenth, Home and End to the ends, and Escape stops reading. A tap reads a point, and a vertical swipe scrolls the page.",
+        "tests/browser/charts.spec.ts",
+      ],
+      [
+        "Say what it shows",
+        "A screen reader hears the chart's label, then the name and values of each point as it moves. A chart with no points to read, such as a score, says its value.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Never invent a value",
+        "A missing value is a gap, never a zero. A part too small to see is drawn as a dot, and a goal looks met only when it is met.",
+        "packages/charts/src/charts.test.ts",
+      ],
+      [
+        "Keep the place without data",
+        "An empty chart keeps its height and axis and says there is no data. A loading chart keeps its last drawing, dimmed.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Travel to new values",
+        "New data moves the marks from where they are in 320 ms, also from the middle of an earlier move. With reduced motion it swaps at once.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Move only while it is watched",
+        "A live chart draws no frame off screen, in a hidden tab or when paused. Under a pointer it goes on, and a key holds it still. With reduced motion it steps once a second.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Read a page together",
+        "Charts that share a group show the same point at once, and one tooltip lists the values of all of them.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Follow the page",
+        "Fonts come from the page. Colors are CSS variables with a light and a dark set, and system colors take over in high contrast.",
+      ],
+      [
+        "Restore the markup",
+        "Destroy ends the reading, removes the drawing and listeners, and gives the element back the content and attributes it had.",
+        "packages/charts/src/chart.test.ts",
+      ],
+    ],
+    api: [
+      [
+        "createChart(root, chart, { group?, legend?, onRead?, id? })",
+        "Draws a chart into root and keeps it at the root's size. group links charts that read the same point, legend is a list to fill, and onRead receives the index being read or null.",
+      ],
+      [
+        "update(chart), read(index), focus(name), destroy()",
+        "Draw new data in place, read a point from code, light one series or part by name, or remove the chart. Null ends a reading or a focus.",
+      ],
+      [
+        "lineChart({ label, labels, values | series, fill?, step?, fit?, now?, range?, band?, goal?, events?, peak?, previous? })",
+        "A value over time. now turns what follows into a forecast, range draws its likely spread, and goal with split colors the line above and below it. fit starts the axis at the data instead of zero, and previous draws the period before.",
+      ],
+      [
+        "liveChart({ label, times, values | series, seconds?, gap?, fill?, fit?, goal?, paused?, clock? })",
+        "A value as it happens. times holds the milliseconds of each point, seconds is how much of them is in view, and gap is the silence in seconds that breaks the line, five usual pauses by default. Hand over a new chart for every value.",
+      ],
+      [
+        "barChart({ label, labels, values | series, form?, highlight?, goal?, track?, unit? })",
+        "Amounts by day, week or category. Several series stack. form is bar, pin, stroke or dot, and highlight names the bar in full color.",
+      ],
+      [
+        "areaChart({ label, labels, series, limit?, forecast? })",
+        "A total over time and its parts, with a limit and where the total is heading.",
+      ],
+      [
+        "rangeChart({ label, labels, ranges }), rankChart({ label, labels, series })",
+        "The lowest and highest value of each interval, and who leads period by period.",
+      ],
+      [
+        "flowChart, shareChart, donutChart({ label, items })",
+        'What a total is made of: branches with names, one line, or a ring with the total inside. shareChart takes whole for a quota and form: "tick".',
+      ],
+      [
+        "goalChart({ label, items }), compareChart({ label, items, max? })",
+        "Several goals that fill step by step, and rows compared by length, each with an optional mark.",
+      ],
+      [
+        "gaugeChart({ label, value, max?, note? }), zoneChart({ label, value, zones, from? })",
+        "One score on a dial, and where one value lands between good and bad.",
+      ],
+      [
+        "calendarChart({ label, from, values, form?, weekStart? }), statusChart({ label, labels, states })",
+        "Which days were busy, and whether a service held up.",
+      ],
+      [
+        "funnelChart({ label, steps, form? })",
+        "How many people reach each step. form is river for a wide card or stairs for long names.",
+      ],
+      [
+        "scatterChart, swarmChart, radarChart",
+        "Two values per item, every value in a group, and a profile over five to eight measures.",
+      ],
+      [
+        "sparkline({ label, values, labels?, form?, edge? })",
+        "A trend the size of a word, as a line, bars or cells. edge runs the line to both sides, for the bottom of a card.",
+      ],
+      [
+        "height, format, axis, color, empty, loading, words",
+        "Options every chart takes: its height in pixels, how values read in the tooltip and on the axis, its color, the text without data, the loading state, and its words to translate.",
+      ],
+      [
+        "renderChart(chart, { width?, id? }), renderLegend(items)",
+        "The drawing or the legend rows as an HTML string, for a server or an email.",
+      ],
+      [
+        "Chart",
+        "The React component around the same controller. It takes a chart, group, onRead and focus, and legend as inline or rows. width tells the server how wide the page will draw it.",
+      ],
+      [
+        "ChartCard, ChartGroup, ChartLegend",
+        "The React card with a title, one number and its change, laid out as stack, side or edge, several cards on one surface, and rows of names, values and changes. Each is plain markup with re-chart classes on other stacks.",
+      ],
+      [
+        "--re-chart-*",
+        'Colors as CSS variables: blue, amber, teal, violet, pink, green, orange, red, accent, quiet, surface, ink, muted, track and edge. data-re-theme="dark" on an ancestor sets the dark ones.',
+      ],
+    ],
+    notes: [
+      "Start from the question the reader has, then pick the chart from the Choosing a chart guide.",
+      "Create the chart data outside the render function or in useMemo, so a parent that renders often does not redraw it.",
+      "Put the answer in the card's number and keep the card to a title, that number and the chart. Add a note only when it says what neither shows.",
+      "Give a series a color by what it means and keep it across charts. Use quiet for context and for what is left over.",
+      "Set --re-chart-surface to the color behind the chart when it is not on a ChartCard, because pale tints are mixed with it.",
+      "Pass null for a missing value and 0 only for a real zero.",
+      "Keep the last few hundred points of a live feed and drop the rest. Beside a live chart put a pause button, because it moves on its own.",
+      "Do not put more than four lines or six parts in one chart. Group the rest into one quiet series.",
+    ],
+    pages: [
+      { path: "", title: "Overview", lead: chartsDescription },
+      {
+        path: "getting-started",
+        title: "Getting started",
+        lead: "Install the package, import the stylesheet once, then describe the chart and give it an element.",
+      },
+      {
+        title: "Guides",
+        pages: [
+          {
+            path: "guides/choosing",
+            title: "Choosing a chart",
+            lead: "Start from the question your reader has. Each row names the chart that answers it and when another one does it better.",
+          },
+          {
+            path: "guides/themes",
+            title: "Colors and themes",
+            lead: "The colors are CSS variables. Switch the set with one attribute, or give a part of the page its own.",
+          },
+        ],
+      },
+      {
+        title: "Cards",
+        pages: [
+          {
+            path: "examples/number-cards",
+            title: "Number cards",
+            lead: "One number, what it means, and the chart behind it. In a narrow place the chart moves under the number.",
+            build: "cards with one number and the chart behind it",
+          },
+          {
+            path: "examples/detailed-cards",
+            title: "Detailed cards",
+            lead: "Cards that carry more than a number: a range with its extremes, a line with its sources, a sentence with its breakdown.",
+            build: "cards that combine a figure, a chart and rows",
+          },
+          {
+            path: "examples/usage",
+            title: "Usage dashboard",
+            lead: "Linked trends on top, spending below by day or as a running total against a limit. Reading one trend reads them all.",
+            build: "a usage page with linked trends and spending by workload",
+          },
+          {
+            path: "examples/dashboard",
+            title: "Dashboard with filters",
+            lead: "A period, a comparison and two filters drive every number on the page. Pick a measure to draw it, or a row to filter by it.",
+            build: "a dashboard with a period, a comparison and filters",
+          },
+          {
+            path: "examples/table",
+            title: "Charts in a table",
+            lead: "Trends the size of a word. A line for direction, bars for amounts and cells for how busy each day was.",
+            build: "a table with a small trend in each row",
+          },
+        ],
+      },
+      {
+        title: "Charts",
+        pages: [
+          {
+            path: "examples/trends",
+            title: "Trends",
+            lead: "How a value changes over time, from thirty days of one number to five articles trading places.",
+            build: "charts of how values change over time",
+          },
+          {
+            path: "examples/live",
+            title: "Live",
+            lead: "A line that moves with the clock while values keep coming. Point at it and it holds still until you leave.",
+            build: "a chart that moves as values come in",
+          },
+          {
+            path: "examples/forecasts",
+            title: "Forecasts and limits",
+            lead: "Where a value is heading, whether it meets its goal, and when it crosses a limit.",
+            build: "a chart with a forecast, a goal or a limit",
+          },
+          {
+            path: "examples/stacks",
+            title: "Parts over time",
+            lead: "A total that changes together with the parts it is made of.",
+            build: "a chart of a total and its parts over time",
+          },
+          {
+            path: "examples/breakdown",
+            title: "Breakdown",
+            lead: "What one total is made of, and where it goes.",
+            build: "a chart of what a total is made of",
+          },
+          {
+            path: "examples/goals",
+            title: "Goals and scores",
+            lead: "How far along something is, how much of a limit is left, and whether a value is good.",
+            build: "goals, quotas and scores",
+          },
+          {
+            path: "examples/calendar",
+            title: "Calendar and status",
+            lead: "What happened on which day, over weeks and months.",
+            build: "an activity calendar or a status history",
+          },
+          {
+            path: "examples/funnel",
+            title: "Funnel",
+            lead: "How many people reach each step, and where they leave.",
+            build: "a funnel from first visit to payment",
+          },
+          {
+            path: "examples/spread",
+            title: "Spread and profile",
+            lead: "Many items at once: whether two values move together, how far they spread, and what shape they make.",
+            build: "a chart that compares many items",
+          },
+          {
+            path: "examples/states",
+            title: "Empty, loading and gaps",
+            lead: "What a chart shows before it has data, while it waits, and when a day is missing.",
+            build: "charts with empty and loading states",
+          },
+        ],
+      },
+      {
+        path: "api",
+        title: "API",
+        lead: "Each function describes one chart. createChart draws it in any page, and the React package adds Chart and the cards.",
       },
     ],
   },
@@ -1866,7 +2165,7 @@ export const libraries: Library[] = [
     principles: [
       [
         "Confirm once per hold",
-        "A completed hold calls onConfirm exactly once, and the next action needs a new press.",
+        "A completed hold calls onConfirm exactly once, as its fill gets full, and the next action needs a new press. A press while the fill still falls back takes the whole hold again.",
       ],
       [
         "Hold the result",
@@ -1874,11 +2173,11 @@ export const libraries: Library[] = [
       ],
       [
         "Cancel on any doubt",
-        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold. A release from another pointer does not.",
+        "Letting go early, leaving the button, blur, Escape or disabling the button cancels the hold, and the fill falls back fast at first, then slows. A release from another pointer does not.",
       ],
       [
         "Accept pointer and keys",
-        "A pointer, Space or Enter can hold, and keyboard auto-repeat never starts a new hold.",
+        "A pointer, Space or Enter can hold, a long press never selects the label, and keyboard auto-repeat never starts a new hold.",
       ],
       [
         "Let assistive technology click",
@@ -2073,6 +2372,10 @@ export const libraries: Library[] = [
       [
         "Size cutouts from the badge",
         "Counts of two digits or more get a capsule cutout measured from the badge itself. Badge and group cutouts stay aligned when the whole avatar or group scales or rotates.",
+      ],
+      [
+        "Measure a list once",
+        "Avatars and groups that are created, shown or resized together are all measured before the first cutout is written, right after the task that changed them and before anything paints. refresh() cuts at once.",
       ],
       [
         "Restore the host",

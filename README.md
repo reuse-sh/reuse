@@ -47,6 +47,7 @@ What carries from one product to the next is not the code but the rules behind i
 - [Shadows](https://reuse.sh/shadows), six shadow levels and a hairline ring in one stylesheet, with no JavaScript.
 - [Easing gradients](https://reuse.sh/easing-gradients), gradients that follow an easing curve, so a fade ends without a hard edge.
 - [Cursor preview](https://reuse.sh/cursor-preview), a picture of where a link leads, carried by the pointer and swapped as it moves down the list.
+- [Charts](https://reuse.sh/charts), clean charts for cards, tables and dashboards, each with one clear job and one shared look.
 - [Demo stage](https://reuse.sh/demo-stage), a scripted cursor that plays your real components in a live, looping product demo.
 
 ## Use it
@@ -72,7 +73,7 @@ Every guide opens with the library's principles, then covers the markup, the opt
 
 ## Develop
 
-Use Node.js 22.13 or newer and pnpm.
+Use Node.js 26 (see `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install

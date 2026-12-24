@@ -1,5 +1,18 @@
 # @reuse-sh/avatars
 
+## 0.0.8
+
+### Patch Changes
+
+- d5589eb: An avatar that moved from one group to another gets its own styles back when both groups are destroyed, instead of keeping a cutout.
+- 855b268: Measure avatars and groups together when a list is shown, resized or enhanced, instead of laying the page out once per avatar. `enhanceAvatar` and `createAvatarGroup` cut right after the current task, before anything paints, as `createAvatar` does. Call `refresh()` to have the cutouts at once.
+
+## 0.0.7
+
+### Patch Changes
+
+- 03b7fa6: Measure avatars created together in one pass. `createAvatar` cuts its badge right after the current task, before anything paints, instead of laying the page out once per avatar. Call `refresh()` to have the cutout at once.
+
 ## 0.0.6
 
 ### Patch Changes

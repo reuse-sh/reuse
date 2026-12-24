@@ -5,14 +5,14 @@ const viewports = [
   { width: 320, height: 640 },
   { width: 1280, height: 800 },
 ];
-const concurrency = 4;
+const concurrency = 8;
 
 async function problems(context: BrowserContext, path: string) {
   const page = await context.newPage();
   await page.route("https://cdn.visitors.now/v.js", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
-  await page.route("https://cloud.umami.is/script.js", (route) =>
+  await page.route("https://openpanel.dev/op1.js", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
   await serveExampleImages(page);
@@ -54,15 +54,88 @@ test("unavailable analytics does not prevent page navigation", async ({
   page,
 }) => {
   await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
-  await page.route("https://cloud.umami.is/script.js", (route) =>
-    route.abort(),
-  );
+  await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("link", { name: "Start with Lightbox" }).click();
   await expect(page).toHaveURL("/lightbox");
   await expect(
     page.getByRole("heading", { name: "Lightbox", exact: true }),
   ).toBeVisible();
+});
+
+test("every sitemap page names one canonical address for both frameworks", async ({
+  request,
+}) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(
+    ([, loc]) => loc,
+  );
+  expect(locations.length).toBeGreaterThan(0);
+
+  const found: string[] = [];
+  for (const location of locations) {
+    const { pathname } = new URL(location);
+    for (const path of [pathname, `${pathname}?framework=html`]) {
+      const html = await (await request.get(path)).text();
+      const canonicals = [
+        ...html.matchAll(/<link rel="canonical" href="([^"]*)"/g),
+      ].map(([, href]) => href);
+      if (canonicals.length !== 1 || canonicals[0] !== location)
+        found.push(`${path} canonical: ${canonicals.join(", ") || "none"}`);
+    }
+  }
+  expect(found).toEqual([]);
+});
+
+test("every sitemap page describes itself to search and shared links", async ({
+  request,
+}) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const paths = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(
+    ([, loc]) => new URL(loc).pathname,
+  );
+  expect(paths.length).toBeGreaterThan(0);
+
+  const found: string[] = [];
+  const images = new Set<string>();
+  const seen = new Map<string, string>();
+  for (const path of paths) {
+    const html = await (await request.get(path)).text();
+    const meta = (name: string) =>
+      new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`)
+        .exec(html)?.[1]
+        ?.replace(/&#x27;|&quot;|&amp;/g, "'") ?? "";
+    const title = /<title>(.*?)<\/title>/.exec(html)?.[1] ?? "";
+    if (title === "" || title.length > 60)
+      found.push(`${path} title: "${title}"`);
+    const description = meta("description");
+    if (description.length < 110 || description.length > 160)
+      found.push(`${path} description: ${description.length} characters`);
+    const twin = seen.get(description);
+    if (twin) found.push(`${path} description: same as ${twin}`);
+    seen.set(description, path);
+    if (meta("og:description") !== description)
+      found.push(`${path} og:description differs`);
+    if (new URL(meta("og:url")).pathname !== path)
+      found.push(`${path} og:url: ${meta("og:url")}`);
+    if (meta("twitter:card") !== "summary_large_image")
+      found.push(`${path} twitter:card: ${meta("twitter:card")}`);
+    images.add(new URL(meta("og:image")).pathname);
+  }
+  for (const image of images) {
+    const response = await request.get(image, { maxRedirects: 0 });
+    if (response.headers()["content-type"] !== "image/png")
+      found.push(`${image}: HTTP ${response.status()}`);
+  }
+  expect(found).toEqual([]);
+});
+
+test("robots.txt points crawlers to the sitemap", async ({ request }) => {
+  const response = await request.get("/robots.txt");
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toContain(
+    "Sitemap: https://reuse.sh/sitemap.xml",
+  );
 });
 
 for (const viewport of viewports) {

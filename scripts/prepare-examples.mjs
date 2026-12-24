@@ -26,6 +26,7 @@ for (const name of [
   "gradients",
   "gallery",
   "stage",
+  "charts",
 ]) {
   const directory = resolve(modules, name);
   await mkdir(directory, { recursive: true });

@@ -1,6 +1,6 @@
 {
   "name": "@reuse-sh/gallery",
-  "version": "0.0.11",
+  "version": "0.0.13",
   "description": "Justified rows and masonry for galleries, sized by CSS, with native grid-lanes where the browser has it.",
   "keywords": [
     "reuse",
@@ -40,7 +40,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json && node ../../scripts/copy-styles.mjs",
-    "type-check": "tsc -p tsconfig.json --noEmit",
+    "type-check": "bun check -p tsconfig.json",
     "test": "vitest run"
   },
   "peerDependencies": {
@@ -52,8 +52,8 @@
     }
   },
   "devDependencies": {
-    "react": "19.3.0",
-    "@types/react": "19.3.0"
+    "react": "catalog:",
+    "@types/react": "catalog:"
   },
   "publishConfig": {
     "access": "public"

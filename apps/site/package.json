@@ -7,15 +7,16 @@
     "dev": "node ../../scripts/generate-example-registry.mjs && node ../../scripts/prepare-examples.mjs && next dev --hostname 127.0.0.1 --port ${REUSE_PORT:-4300}",
     "build": "node ../../scripts/generate-example-registry.mjs && node ../../scripts/prepare-examples.mjs && next build",
     "start": "next start --hostname 127.0.0.1 --port ${REUSE_PORT:-4300}",
-    "type-check": "next typegen && tsc --noEmit && node ../../scripts/check-usage.mjs"
+    "type-check": "next typegen && bun check -p tsconfig.json && node ../../scripts/check-usage.mjs"
   },
   "dependencies": {
-    "@hugeicons/core-free-icons": "4.3.5",
-    "@hugeicons/react": "1.1.10",
-    "@pierre/highlights": "0.2.0",
+    "@hugeicons/core-free-icons": "4.5.0",
+    "@hugeicons/react": "1.1.11",
+    "@pierre/highlights": "0.7.0",
     "@reuse-sh/annotations": "workspace:*",
     "@reuse-sh/avatars": "workspace:*",
     "@reuse-sh/carousel": "workspace:*",
+    "@reuse-sh/charts": "workspace:*",
     "@reuse-sh/catalog": "workspace:*",
     "@reuse-sh/core": "workspace:*",
     "@reuse-sh/gallery": "workspace:*",
@@ -26,17 +27,17 @@
     "@reuse-sh/shadows": "workspace:*",
     "@reuse-sh/stage": "workspace:*",
     "class-variance-authority": "0.7.1",
-    "cn": "0.5.0",
-    "geist": "^1.9.0",
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "cn": "0.5.2",
+    "geist": "^1.10.0",
+    "next": "16.5.3",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
-    "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0",
-    "postcss": "8.5.32",
-    "tailwindcss": "^4.3.3"
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "postcss": "8.5.35",
+    "tailwindcss": "^4.3.5"
   }
 }

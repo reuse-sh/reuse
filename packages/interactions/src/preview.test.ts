@@ -100,7 +100,7 @@ afterEach(() => {
 
 const position = (popup: HTMLElement) => {
   const match = popup.style.transform.match(
-    /translate3d\(([-\d.]+)px, ([-\d.]+)px, 0\) rotate\(([-\d.]+)deg\)/,
+    /translate3d\(([-\d.]+)px, ([-\d.]+)px, 0px\) rotate\(([-\d.]+)deg\)/,
   );
   if (!match) throw new Error(`No transform: ${popup.style.transform}`);
   return { x: Number(match[1]), y: Number(match[2]), tilt: Number(match[3]) };

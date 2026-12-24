@@ -13,40 +13,35 @@ permissions:
 
 jobs:
   plan:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       action: ${{ steps.plan.outputs.action }}
     steps:
-      - uses: useblacksmith/checkout@v1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
+      - uses: actions/checkout@v7
       - id: plan
         run: node scripts/release-plan.mjs >> "$GITHUB_OUTPUT"
 
   check-packages:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/check.yml
     with:
-      browser-test-path: tests/browser
-      check-script: check:standard
-
-  check-package-timing:
-    needs: plan
-    if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
-    with:
-      browser-test-path: tests/browser
-      check-script: check:timing
+      suite: packages
 
   check-site:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/check.yml
     with:
-      browser-test-path: tests/site
+      suite: site
+
+  check-timing:
+    needs: plan
+    if: needs.plan.outputs.action == 'publish'
+    uses: ./.github/workflows/check.yml
+    with:
+      suite: timing
 
   release:
     needs: [plan, check-packages]
@@ -69,11 +64,10 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
-      - uses: changesets/action@v1
+      - uses: changesets/action@v2
         with:
-          version: pnpm version-packages
-          publish: pnpm release
-          commit: "chore: version packages"
-          title: "chore: version packages"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          version-script: pnpm version-packages
+          publish-script: pnpm release
+          commit-message: "chore: version packages"
+          pr-title: "chore: version packages"
+          push-with-git-cli: true
