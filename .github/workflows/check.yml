@@ -3,44 +3,84 @@ name: Run checks
 on:
   workflow_call:
     inputs:
-      browser-test-path:
-        description: Path to the browser tests to run
+      suite:
+        description: "Checks to run: packages, site, timing, or all of them"
         type: string
-        default: ""
-      check-script:
-        description: Package script to run
-        type: string
-        default: check
+        default: all
       vercel-cache:
         description: Read and write Vercel Remote Cache via GitHub OIDC
         type: boolean
         default: false
 
+env:
+  TURBO_CACHE: local:rw
+
 jobs:
-  check:
-    runs-on: blacksmith-8vcpu-ubuntu-2604
+  static:
+    if: inputs.suite == 'all' || inputs.suite == 'packages'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TURBO_CONCURRENCY: "1"
+      REUSE_TURBO_OIDC: ${{ inputs.vercel-cache && 'github' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm check:static
+
+  packages:
+    if: inputs.suite == 'all' || inputs.suite == 'packages'
+    name: ${{ matrix.browser }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, shard: 1/2 }
+          - { browser: chromium, shard: 2/2 }
+          - { browser: firefox, shard: 1/1 }
+          - { browser: webkit, shard: 1/5 }
+          - { browser: webkit, shard: 2/5 }
+          - { browser: webkit, shard: 3/5 }
+          - { browser: webkit, shard: 4/5 }
+          - { browser: webkit, shard: 5/5 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          pnpm exec playwright install ${{ matrix.browser == 'webkit' && '--with-deps' || '--only-shell' }} ${{ matrix.browser }} | ts '%H:%M:%.S'
+      - run: pnpm build --filter='./packages/*'
+      - run: node scripts/browser-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}
+
+  site:
+    if: inputs.suite == 'all' || inputs.suite == 'site'
+    name: site ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm build
+      - run: node scripts/browser-shard.mjs site ${{ matrix.shard }}
+
+  timing:
+    if: inputs.suite == 'all' || inputs.suite == 'timing'
+    # These tests limit the CPU time of one main-thread task. GitHub's cores are too slow for
+    # the limit, and two cores leave the page too little beside the browser's own processes.
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-resolute
       options: --ipc=host
-    timeout-minutes: 30
-    env:
-      TURBO_CONCURRENCY: "1"
-      TURBO_CACHE: local:rw
-      REUSE_TURBO_OIDC: ${{ inputs.vercel-cache && 'github' || '' }}
+    timeout-minutes: 10
     steps:
       - uses: useblacksmith/checkout@v1
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - if: inputs.check-script == 'check:timing'
-        run: pnpm build
-      - run: |
-          # Firefox requires the container user to own the home directory mounted by GitHub.
-          chown "$(id -u):$(id -g)" /github/home
-          pnpm run "$CHECK_SCRIPT"
-        env:
-          CHECK_SCRIPT: ${{ inputs.check-script }}
-          REUSE_BROWSER_TEST_PATH: ${{ inputs.browser-test-path }}
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: pnpm check:timing
