@@ -92,7 +92,8 @@ test("rapid paging never leaves an empty page on screen", async ({ page }) => {
   expect(frames.filter((frame) => frame.emptyVisible > 0)).toHaveLength(0);
 });
 
-// Samples, on every frame for `duration` ms, which photos are on screen and where.
+// Samples, on every frame for `duration` ms and then until ten frames show the same, which photos
+// are on screen and where. A slow machine draws fewer frames, which stretches the motion.
 function sampleShown(page: Page, duration: number) {
   return page.evaluate(
     (ms) =>
@@ -108,6 +109,8 @@ function sampleShown(page: Page, duration: number) {
           const frames: { opacity: number; shown: Record<number, number> }[] =
             [];
           const start = performance.now();
+          let last = "";
+          let still = 0;
           const tick = () => {
             const shown: Record<number, number> = {};
             slides.forEach((slide, index) => {
@@ -124,13 +127,32 @@ function sampleShown(page: Page, duration: number) {
               opacity: Number(getComputedStyle(viewport).opacity),
               shown,
             });
-            if (performance.now() - start < ms) requestAnimationFrame(tick);
+            const now = JSON.stringify(shown);
+            still = now === last ? still + 1 : 0;
+            last = now;
+            if (performance.now() - start < ms || still < 10)
+              requestAnimationFrame(tick);
             else resolve(frames);
           };
           requestAnimationFrame(tick);
         },
       ),
     duration,
+  );
+}
+
+function untilOnScreen(page: Page, index: number) {
+  return page.waitForFunction(
+    (at) => {
+      const viewport = document.querySelector(".re-lightbox-viewport");
+      const slide = viewport?.querySelectorAll(".re-lightbox-slide")[at];
+      if (!viewport || !slide?.querySelector(".re-lightbox-frame")) return;
+      const port = viewport.getBoundingClientRect();
+      const { left, right } = slide.getBoundingClientRect();
+      return right > port.left + 1 && left < port.right - 1;
+    },
+    index,
+    { polling: "raf" },
   );
 }
 
@@ -196,6 +218,7 @@ for (const loop of [false, true])
     );
     const samples = sampleShown(page, 2200);
     await page.getByRole("button", { name: "Show image 7" }).click();
+    await untilOnScreen(page, 6);
     await page.waitForTimeout(120);
     await page.getByRole("button", { name: "Show image 3" }).click();
     const frames = await samples;
@@ -264,6 +287,7 @@ for (const loop of [false, true])
     await open(page, { thumbnails: "bottom", loop });
     const samples = sampleShown(page, 2000);
     await page.getByRole("button", { name: "Show image 7" }).click();
+    await untilOnScreen(page, 6);
     await page.waitForTimeout(120);
     await page.evaluate(() =>
       (window as unknown as { lightbox: { prev(): void } }).lightbox.prev(),

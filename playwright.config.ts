@@ -30,6 +30,9 @@ function freePort(): Promise<string> {
 
 process.env.REUSE_TEST_PORT ??= await freePort();
 const site = `http://127.0.0.1:${process.env.REUSE_TEST_PORT}`;
+// Without a GPU, WebKit's OpenGL painting runs in software and drops frames. Its CPU painting is
+// steadier.
+process.env.WEBKIT_SKIA_ENABLE_CPU_RENDERING = "1";
 // Chromium and Firefox tests mostly wait, so each CPU takes one. WebKit paints on the CPU: beside
 // another desktop page it drops the frames that the motion tests read.
 const workers = cpus();
