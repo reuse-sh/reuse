@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.11
+
+### Patch Changes
+
+- ff005ef: Keep the photo at its current size and position as it fades out on close when its thumbnail is missing or out of view.
+
 ## 0.4.10
 
 ### Patch Changes
