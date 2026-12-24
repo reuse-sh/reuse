@@ -22,7 +22,7 @@ label is required and is read out before the values. height is in pixels. format
 
 ## Values
 
-- null, undefined, NaN and Infinity are missing values: a gap in a line, no bar, a break in an area where no series has a value, a side a profile passes by, "No data" when read or listed. A hole in a list counts as missing. Zero is a value.
+- null, undefined, NaN and Infinity are missing values: a gap in a line, no bar, a break in an area where no series has a value, a side a profile passes by, a break in a funnel, "No data" when read or listed. A hole in a list counts as missing. Zero is a value.
 - A goal, limit, band, track or forecast that is not a number is left out.
 - Parts of a whole count values below zero as zero. compareChart draws them to the left of zero. Bars draw them under the axis, except the dot form, which counts things.
 - A series with fewer values than labels has no data at the end. Values beyond the labels are ignored.
@@ -45,7 +45,7 @@ label is required and is read out before the values. height is in pixels. format
 - Text is fitted by an estimate made for a proportional sans serif, so a monospace page font can cut or cross names.
 - The river form of funnelChart turns into stairs where a name would be cut, and in a narrow card the names of the stairs stand over the bars.
 - update travels from the marks on screen to the new ones over 320 ms, ease-out. A mark whose shape differs, such as a line with another number of points, swaps at once, and so does everything under prefers-reduced-motion: reduce. The same drawing again starts no travel.
-- Under 160 px of width the value axis is left out. Axis labels never touch and stand at even steps from the first. Up to fourteen names, and clock times, keep one step, so the last one may be left out. A longer axis names its first and last point and about three between them, and a name that repeats stands once, at its start. The current point, and the bar in full color, always keep their label and take the place of a neighbour. The label of the point being read covers the ones it would cut and its own double.
+- Under 160 px of width the value axis is left out. Axis labels never touch and stand at even steps from the first. Up to fourteen names, and clock times, keep one step, so the last one may be left out. A longer axis names its first and last point and about three between them, and a name that repeats stands once, at its start. The current point, and the bar in full color, always keep their label and take the place of a neighbour, except on an axis of more than fourteen clock times, where the even step comes first. The label of the point being read covers the ones it would cut and the label of its own run of equal names.
 
 ## Reading
 

@@ -84,7 +84,11 @@ export function goalChart(options: GoalOptions): Chart {
           const long = textWidth(item.said, 12);
           // Two long amounts leave no room for the name in a narrow card, so the share stands in.
           const text =
-            long > width * 0.7 ? percent(item.value, item.goal) : item.said;
+            long <= width * 0.7
+              ? item.said
+              : item.isMissing || !isNumber(item.goal)
+                ? own.words.none
+                : percent(item.value, item.goal);
           const said = textWidth(text, 12);
           return [
             label(

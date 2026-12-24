@@ -9,6 +9,7 @@ import {
   label,
   line,
   type Point,
+  runs,
   shape,
   textWidth,
 } from "./scale.js";
@@ -97,7 +98,10 @@ export function funnelChart(options: FunnelOptions): Chart {
           );
         return {
           grid: steps.flatMap((item, index) => [
-            ...(index < count - 1 && !isOver
+            ...(index < count - 1 &&
+            !isOver &&
+            !item.isMissing &&
+            !steps[index + 1].isMissing
               ? [
                   shape(
                     `M${middle - wide[index] / 2 + 4} ${y(index) + tall}H${middle + wide[index] / 2 - 4}L${middle + Math.max(0, wide[index + 1] / 2 - 4)} ${y(index + 1)}H${middle - Math.max(0, wide[index + 1] / 2 - 4)}Z`,
@@ -131,17 +135,28 @@ export function funnelChart(options: FunnelOptions): Chart {
       const cell = width / count;
       const top = 48;
       const middle = top + (height - top) / 2;
-      const half = steps.map(
-        (item) => (item.value / most) * ((height - top) / 2 - 2),
-      );
+      // A step without data breaks the river, because a narrow one would read as nobody.
+      const parts = runs(
+        steps.map((item, index) =>
+          item.isMissing
+            ? null
+            : { index, tall: (item.value / most) * ((height - top) / 2 - 2) },
+        ),
+      ).map(({ items }) => items);
+      type Part = (typeof parts)[number];
       /** One side of the river, flat at each step and curved between, or the same side on the way back. */
-      const edge = (side: 1 | -1, scale: number, isBack = false) => {
-        const spots = half.flatMap((tall, index): Point[] => {
+      const edge = (
+        part: Part,
+        side: 1 | -1,
+        scale: number,
+        isBack = false,
+      ) => {
+        const spots = part.flatMap(({ index, tall }, at): Point[] => {
           const y = middle + side * tall * scale;
           const from = index * cell;
           return [
             [from, y],
-            [from + cell * (index === count - 1 ? 1 : 0.62), y],
+            [from + cell * (at === part.length - 1 ? 1 : 0.62), y],
           ];
         });
         if (isBack) spots.reverse();
@@ -155,8 +170,8 @@ export function funnelChart(options: FunnelOptions): Chart {
           })
           .join("");
       };
-      const band = (scale: number) =>
-        `${edge(-1, scale)}${edge(1, scale, true)}Z`;
+      const band = (part: Part, scale: number) =>
+        `${edge(part, -1, scale)}${edge(part, 1, scale, true)}Z`;
       return {
         grid: steps.flatMap((item, index): Mark[] => [
           ...(index
@@ -190,12 +205,12 @@ export function funnelChart(options: FunnelOptions): Chart {
         ]),
         marks:
           most > 0
-            ? [
-                shape(band(1), own.color, { "fill-opacity": 0.09 }),
-                shape(band(0.64), own.color, { "fill-opacity": 0.2 }),
-                line(edge(-1, 0.64), own.color),
-                line(edge(1, 0.64), own.color),
-              ]
+            ? parts.flatMap((part) => [
+                shape(band(part, 1), own.color, { "fill-opacity": 0.09 }),
+                shape(band(part, 0.64), own.color, { "fill-opacity": 0.2 }),
+                line(edge(part, -1, 0.64), own.color),
+                line(edge(part, 1, 0.64), own.color),
+              ])
             : [],
         row: 1,
         find: (x) => (x < 0 || x >= width ? -1 : Math.floor(x / cell)),

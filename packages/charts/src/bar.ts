@@ -300,7 +300,7 @@ export function barChart(options: BarOptions): Chart {
         at: (index) => [xs[index], top],
         live: (index) => [
           ["g", {}, column(index, true)],
-          axisPill(xs[index], bottom, names[index], width, grid),
+          axisPill(xs, names, index, bottom, width, grid),
         ],
       };
     },

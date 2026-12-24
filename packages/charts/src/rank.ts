@@ -136,7 +136,7 @@ export function rankChart(options: RankOptions): Chart {
         at: (index) => [xs[index], 4],
         live: (index) => [
           hairline(xs[index], 2, bottom),
-          axisPill(xs[index], bottom, names[index], width, axis),
+          axisPill(xs, names, index, bottom, width, axis),
         ],
       };
     },

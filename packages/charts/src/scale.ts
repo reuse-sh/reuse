@@ -263,12 +263,20 @@ export const goalLine = (
 
 /** The label of the point being read, set as a pill over the axis so the eye keeps the place. */
 export function axisPill(
-  x: number,
+  xs: readonly number[],
+  names: readonly string[],
+  index: number,
   bottom: number,
-  text: string,
   end: number,
   grid: readonly Mark[],
 ): Mark {
+  const x = xs[index];
+  const text = names[index];
+  // Points in a row with one name, such as the four values of a day, share a label.
+  let first = index;
+  let last = index;
+  while (first > 0 && names[first - 1] === text) first -= 1;
+  while (last < xs.length - 1 && names[last + 1] === text) last += 1;
   const width = textWidth(text) + 14;
   const left = Math.max(0, Math.min(end - width, x - width / 2));
   // A label half under the pill would leave a scrap, so the ground covers it whole.
@@ -280,8 +288,9 @@ export function axisPill(
     const start =
       Number(at) -
       (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
-    // A label with the same name, such as the first of four values of a day, says it twice.
-    if (name !== text && (start > left + width + 4 || start + wide < left - 4))
+    const isDouble =
+      name === text && start <= xs[last] + 1 && start + wide >= xs[first] - 1;
+    if (!isDouble && (start > left + width + 4 || start + wide < left - 4))
       continue;
     from = Math.min(from, start - 1);
     to = Math.max(to, start + wide + 1);
@@ -435,14 +444,22 @@ export function axisLabels(
         ] = strong;
     }
   }
-  const placed: Mark[] = [];
-  let edge = 0;
-  for (const index of shown) {
+  const boxes = shown.map((index) => {
     const name = fitText(names[index], end);
     const wide = textWidth(name);
     const from = Math.max(0, Math.min(end - wide, xs[index] - wide / 2));
+    return { index, name, wide, from, edge: from + wide + 8 };
+  });
+  const kept = boxes.find(({ index }) => index === strong);
+  const placed: Mark[] = [];
+  let edge = 0;
+  for (const box of boxes) {
+    const { index, name, wide, from } = box;
     if (from < edge) continue;
-    edge = from + wide + 8;
+    // The label that stands out stays, so the one it would touch gives way.
+    if (kept && box !== kept && from < kept.edge && kept.from < box.edge)
+      continue;
+    edge = box.edge;
     const isFirst = from > xs[index] - wide / 2;
     const isLast = from < xs[index] - wide / 2;
     placed.push(

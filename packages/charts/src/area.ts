@@ -180,7 +180,7 @@ export function areaChart(options: AreaOptions): Chart {
               ? []
               : [dot(xs[index], y(edges[order + 1][index]), entry.color)],
           ),
-          axisPill(xs[index], bottom, names[index], width, grid),
+          axisPill(xs, names, index, bottom, width, grid),
         ],
       };
     },

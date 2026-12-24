@@ -107,7 +107,7 @@ export function rangeChart(options: RangeOptions): Chart {
         at: (index) => [xs[index], top],
         live: (index) => [
           ...column(index),
-          axisPill(xs[index], bottom, names[index], width, grid),
+          axisPill(xs, names, index, bottom, width, grid),
         ],
       };
     },

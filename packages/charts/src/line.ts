@@ -86,8 +86,8 @@ export function lineChart(options: LineOptions): Chart {
   const filled =
     (options.fill ?? true) && !options.fit && single !== undefined && !split;
   const colorOf = (entry: (typeof series)[number], index: number) =>
-    goal && split
-      ? paint((entry.values[index] ?? 0) >= goal.value ? "green" : "red")
+    goal && split && isNumber(entry.values[index])
+      ? paint(entry.values[index] >= goal.value ? "green" : "red")
       : entry.color;
   const events = new Map(
     options.events?.map((event) => [event.at, event.label]),
@@ -106,7 +106,7 @@ export function lineChart(options: LineOptions): Chart {
       return {
         name: entry.name,
         color: entry.color,
-        value: isNumber(value) ? own.format(value) : undefined,
+        value: isNumber(value) ? own.format(value) : own.words.none,
       };
     }),
     count: labels.length,
@@ -336,7 +336,7 @@ export function lineChart(options: LineOptions): Chart {
             if (!spot) return [];
             return [dot(spot[0], spot[1], colorOf(entry, index))];
           }),
-          axisPill(xs[index], bottom, names[index], width, grid),
+          axisPill(xs, names, index, bottom, width, grid),
         ],
       };
     },

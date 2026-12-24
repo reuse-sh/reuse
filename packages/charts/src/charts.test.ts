@@ -832,6 +832,78 @@ describe("reading", () => {
   });
 });
 
+describe("a missing value beside others", () => {
+  const words = (marks: readonly unknown[]) => JSON.stringify(marks);
+
+  it("is named in the legend of a line, and takes no side of a split goal", () => {
+    const labels = ["a", "b", "c"];
+    const lines = lineChart({
+      label,
+      labels,
+      series: [
+        { name: "A", values: [1, 2, 3] },
+        { name: "B", values: [null, null, null] },
+      ],
+    });
+    expect(lines.legend?.map((entry) => entry.value)).toEqual(["3", "No data"]);
+    for (const value of [10, -10]) {
+      const split = lineChart({
+        label,
+        labels,
+        values: [5, null, 15],
+        color: "blue",
+        goal: { value, split: true },
+      });
+      expect(split.read(1).rows[0]).toMatchObject({
+        value: "No data",
+        color: "var(--re-chart-blue)",
+      });
+    }
+  });
+
+  it("never stands as 0% in a narrow goal", () => {
+    for (const [value, goal] of [
+      [Number.NaN, 1250000],
+      [1250000, Number.NaN],
+    ]) {
+      const scene = goalChart({
+        label,
+        items: [{ name: "Revenue", value, goal }],
+      }).draw(160, 34, "id");
+      expect(words(scene.grid)).toContain("No data");
+      expect(words(scene.grid)).not.toContain("0%");
+    }
+  });
+
+  it("breaks a funnel, where a zero narrows it to a line", () => {
+    const draw = (form: "river" | "stairs", value: number) =>
+      funnelChart({
+        label,
+        form,
+        steps: [
+          { name: "Visit", value: 100 },
+          { name: "Cart", value },
+          { name: "Pay", value: 40 },
+        ],
+      }).draw(600, 180, "id");
+    const spans = (value: number) =>
+      draw("river", value).marks.map(([, { d }]) => {
+        const xs = [...String(d).matchAll(/[MLH ]?([\d.]+) [\d.]+|H([\d.]+)/g)];
+        const at = xs.map(([, x, across]) => Number(x ?? across));
+        return [Math.min(...at), Math.max(...at)];
+      });
+    expect(spans(0)).toEqual(Array(4).fill([0, 600]));
+    // Steps are 200 wide, so nothing is drawn from 200 to 400.
+    expect(spans(Number.NaN)).toEqual([
+      ...Array(4).fill([0, 200]),
+      ...Array(4).fill([400, 600]),
+    ]);
+    const slopes = (value: number) =>
+      draw("stairs", value).grid.filter(([tag]) => tag === "path").length;
+    expect([slopes(0), slopes(Number.NaN)]).toEqual([2, 0]);
+  });
+});
+
 describe("axis labels", () => {
   it("keep the label that stands out, and hide its double under the pill", () => {
     const months = "JFMAMJJASONDJFMA"
@@ -866,6 +938,57 @@ describe("axis labels", () => {
       { x: number },
     ][];
     expect(pill[0][1].x).toBeLessThan(Number(name?.[1].x) - 8);
+  });
+
+  it("hide under the pill only its own double, not the same day a week later", () => {
+    const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const labels = [...week, ...week];
+    const scene = lineChart({
+      label,
+      labels,
+      values: labels.map((_, index) => index),
+    }).draw(360, 160, "id");
+    for (const index of [7, 13]) {
+      const pill = scene.live?.(index).at(-1)?.[2] as readonly [
+        string,
+        { x: number; width: number },
+      ][];
+      // The pill is about 38 wide, and a label it cuts adds one more on each side.
+      expect(pill[0][1].width, `at ${index}`).toBeLessThan(110);
+    }
+  });
+
+  it("keep the current point on a long axis at any place and width", () => {
+    const labels = Array.from(
+      { length: 100 },
+      (_, index) => `Day ${index + 1}`,
+    );
+    for (const width of [180, 240, 360, 640, 1200])
+      for (let now = 0; now < 100; now += 1) {
+        const boxes = lineChart({
+          label,
+          labels,
+          values: labels.map(() => 1),
+          now,
+        })
+          .draw(width, 160, "id")
+          .grid.filter(([tag, { y }]) => tag === "text" && y === 155)
+          .map(([, { x, "text-anchor": anchor }, text]) => {
+            const wide = String(text).length * 5.5;
+            const from =
+              Number(x) -
+              (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
+            return { from, to: from + wide, text };
+          });
+        const at = `${now} at ${width}`;
+        expect(
+          boxes.map(({ text }) => text),
+          at,
+        ).toContain(labels[now]);
+        boxes.slice(1).forEach(({ from }, index) => {
+          expect(from, at).toBeGreaterThan(boxes[index].to);
+        });
+      }
   });
 
   it("stand at even steps, with the days of long names counted once", () => {
