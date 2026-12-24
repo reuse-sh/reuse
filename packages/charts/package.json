@@ -1,6 +1,6 @@
 {
   "name": "@reuse-sh/charts",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Clean charts for widgets, tables and dashboards: lines, bars, shares, goals, calendars, funnels and more, drawn in SVG with no dependencies.",
   "keywords": [
     "reuse",
