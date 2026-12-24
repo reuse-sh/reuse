@@ -32,11 +32,22 @@
   scale: var(--re-carousel-press-scale);
 }
 
-/* The slide a mouse drag holds shows its grabbing cursor, over the cursors of its content. */
-.re-carousel[data-re-scrolling]:not([data-re-dragging]) > .re-carousel__slide,
-.re-carousel[data-re-scrolling][data-re-dragging] > .re-carousel__slide > * {
+.re-carousel[data-re-scrolling] > .re-carousel__slide {
   pointer-events: none;
 }
+
+/* The slide a mouse holds, or the strip when the press is in a gap. */
+/* biome-ignore-start lint/complexity/noImportantStyles: a slide's inline cursor or user-select, and the strip's inline grab cursor, would win. */
+:is(.re-carousel, .re-carousel__slide)[data-re-held] {
+  cursor: grabbing !important;
+}
+
+.re-carousel[data-re-dragging][data-re-held],
+.re-carousel[data-re-dragging] .re-carousel__slide[data-re-held] {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end of the held rules. */
 
 :is(
   [data-carousel-prev],
