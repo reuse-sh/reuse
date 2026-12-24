@@ -944,10 +944,11 @@ test("a wheel during an Escape close keeps the page where it scrolled after the 
     await page.waitForTimeout(30);
   }
   await expect.poll(() => page.locator("dialog").count()).toBe(0);
-  const scrolled = await page.evaluate(() => scrollY);
-  expect(scrolled).toBeGreaterThan(400);
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  // WebKit animates the wheel, so the page may still move down once the dialog is gone. The
+  // history back must not take it up again.
+  const tops = await framesUntilIdle(page, "scrollY");
+  expect(tops.at(-1)).toBeGreaterThan(400);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
   expect(await page.evaluate(() => history.scrollRestoration)).toBe("auto");
 });
 
