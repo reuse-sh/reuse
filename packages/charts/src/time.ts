@@ -2,7 +2,15 @@ import type { Chart } from "./chart.js";
 import { paint, soft } from "./color.js";
 import type { Mark } from "./marks.js";
 import { base, type ChartOptions, chart, percent, row } from "./options.js";
-import { bar, circle, columns, isNumber, label, textWidth } from "./scale.js";
+import {
+  bar,
+  circle,
+  columns,
+  isNumber,
+  known,
+  label,
+  textWidth,
+} from "./scale.js";
 
 const DAY = 86_400_000;
 const names = (options: Intl.DateTimeFormatOptions) => {
@@ -44,7 +52,9 @@ export function calendarSteps(values: readonly (number | null)[]) {
 /** Which days were busy, over months. */
 export function calendarChart(options: CalendarOptions): Chart {
   const own = base({ ...options, color: options.color ?? "green" });
-  const { values, form = "cell", weekStart = 1 } = options;
+  const { form = "cell", weekStart = 1 } = options;
+  // Array.from, because map skips the holes of a sparse list.
+  const values = Array.from(options.values, known);
   const first = Date.parse(`${options.from}T00:00:00Z`);
   if (Number.isNaN(first))
     throw new RangeError("Calendar from must be a date such as 2026-01-05.");
@@ -153,9 +163,9 @@ export function calendarChart(options: CalendarOptions): Chart {
           ? `${monthText(date)} ${date.getUTCDate()}`
           : monthText(date);
         const wide = textWidth(name);
-        if (x < edge || x < left || x + wide > end) return;
+        if (x < edge || x < left || x + wide > width) return;
         months.push(label(x, cell * 7 + 14, name));
-        edge = x + wide + 10;
+        edge = x + wide + 6;
       });
       return {
         grid: months,

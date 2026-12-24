@@ -30,6 +30,8 @@ export function funnelChart(options: FunnelOptions): Chart {
   }));
   const most = Math.max(0, ...steps.map((step) => step.value));
   const first = steps[0]?.value ?? 0;
+  /** Without the first step there is nothing to take a share of. */
+  const hasShare = !steps[0]?.isMissing;
   const { form = "river" } = options;
   const count = steps.length;
   return chart(options, most > 0, {
@@ -46,7 +48,7 @@ export function funnelChart(options: FunnelOptions): Chart {
           own,
           own.color,
         ),
-        ...(steps[index].isMissing
+        ...(steps[index].isMissing || !hasShare
           ? []
           : [
               {
@@ -70,7 +72,7 @@ export function funnelChart(options: FunnelOptions): Chart {
         const said = steps.map((item, index) =>
           item.isMissing
             ? own.words.none
-            : index
+            : index && hasShare
               ? percent(item.value, first)
               : own.format(item.value),
         );

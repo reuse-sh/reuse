@@ -77,7 +77,7 @@ export function Example() {
           context="Active"
           note="Every second license is Personal"
         >
-          <Chart chart={plans} legend="rows" />
+          <Chart chart={plans} legend="inline" />
         </ChartCard>
       </ChartCase>
     </div>

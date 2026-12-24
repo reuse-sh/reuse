@@ -46,12 +46,17 @@ export interface BarOptions extends TimeOptions {
 /** Amounts by day, week or category, whole or split into parts. */
 export function barChart(options: BarOptions): Chart {
   const own = base(options);
-  const { labels, form = "bar", highlight = "last" } = options;
+  const { labels, highlight = "last" } = options;
   const goal = level(options.goal, options.goal?.value);
   const track = known(options.track) ?? undefined;
   const names = options.ticks ?? labels;
   const series = seriesOf(options);
   const single = series.length === 1 ? series[0] : undefined;
+  // Dots and pins stand for one amount, so several series are stacked as bars.
+  const form =
+    !options.form || (!single && options.form !== "stroke")
+      ? "bar"
+      : options.form;
   const ups = labels.map((_, at) =>
     total(series.map((entry) => Math.max(0, entry.values[at] ?? 0))),
   );
@@ -86,12 +91,16 @@ export function barChart(options: BarOptions): Chart {
     height: 160,
     fits: "stretch",
     grows: true,
-    legend: series.map((entry) => ({
-      name: entry.name,
-      color: entry.color,
-      value: own.format(total(entry.values)),
-      note: low < 0 ? undefined : percent(total(entry.values), total(sums)),
-    })),
+    legend: series.map(({ name, color, values }) =>
+      values.some(isNumber)
+        ? {
+            name,
+            color,
+            value: own.format(total(values)),
+            note: low < 0 ? undefined : percent(total(values), total(sums)),
+          }
+        : { name, color, value: own.words.none },
+    ),
     count: labels.length,
     start: hasData ? last : undefined,
     read(index) {
@@ -150,7 +159,7 @@ export function barChart(options: BarOptions): Chart {
       const round = niceTicks(0, least, 1)[1] ?? 1;
       const unit =
         isNumber(options.unit) && options.unit > 0
-          ? options.unit * Math.ceil(least / options.unit - 1e-9)
+          ? options.unit * Math.max(1, Math.ceil(least / options.unit - 1e-9))
           : // Half a person is no unit.
             round > 1 && !Number.isInteger(round)
             ? round * 2

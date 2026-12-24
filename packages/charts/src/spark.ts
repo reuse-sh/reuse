@@ -31,7 +31,8 @@ export interface SparkOptions extends ChartOptions {
 export function sparkline(options: SparkOptions): Chart {
   const own = base(options);
   const { form = "line", labels = [] } = options;
-  const values = options.values.map(known);
+  // Array.from, because map skips the holes of a sparse list.
+  const values = Array.from(options.values, known);
   const data = values.filter(isNumber);
   const hasData = data.length > 0;
   const high = form === "line" ? Math.max(...data) : Math.max(0, ...data);

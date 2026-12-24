@@ -63,15 +63,15 @@ const goalsChart = goalChart({
 });
 
 const noise = seeded(12);
-// July 1 is a Wednesday, so days 3 and 4 of each seven are the weekend.
-const closed = series(176, (index) =>
-  noise() < ([3, 4].includes(index % 7) ? 0.25 : 0.72)
-    ? Math.ceil(noise() ** 2 * (5 + index / 22))
+// September 1 is a Tuesday, so days 4 and 5 of each seven are the weekend.
+const closed = series(114, (index) =>
+  noise() < ([4, 5].includes(index % 7) ? 0.25 : 0.72)
+    ? Math.ceil(noise() ** 2 * (5 + index / 14))
     : 0,
 );
 const closedChart = calendarChart({
   label: "Issues closed",
-  from: "2026-07-01",
+  from: "2026-09-01",
   values: closed,
 });
 
@@ -150,7 +150,9 @@ export function Example() {
         icon={<ChartIcon name="target" />}
         color="teal"
         title="This quarter"
-        context="3 goals"
+        value="1"
+        unit="of 3 goals met"
+        note="Six more help articles close the next one"
       >
         <Chart chart={goalsChart} />
       </ChartCard>
@@ -159,7 +161,7 @@ export function Example() {
         color="green"
         title="Issues closed"
         value={String(sum(closed))}
-        unit="since July"
+        unit="since September"
       >
         <Chart chart={closedChart} legend="inline" />
       </ChartCard>

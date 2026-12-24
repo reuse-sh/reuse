@@ -6,7 +6,7 @@ import {
   shareChart,
   zoneChart,
 } from "@reuse-sh/charts";
-import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { Chart, ChartCard, ChartLegend } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
 import { ChartIcon } from "@/components/chart-icons";
 
@@ -75,7 +75,7 @@ export function Example() {
           title="Storage"
           value="72"
           unit="of 100 GB"
-          note="Media takes more than half of it"
+          note="Media takes more than half of what is used"
         >
           <Chart chart={storage} legend="rows" />
         </ChartCard>
@@ -118,6 +118,14 @@ export function Example() {
           note="12 minutes away from fast"
         >
           <Chart chart={answer} />
+          <ChartLegend
+            rows
+            items={[
+              { name: "Chat", value: "19 min", note: "Fast" },
+              { name: "Email", value: "42 min", note: "Fine" },
+              { name: "Forum", value: "62 min", note: "Slow" },
+            ]}
+          />
         </ChartCard>
       </ChartCase>
       <ChartCase

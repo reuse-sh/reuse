@@ -71,8 +71,7 @@ export function Example() {
         <ChartCard
           icon={<ChartIcon name="book" />}
           title="Do popular articles help?"
-          context="Bubble size is votes"
-          note="Every article above 3,000 views helped at least three readers in four"
+          note="Every article above 3,000 views helped at least three readers in four. The size of a bubble is its votes."
         >
           <Chart chart={articles} legend="inline" />
         </ChartCard>

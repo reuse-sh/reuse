@@ -84,6 +84,12 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* Browsers cut a masked drawing at its box, so the box reaches past the dots on both edges. */
+.re-chart-marks {
+  box-sizing: content-box;
+  margin-inline: -8px;
+  padding-inline: 8px;
+}
 .re-chart > .re-chart-message {
   position: absolute;
   inset: 0 0 26px;
@@ -117,12 +123,6 @@
 }
 .re-chart-text-pill {
   fill: var(--re-chart-surface);
-}
-.re-chart-text-over {
-  paint-order: stroke;
-  stroke: var(--re-chart-surface);
-  stroke-width: 4px;
-  stroke-linejoin: round;
 }
 .re-chart-text-value {
   fill: var(--re-chart-ink);
@@ -223,14 +223,11 @@
   opacity: 0.35;
 }
 .re-chart[data-quiet="after"] .re-chart-marks {
-  /* The mask is wider than the plot, so a dot on its edge stays whole. */
-  mask:
-    linear-gradient(
-      to right,
-      #000 calc(var(--re-chart-at) + 8px),
-      rgb(0 0 0 / 0.35) calc(var(--re-chart-at) + 8px)
-    )
-    -8px 0 / calc(100% + 16px) 100% no-clip;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(var(--re-chart-at) + 8px),
+    rgb(0 0 0 / 0.35) calc(var(--re-chart-at) + 8px)
+  );
 }
 .re-chart[data-focus] .re-chart-marks [data-name]:not([data-lit]) {
   opacity: 0.2;
@@ -371,6 +368,7 @@
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
+  gap: 0;
   padding: 7px 0;
   border-top: 1px solid var(--re-chart-edge);
 }
@@ -378,7 +376,7 @@
   padding-bottom: 0;
 }
 .re-chart-legend[data-rows] i {
-  margin-inline-end: 9px;
+  margin-inline-end: 15px;
 }
 .re-chart-legend[data-rows] span {
   grid-column: 2;
@@ -389,13 +387,13 @@
 }
 .re-chart-legend[data-rows] small {
   grid-column: 3;
-  padding-inline-start: 12px;
+  padding-inline-start: 18px;
   text-align: end;
 }
 .re-chart-legend[data-rows] b {
   grid-column: 4;
-  min-width: 48px;
-  padding-inline-start: 12px;
+  min-width: 54px;
+  padding-inline-start: 18px;
   font-weight: 400;
   text-align: end;
 }

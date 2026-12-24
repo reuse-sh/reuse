@@ -4,12 +4,12 @@ This contract is shared by everyone who builds on the charts: the site and the p
 
 ## Two steps
 
-A function such as lineChart(options) returns a Chart, a plain description that touches no DOM. createChart(root, chart, options?) draws it, and update(chart) draws another in its place. renderChart(chart, { width?, id? }) returns the same drawing as an HTML string. A Chart may be created on the server, kept in a module or built in render.
+A function such as lineChart(options) returns a Chart, a plain description that touches no DOM. createChart(root, chart, options?) draws it, and update(chart) draws another in its place. renderChart(chart, { width?, id? }) returns the same drawing as an HTML string, with its message when there is no data. A Chart may be created on the server, kept in a module or built in render.
 
 Chart: { label, height, count, start?, text?, name?, read(index), draw(width, height, id), message?, loading?, legend?, grows?, fits? }. Products read label, count, read and legend. The rest belongs to the package.
 
 createChart options:
-- group?: string. Charts on the page with the same group read the same index together. One shows the tooltip, the others only the mark. An index another chart does not have ends its reading, and so does an update that leaves it out. Only the chart where the reading started ends it for the group.
+- group?: string. Charts on the page with the same group read the same index together. One shows the tooltip, the others only the mark, and read(null) on one of the others does nothing to the group. An index another chart does not have ends its reading, and so does an update that leaves it out. Only the chart where the reading started ends it for the group.
 - legend?: HTMLElement, a list with the class re-chart-legend. createChart fills it from chart.legend and gives back its nodes on destroy. A mouse over a row lights the marks with that name, and reading a named point lights its row.
 - onRead?: (index: number | null) => void, on every change of the point being read, also one that comes from the group.
 - id?: string, the prefix of ids inside the drawing. Unique per page. renderChart counts up when it gets none, so pass one where the same chart must give the same string.
@@ -22,10 +22,11 @@ label is required and is read out before the values. height is in pixels. format
 
 ## Values
 
-- null, undefined, NaN and Infinity are missing values: a gap in a line, no bar, a break in an area where no series has a value, "No data" when read. Zero is a value.
+- null, undefined, NaN and Infinity are missing values: a gap in a line, no bar, a break in an area where no series has a value, a side a profile passes by, "No data" when read or listed. A hole in a list counts as missing. Zero is a value.
 - A goal, limit, band, track or forecast that is not a number is left out.
 - Parts of a whole count values below zero as zero. compareChart draws them to the left of zero. Bars draw them under the axis, except the dot form, which counts things.
 - A series with fewer values than labels has no data at the end. Values beyond the labels are ignored.
+- In a legend a line or an area gives its latest value, and bars give their sum.
 - The axis starts at zero unless fit is set. rangeChart starts near its lowest value, because its bars show a swing and not an amount. Its steps are 1, 2, 2.5 or 5 times a power of ten.
 - In a stack the tooltip names the parts above zero and the total.
 - statusChart draws bars no closer than 3 px. Where periods outnumber them, a bar shows the worst of its periods.
@@ -41,15 +42,16 @@ label is required and is read out before the values. height is in pixels. format
 - root gets the class re-chart, three svg layers (grid, marks, live) and a message. The first drawing waits for a width above zero, so a chart in a hidden tab draws when it is shown. Until then root keeps its own content.
 - One CSS pixel is one unit. A change of width redraws at once. A root taller than the chart's height gives a taller plot to charts with an axis, sparklines and the river funnel.
 - calendarChart names every other weekday beside its rows from 160 px of width. When the first day drawn is inside a month, also because its oldest weeks do not fit, the first label is that date.
+- Text is fitted by an estimate made for a proportional sans serif, so a monospace page font can cut or cross names.
 - The river form of funnelChart turns into stairs where a name would be cut, and in a narrow card the names of the stairs stand over the bars.
 - update travels from the marks on screen to the new ones over 320 ms, ease-out. A mark whose shape differs, such as a line with another number of points, swaps at once, and so does everything under prefers-reduced-motion: reduce. The same drawing again starts no travel.
-- Under 160 px of width the value axis is left out. Axis labels never touch and stand at even steps from the first. Up to fourteen points, and clock times, keep one step, so the last point may go unnamed. A longer axis names its first and last point and about three between them, and a name that repeats stands once, at its start. The label of the point being read covers the ones it would cut.
+- Under 160 px of width the value axis is left out. Axis labels never touch and stand at even steps from the first. Up to fourteen names, and clock times, keep one step, so the last one may be left out. A longer axis names its first and last point and about three between them, and a name that repeats stands once, at its start. The current point, and the bar in full color, always keep their label and take the place of a neighbour. The label of the point being read covers the ones it would cut and its own double.
 
 ## Reading
 
 - root is a slider with aria-valuetext for the point, or an image with its value in the label when there is nothing to read: count is 0, or there is no data. A chart with data keeps its tab stop while it loads, with aria-busy, and its keys do nothing.
-- ArrowLeft and ArrowRight move one point, or one week in a calendar, where ArrowUp and ArrowDown move a day. In a list, such as goals or parts, ArrowDown moves to the next row and ArrowUp back. Along an axis ArrowUp moves forward and ArrowDown back. PageUp and PageDown move by a tenth, In a list PageDown goes the way ArrowDown does, and in a calendar both move by whole weeks. Home and End to the ends. A narrow calendar draws its newest weeks, and only those days can be read. Escape ends the reading and stops there only when there was one, so a dialog around the chart stays open. It also ends a reading by mouse while the focus is elsewhere. The next arrow goes on from the point last read by key. Keys with Alt, Ctrl or Meta stay with the page.
-- A mouse reads the nearest point and ends when it leaves. A touch reads when the finger lifts or moves sideways, stays, and ends with a press elsewhere. touch-action is pan-y, so a vertical swipe scrolls and reads nothing. In a table cell it is auto, so the table scrolls sideways too.
+- ArrowLeft and ArrowRight move one point, or one week in a calendar, where ArrowUp and ArrowDown move a day. In a list, such as goals or parts, ArrowDown moves to the next row and ArrowUp back. Along an axis ArrowUp moves forward and ArrowDown back. PageUp and PageDown move by a tenth, In a list PageDown goes the way ArrowDown does, and in a calendar both move by whole weeks. Home and End to the ends. A narrow calendar draws its newest weeks, and only those days can be read. Escape ends the reading and stops there only when there was one, so a dialog around the chart stays open. It does the same for a reading by mouse while the focus is elsewhere. The next arrow goes on from the point last read by key. Keys with Alt, Ctrl or Meta stay with the page.
+- A mouse reads the nearest point and ends when it leaves. A touch reads when the finger lifts or moves sideways, stays, and ends with a press elsewhere. A swipe that is more down than sideways reads nothing. touch-action is pan-y, so a vertical swipe scrolls and reads nothing. In a table cell it is auto, so the table scrolls sideways too.
 - A scroll of the page or of a parent ends a reading by pointer. A reading by key follows the page, because focus itself can scroll.
 - The tooltip is a popover in the top layer inside root, hidden from assistive technology, and stays 8 px inside the window. It stands beside the point, under a chart as low as a sparkline, and above or below a chart with no room at either side. It hides while the chart is out of the window.
 

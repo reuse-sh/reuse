@@ -298,6 +298,100 @@ describe("createChart", () => {
     chart.destroy();
   });
 
+  it("keeps the height of its box when a chart of another height comes", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3], { height: 200 }));
+    resize(300, 200);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(200);
+    chart.update(line([1, 2, 3], { height: 100 }));
+    expect(root.querySelector("svg")?.getAttribute("viewBox")).toBe(
+      "0 0 300 200",
+    );
+    chart.destroy();
+  });
+
+  it("scrolls under a vertical swipe that drifts sideways", () => {
+    const root = host();
+    const read = vi.fn();
+    const chart = createChart(root, line([1, 2, 3]), { onRead: read });
+    resize(300);
+    const touch = (type: string, clientX: number, clientY: number) => {
+      const event = new MouseEvent(type, { clientX, clientY, bubbles: true });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      root.dispatchEvent(event);
+    };
+    touch("pointerdown", 100, 100);
+    touch("pointermove", 117, 55);
+    expect(read).not.toHaveBeenCalled();
+    touch("pointercancel", 117, 55);
+    touch("pointerdown", 100, 100);
+    touch("pointermove", 145, 117);
+    expect(read).toHaveBeenCalled();
+    chart.destroy();
+  });
+
+  it("moves the point being read from where it is, also from the middle of a move", () => {
+    const root = host();
+    const chart = createChart(root, line([0, 10, 0]));
+    resize(300);
+    chart.read(1);
+    const dot = () =>
+      root.querySelector(".re-chart-live circle")?.getAttribute("cy");
+    chart.update(line([0, 90, 0]));
+    advance(80);
+    const middle = dot();
+    chart.update(line([0, 20, 0]));
+    expect(dot()).toBe(middle);
+    chart.destroy();
+  });
+
+  it("ends a reading of a day that an update pushes out of a narrow calendar", () => {
+    const root = host();
+    const read: (number | null)[] = [];
+    const days = (count: number) =>
+      calendarChart({
+        label: "Sales",
+        from: "2026-01-05",
+        values: Array.from({ length: count }, () => 1),
+      });
+    const chart = createChart(root, days(21), {
+      onRead: (index) => read.push(index),
+    });
+    resize(120);
+    chart.read(1);
+    chart.update(days(140));
+    advance(400);
+    expect(read).toEqual([1, null]);
+    expect(tip(root)).toBeNull();
+    chart.destroy();
+  });
+
+  it("stays gone when its listener destroys it during an update", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]), {
+      onRead: (index) => index === null && chart.destroy(),
+    });
+    resize(300);
+    chart.read(2);
+    chart.update(lineChart({ label: "Sales", labels: ["Mon"], values: [9] }));
+    expect(root.outerHTML).toBe("<div><p>Before</p></div>");
+  });
+
+  it("lets only the chart that leads end the reading of its group", () => {
+    const first = host();
+    const second = host();
+    const one = createChart(first, line([1, 2, 3]), { group: "page" });
+    const two = createChart(second, line([4, 5, 6]), { group: "page" });
+    resize(300);
+    one.read(0);
+    two.read(null);
+    expect(tip(first)).not.toBeNull();
+    one.read(null);
+    expect(tip(first)).toBeNull();
+    one.destroy();
+    two.destroy();
+  });
+
   it("ends a reading without a tooltip on scroll, unless something else scrolled", () => {
     const root = host();
     const beside = document.body.appendChild(document.createElement("div"));

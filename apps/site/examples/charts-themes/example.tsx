@@ -64,7 +64,7 @@ export function Example() {
           <ChartCard
             title={name}
             value={amount(sum(visits))}
-            unit="visitors"
+            context="Visitors"
             delta={{ value: "9%", trend: "up" }}
           >
             <Chart chart={visitors} />

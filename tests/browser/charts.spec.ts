@@ -215,7 +215,7 @@ test("Escape ends the reading and leaves the dialog around it open @desktop", as
 }) => {
   await draw(
     page,
-    `<dialog id="dialog">${box("chart")}</dialog>`,
+    `<dialog id="dialog"><button id="close">Close</button>${box("chart")}</dialog>`,
     `root("dialog").showModal(); charts.createChart(root("chart"), line());`,
   );
   await page.locator("#chart").focus();
@@ -224,8 +224,61 @@ test("Escape ends the reading and leaves the dialog around it open @desktop", as
   await page.keyboard.press("Escape");
   await expect(page.locator(".re-chart-tip")).toHaveCount(0);
   await expect(page.locator("#dialog")).toBeVisible();
+  // The same goes for a mouse that rests on the chart while the focus is on a button.
+  await page.locator("#close").focus();
+  await page.locator("#chart").hover();
+  await expect(page.locator(".re-chart-tip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".re-chart-tip")).toHaveCount(0);
+  await expect(page.locator("#dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#dialog")).toBeHidden();
+});
+
+test("reading keeps the dots on both edges whole and the tooltip off the axis values @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div style="padding:0 200px">${box("chart")}</div>`,
+    `charts.createChart(root("chart"), charts.lineChart({ label: "Visitors", labels: labels.slice(0, 8), values: values.slice(0, 8) }));`,
+  );
+  const chart = page.locator("#chart");
+  await chart.hover({ position: { x: 200, y: 60 } });
+  const own = await chart.boundingBox();
+  const tip = await chart.locator(".re-chart-tip").boundingBox();
+  const value = await chart
+    .locator(".re-chart-grid text", { hasText: /^\d+$/ })
+    .first()
+    .boundingBox();
+  if (!own || !tip || !value) throw new Error("Nothing is shown.");
+  expect(tip.x + tip.width).toBeLessThanOrEqual(value.x);
+  const shot = await page.screenshot({
+    clip: { x: own.x - 4, y: own.y, width: 4, height: own.height },
+  });
+  const isDrawn = await page.evaluate(
+    async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context?.drawImage(image, 0, 0);
+      const { data } = context?.getImageData(
+        0,
+        0,
+        image.width,
+        image.height,
+      ) ?? {
+        data: [],
+      };
+      return Array.from(data).some((part, at) => at % 4 === 0 && part < 200);
+    },
+    `data:image/png;base64,${shot.toString("base64")}`,
+  );
+  expect(isDrawn).toBe(true);
 });
 
 test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({

@@ -389,6 +389,79 @@ describe("values", () => {
     expect(goal.read(0).rows).toMatchObject([{ value: "No data / 5" }]);
   });
 
+  it("says no data, and never zero, wherever a missing value is named", () => {
+    const value = Number.NaN;
+    const items = [
+      { name: "Known", value: 8 },
+      { name: "Missing", value },
+    ];
+    const texts = (marks: readonly unknown[] = []) =>
+      JSON.stringify(marks).match(/(?<=\},")[^"]+/g) ?? [];
+    const flow = flowChart({ label, items }).draw(400, 160, "id");
+    expect(texts(flow.grid)).toEqual(
+      expect.arrayContaining(["Missing", "No data"]),
+    );
+    const ring = donutChart({ label, items }).draw(160, 160, "id").live?.(1);
+    expect(texts(ring)).toEqual(["No data", "Missing"]);
+
+    const series = [
+      { name: "Known", values: [1, 2] },
+      { name: "Missing", values: [null, null] },
+    ];
+    for (const chart of [barChart, areaChart]) {
+      const { legend } = chart({ label, labels: ["a", "b"], series });
+      expect(legend?.[1]).toMatchObject({ value: "No data" });
+      expect(legend?.[1].note).toBeUndefined();
+    }
+
+    const steps = [
+      { name: "First", value },
+      { name: "Second", value: 12 },
+    ];
+    const funnel = funnelChart({ label, steps, form: "stairs" });
+    expect(texts(funnel.draw(400, 90, "id").grid)).toContain("12");
+    expect(funnel.read(1).rows).toHaveLength(1);
+
+    const goal = goalChart({
+      label,
+      items: [{ name: "A", value: 5, goal: value }],
+    });
+    expect(goal.read(0).rows).toHaveLength(1);
+    expect(goal.draw(300, 34, "id").marks[0][2]).toHaveLength(0);
+  });
+
+  it("passes by a measure a profile does not have", () => {
+    const { marks, live } = radarChart({
+      label,
+      axes: ["a", "b", "c", "d", "e"],
+      series: [{ name: "A", values: [10, 10, Number.NaN, 10, 10] }],
+    }).draw(300, 220, "id");
+    const outline = marks[0][2]?.[0] as readonly [string, { d: string }];
+    expect(outline[1].d.split("L")).toHaveLength(4);
+    expect(live?.(2).filter(([tag]) => tag === "circle")).toHaveLength(0);
+  });
+
+  it("treats a hole in a list as a missing value", () => {
+    const values: number[] = [];
+    values[0] = 1;
+    values[2] = 3;
+    const calendar = calendarChart({ label, from: "2026-01-05", values });
+    expect(calendar.read(1)).toMatchObject({
+      title: "Tue, Jan 6",
+      rows: [{ value: "No data" }],
+    });
+    expect(sparkline({ label, values }).read(1).rows[0].value).toBe("No data");
+  });
+
+  it("says there is no data in the drawing a server sends", () => {
+    const empty = "No sales yet";
+    const chart = barChart({ label, labels: ["a"], values: [null], empty });
+    expect(renderChart(chart)).toContain(empty);
+    expect(renderChart(donutChart({ label, items: [], empty }))).toContain(
+      empty,
+    );
+  });
+
   it("leaves out a goal, limit, band or forecast that is not a number", () => {
     const usual = { label, labels: ["a", "b", "c"], values: [10, 20, null] };
     const value = Number.NaN;
@@ -523,6 +596,30 @@ describe("values", () => {
     });
   });
 
+  it("stands a goal on the scale that is drawn", () => {
+    const goal = (options: object) => {
+      const { grid } = barChart({
+        label,
+        labels: ["a"],
+        form: "dot",
+        ...options,
+      }).draw(300, 160, "id");
+      return String(
+        grid.find(([, { class: name }]) => name === "re-chart-goal")?.[1].d,
+      );
+    };
+    expect(goal({ values: [0], unit: 1, goal: { value: 0 } })).not.toContain(
+      "NaN",
+    );
+    const series = [
+      { name: "A", values: [7] },
+      { name: "B", values: [5] },
+    ];
+    // Several series are drawn as stacked bars, whose axis ends at 15.
+    const top = goal({ series, goal: { value: 15 } });
+    expect(top).toMatch(/^M0 8H/);
+  });
+
   it("counts whole things with a dot, in multiples of the unit it is given", () => {
     const dots = (values: number[], unit?: number) =>
       barChart({
@@ -585,6 +682,12 @@ describe("values", () => {
     const { first = 0, find, marks } = chart.draw(300, 120, "id");
     const [, month, day] = chart.read(first).title.split(/\W+/);
     expect(texts(300)[3]).toBe(`${month} ${day}`);
+    const short = calendarChart({
+      label,
+      from: "2026-01-07",
+      values: [1, 2, 3],
+    });
+    expect(short.draw(360, 132, "id").grid.at(-1)?.[2]).toBe("Jan 7");
     // The first day drawn is the one a pointer finds on it.
     const { x, y } = marks[0][1];
     expect(find?.(Number(x) + 2, Number(y) + 2)).toBe(first);
@@ -730,6 +833,41 @@ describe("reading", () => {
 });
 
 describe("axis labels", () => {
+  it("keep the label that stands out, and hide its double under the pill", () => {
+    const months = "JFMAMJJASONDJFMA"
+      .split("")
+      .map((name, at) => `${name}${at}`);
+    for (const width of [180, 232, 300, 640]) {
+      const { grid } = lineChart({
+        label,
+        labels: months,
+        values: months.map(() => 1),
+        now: 11,
+      }).draw(width, 160, "id");
+      expect(
+        grid.map(([, , text]) => text),
+        `at ${width}`,
+      ).toContain("D11");
+    }
+    const days = ["Mon", "Tue", "Wed", "Thu"].flatMap((day) => [
+      day,
+      day,
+      day,
+      day,
+    ]);
+    const scene = lineChart({
+      label,
+      labels: days,
+      values: days.map((_, index) => index),
+    }).draw(600, 160, "id");
+    const name = scene.grid.find(([, , text]) => text === "Tue");
+    const pill = scene.live?.(7).at(-1)?.[2] as readonly [
+      string,
+      { x: number },
+    ][];
+    expect(pill[0][1].x).toBeLessThan(Number(name?.[1].x) - 8);
+  });
+
   it("stand at even steps, with the days of long names counted once", () => {
     const shown = (labels: string[], width: number, now?: number) =>
       lineChart({ label, labels, values: labels.map(() => 1), now })

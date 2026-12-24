@@ -83,9 +83,9 @@ const plans = lineChart({
     {
       name: "Personal",
       values: series(12, (index) => 88 - index * 2.1 + (index % 3)),
-      color: "quiet",
+      color: "var(--re-chart-muted)",
     },
-    { name: "Free", values: free, color: "var(--re-chart-rest)" },
+    { name: "Free", values: free, color: "quiet" },
   ],
   fit: true,
   format: percent,
@@ -148,7 +148,7 @@ export function Example() {
           title="API requests"
           context="12 weeks"
           value={amount(sum(calls))}
-          note={`${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times as many a week as in October`}
+          note={`${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times the first week of October`}
         >
           <Chart chart={requests} />
         </ChartCard>
@@ -162,8 +162,9 @@ export function Example() {
           icon={<ChartIcon name="bars" />}
           title="Visits by channel"
           context="December"
-          value={amount(sum([...search, ...direct, ...email]))}
-          note={`Search grew by ${percent((sum(search.slice(-7)) / sum(search.slice(0, 7)) - 1) * 100)}, direct visits held steady`}
+          value={amount(search[22] + direct[22] + email[22])}
+          unit="on Dec 23"
+          note={`Search sends ${percent((search[22] / search[0] - 1) * 100)} more than on Dec 1`}
         >
           <Chart chart={channels} legend="inline" />
         </ChartCard>

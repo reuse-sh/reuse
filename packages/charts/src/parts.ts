@@ -72,10 +72,13 @@ export function flowChart(options: PartsOptions): Chart {
     legend,
     draw(width, height) {
       if (sum <= 0) return { grid: [], marks: [] };
-      const values = items.map((item) => own.format(item.value));
+      const values = legend.map((item) => item.value);
       const valueRoom = Math.max(...values.map((value) => textWidth(value)));
       const names = Math.max(...items.map((item) => textWidth(item.name)));
-      const room = Math.min(width * 0.62, names + valueRoom + 40);
+      const room = Math.min(
+        width - Math.max(64, width * 0.25),
+        names + valueRoom + 40,
+      );
       const end = width - room;
       const gap = Math.min(14, (height / items.length) * 0.4);
       const least = 14;
@@ -397,8 +400,8 @@ export function donutChart(options: DonutOptions): Chart {
         live: (index) => [
           ring(index, thick + 3),
           ...middle(
-            own.format(items[index].value),
-            `${items[index].name}, ${percent(items[index].value, sum)}`,
+            legend[index].value,
+            [items[index].name, legend[index].note].filter(Boolean).join(", "),
           ),
         ],
       };

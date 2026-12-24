@@ -46,7 +46,7 @@ export function goalChart(options: GoalOptions): Chart {
           value: items[index].said,
           color: items[index].paint,
         },
-        ...(items[index].isMissing
+        ...(items[index].isMissing || !isNumber(items[index].goal)
           ? []
           : [
               {
@@ -75,7 +75,7 @@ export function goalChart(options: GoalOptions): Chart {
         // The last tick stays open until the goal is met, and any progress shows at least one.
         return item.share >= 1
           ? count
-          : item.value > 0
+          : item.value > 0 && isNumber(item.goal)
             ? Math.max(1, Math.min(count - 1, full))
             : 0;
       });

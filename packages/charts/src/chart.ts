@@ -1,5 +1,5 @@
 import { type LegendItem, renderLegend } from "./legend.js";
-import { between, type Mark, markup, patch } from "./marks.js";
+import { between, type Mark, markup, patch, safe } from "./marks.js";
 
 export interface ReadingRow {
   name: string;
@@ -143,16 +143,21 @@ export function renderChart(
     fluid = false,
   }: { width?: number; id?: string; fluid?: boolean } = {},
 ) {
-  if (fluid && !chart.fits) return "";
   const height = chartHeight(chart, width);
   const scene = chart.draw(width, height, id);
   const box = `0 0 ${width} ${height}`;
   const loose = fluid && chart.fits === "stretch";
   const keep = loose ? shapes : (marks: readonly Mark[]) => marks;
+  const note =
+    chart.message && !chart.loading
+      ? `<p class="re-chart-message"${chart.fits === "center" ? " data-center" : ""}>${safe(chart.message)}</p>`
+      : "";
+  if (fluid && !chart.fits) return note;
   return (
     svg("grid", box, markup(keep(scene.grid)), loose) +
     svg("marks", box, markup(keep(scene.marks)), loose) +
-    svg("live", box, markup(keep(scene.rest ?? [])), loose)
+    svg("live", box, markup(keep(scene.rest ?? [])), loose) +
+    note
   );
 }
 
@@ -208,7 +213,9 @@ export function createChart(
   let isKeyed = false;
   /** Where the keyboard reader stands, also between readings. */
   let place: number | null = null;
-  let pressed: number | null = null;
+  let pressed: readonly [x: number, y: number] | null = null;
+  /** What the live layer shows, which on the way to new values is not where they end. */
+  let lit: readonly Mark[] = [];
   let isLit = false;
   let isDestroyed = false;
 
@@ -224,6 +231,7 @@ export function createChart(
   function paintLive(marks = liveMarks()) {
     if (!scene) return;
     const reading = active !== null;
+    lit = marks;
     patch(layers[2], marks);
     if (reading && scene.quiet) root.dataset.quiet = scene.quiet;
     else delete root.dataset.quiet;
@@ -255,7 +263,7 @@ export function createChart(
     if (width <= 0) return;
     const from = shown;
     const read = active;
-    const fromLive = read === null ? [] : liveMarks();
+    const fromLive = read === null ? [] : lit;
     const first = scene?.first;
     scene = current.draw(width, height, id);
     if (scene.first !== first) describe();
@@ -399,7 +407,13 @@ export function createChart(
     const column = scene.quiet === "after" || scene.row === undefined;
     const point = box.left + x * scale;
     const right = point + 14;
-    let left = right + own.width > edge ? right - own.width - 28 : right;
+    let left = right;
+    // Past the last point stand the values of the axis, which a tooltip would cut.
+    const last = column ? scene.at(current.count - 1)[0] : Infinity;
+    if (right + own.width > Math.min(edge, box.left + last * scale + 4)) {
+      const other = right - own.width - 28;
+      if (other >= 8 || right + own.width > edge) left = other;
+    }
     let top = box.top + y * scale;
     // A tooltip as tall as a sparkline, or with no room at either side, would cover what is read.
     if (column && (box.height < 60 || left < 8)) {
@@ -480,6 +494,12 @@ export function createChart(
     else show(null, false);
   }
 
+  /** After a drawing: a day that lost its room is no longer read, and the tooltip follows its point. */
+  function settle() {
+    if (active !== null && active < (scene?.first ?? 0)) drop();
+    if (tip && active !== null) showTip(active);
+  }
+
   function point(event: PointerEvent) {
     if (!scene?.find || current.loading) return;
     const box = root.getBoundingClientRect();
@@ -498,7 +518,8 @@ export function createChart(
         { signal: touching.signal, capture: true },
       );
     }
-    set(index < 0 ? null : index);
+    if (index < 0) drop();
+    else set(index);
   }
 
   const on = <Type extends keyof HTMLElementEventMap>(
@@ -507,13 +528,17 @@ export function createChart(
   ) => root.addEventListener(type, listener, { signal });
   // A finger that lands may be about to scroll, so a touch reads when it lifts or moves sideways.
   on("pointermove", (event) => {
-    if (pressed !== null && Math.abs(event.clientX - pressed) < 10) return;
+    if (pressed) {
+      const across = Math.abs(event.clientX - pressed[0]);
+      const along = Math.abs(event.clientY - pressed[1]);
+      if (across < 10 || across <= along) return;
+    }
     pressed = null;
     point(event);
   });
   on("pointerdown", (event) => {
     if (event.pointerType === "mouse") point(event);
-    else pressed = event.clientX;
+    else pressed = [event.clientX, event.clientY];
   });
   on("pointerup", (event) => {
     pressed = null;
@@ -534,14 +559,6 @@ export function createChart(
   on("keydown", (event) => {
     if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
       return;
-    if (event.key === "Escape") {
-      if (active === null) return;
-      // A dialog around the chart closes on the next Escape, not on this one.
-      event.preventDefault();
-      event.stopPropagation();
-      set(null);
-      return;
-    }
     const first = scene?.first ?? 0;
     const last = current.count - 1;
     const from = active ?? standing();
@@ -584,10 +601,13 @@ export function createChart(
   document.addEventListener(
     "keydown",
     (event) => {
-      // A tooltip under a resting mouse can be sent away without moving it.
-      if (event.key === "Escape" && tip && leads) set(null);
+      if (event.key !== "Escape" || active === null || !leads) return;
+      // A dialog around the chart closes on the next Escape, not on this one, wherever the focus is.
+      event.preventDefault();
+      event.stopPropagation();
+      set(null);
     },
-    { signal },
+    { signal, capture: true },
   );
 
   function takeOver() {
@@ -627,24 +647,30 @@ export function createChart(
     root.style.setProperty("--re-chart-height", `${own}px`);
     if (isFirst) takeOver();
     draw();
-    if (active !== null && active < (scene?.first ?? 0)) drop();
-    if (tip && active !== null) showTip(active);
+    settle();
   });
 
   return {
     update(next) {
       if (isDestroyed) return;
-      current = next;
+      const before = chartHeight(current, width || guess);
       const own = chartHeight(next, width || guess);
-      height = next.grows && spare > own ? spare : own;
+      current = next;
       if (active !== null && (active >= next.count || next.loading)) drop();
+      // The listener may have destroyed the chart.
+      if (isDestroyed) return;
       describe();
+      // A box that keeps its height sends no new measure, so a chart of another height asks for it.
+      if (own !== before) spare = root.clientHeight || spare;
+      height = next.grows && spare > own ? spare : own;
       list();
       draw(true);
-      if (tip && active !== null) showTip(active);
+      settle();
     },
     read(index) {
-      if (!isDestroyed) set(index);
+      if (isDestroyed) return;
+      if (index === null) drop();
+      else set(index);
     },
     focus(name) {
       if (isDestroyed || (name === held && name === focused)) return;

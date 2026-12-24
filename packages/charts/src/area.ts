@@ -28,6 +28,7 @@ import {
   runs,
   shape,
   spread,
+  textWidth,
 } from "./scale.js";
 
 export interface AreaOptions extends TimeOptions {
@@ -72,7 +73,7 @@ export function areaChart(options: AreaOptions): Chart {
       const { name, color } = entry;
       const value = known(entry.values[last]);
       return value === null
-        ? { name, color, value: hasData ? own.words.none : own.format(0) }
+        ? { name, color, value: own.words.none }
         : {
             name,
             color,
@@ -135,18 +136,19 @@ export function areaChart(options: AreaOptions): Chart {
       const rest: Mark[] = [];
       if (limit) {
         const at = y(limit.value);
+        const base = at < 20 ? at + 14 : at - 6;
+        const name = fitText(
+          `${limit.label ?? own.words.limit} ${own.format(limit.value)}`,
+          end,
+        );
         grid.push(
           ["path", { d: `M0 ${at}H${end}`, class: "re-chart-limit" }],
-          label(
-            0,
-            at < 20 ? at + 14 : at - 6,
-            fitText(
-              `${limit.label ?? own.words.limit} ${own.format(limit.value)}`,
-              end,
-            ),
-            "start",
-            "over",
+          // The ground behind the name keeps the grid out of its letters.
+          shape(
+            `M0 ${base - 11}H${textWidth(name)}V${base + 3}H0Z`,
+            "var(--re-chart-surface)",
           ),
+          label(0, base, name),
         );
       }
       if (hasData) {

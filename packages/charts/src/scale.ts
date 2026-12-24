@@ -102,7 +102,7 @@ export function label(
   y: number,
   text: string,
   anchor: Anchor = "start",
-  kind?: "strong" | "value" | "title" | "hero" | "pill" | "over",
+  kind?: "strong" | "value" | "title" | "hero" | "pill",
 ): Mark {
   return [
     "text",
@@ -280,7 +280,9 @@ export function axisPill(
     const start =
       Number(at) -
       (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
-    if (start > left + width || start + wide < left) continue;
+    // A label with the same name, such as the first of four values of a day, says it twice.
+    if (name !== text && (start > left + width + 4 || start + wide < left - 4))
+      continue;
     from = Math.min(from, start - 1);
     to = Math.max(to, start + wide + 1);
   }
@@ -422,6 +424,15 @@ export function axisLabels(
         { length: parts + 1 },
         (_, index) => starts[Math.round((index * (length - 1)) / parts)],
       );
+      // The label that stands out, such as the current month, takes the place of its neighbour.
+      if (strong !== undefined && !shown.includes(strong))
+        shown[
+          1 +
+            nearest(
+              shown.slice(1).map((at) => xs[at]),
+              xs[strong],
+            )
+        ] = strong;
     }
   }
   const placed: Mark[] = [];

@@ -33,9 +33,11 @@ const noise = seeded(64);
 const balance = series(30, (index) =>
   Math.round(100 + 34 * Math.sin(index / 4.2) + (noise() - 0.5) * 22),
 );
+const month = days("2026-11-24", 30);
+const short = balance.findIndex((value, index) => index > 0 && value < 100);
 const split = lineChart({
   label: "Tickets solved",
-  labels: days("2026-11-24", 30),
+  labels: month,
   values: balance,
   goal: { value: 100, label: "Goal", split: true },
   fit: true,
@@ -87,7 +89,7 @@ export function Example() {
           context="30 days"
           value={String(balance.filter((value) => value >= 100).length)}
           unit="of 30 days at the goal"
-          note="Below it from Dec 7 to Dec 20"
+          note={`Below it from ${month[short]} to ${month[balance.findIndex((value, index) => index > short && value >= 100) - 1]}`}
         >
           <Chart chart={split} />
         </ChartCard>

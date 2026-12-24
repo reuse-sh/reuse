@@ -92,11 +92,11 @@ export function Example() {
         icon={<ChartIcon name="clock" />}
         color="teal"
         title="First response"
-        context="Today, deploys marked"
+        context="Today"
         value={(answered.at(-1) ?? 0).toFixed(1)}
         unit="min"
         delta={{ value: "0.3", trend: "down", tone: "good" }}
-        note={`On target ${percent((onTarget / answered.length) * 100)} of the day`}
+        note={`On target ${percent((onTarget / answered.length) * 100)} of the day, slower after each deploy`}
       >
         <Chart chart={responseChart} />
       </ChartCard>

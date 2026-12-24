@@ -351,13 +351,19 @@ export function radarChart(options: RadarOptions): Chart {
           y - radius * share * Math.cos(turn),
         ];
       };
-      const ring = (share: (index: number) => number) =>
+      /** A closed line through the axes with a share. One without a measure is passed by. */
+      const ring = (share: (index: number) => number | null) =>
         `M${axes
-          .map((_, index) =>
-            at(index, share(index))
-              .map((value) => value.toFixed(2))
-              .join(" "),
-          )
+          .flatMap((_, index) => {
+            const found = share(index);
+            return found === null
+              ? []
+              : [
+                  at(index, found)
+                    .map((value) => value.toFixed(2))
+                    .join(" "),
+                ];
+          })
           .join("L")}Z`;
       const clamp = (value: number) => Math.max(0, Math.min(1, value / max));
       const spots = axes.map((_, index) =>
@@ -400,7 +406,10 @@ export function radarChart(options: RadarOptions): Chart {
         marks: hasData
           ? [...series].reverse().map((entry): Mark => {
               const isFirst = entry === series[0];
-              const d = ring((index) => clamp(entry.values[index] ?? 0));
+              const d = ring((index) => {
+                const value = entry.values[index];
+                return value === null ? null : clamp(value);
+              });
               return [
                 "g",
                 { "data-name": entry.name },
@@ -439,11 +448,15 @@ export function radarChart(options: RadarOptions): Chart {
               class: "re-chart-cross",
             },
           ],
-          ...[...series].reverse().map((entry) => {
-            const spot = at(index, clamp(entry.values[index] ?? 0));
-            return circle(spot[0], spot[1], 3.5, entry.color, {
-              class: "re-chart-dot",
-            });
+          ...[...series].reverse().flatMap((entry) => {
+            const value = entry.values[index];
+            if (value === null) return [];
+            const spot = at(index, clamp(value));
+            return [
+              circle(spot[0], spot[1], 3.5, entry.color, {
+                class: "re-chart-dot",
+              }),
+            ];
           }),
         ],
       };
