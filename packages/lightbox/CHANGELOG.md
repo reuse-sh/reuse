@@ -1,5 +1,14 @@
 # @reuse-sh/lightbox
 
+## 0.4.9
+
+### Patch Changes
+
+- 98db892: A mouse press on a slide, a sideways drag and a release restyle only that slide instead of every slide, so strips and galleries with hundreds of items respond faster.
+- e240334: A vertical drag that starts a few pixels sideways now carries the photo and closes, and a quick jerk out and back returns the photo however long it is held afterwards.
+- Updated dependencies [98db892]
+  - @reuse-sh/carousel@0.2.5
+
 ## 0.4.8
 
 ### Patch Changes
