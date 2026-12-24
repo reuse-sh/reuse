@@ -172,6 +172,7 @@ export function areaChart(options: AreaOptions): Chart {
         rest,
         quiet: "after",
         find: (x) => nearest(xs.slice(0, until), x),
+        end,
         at: (index) => [xs[index], top],
         live: (index) => [
           hairline(xs[index], top, bottom),

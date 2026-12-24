@@ -694,6 +694,34 @@ describe("values", () => {
     expect(find?.(5, 5)).toBe(-1);
   });
 
+  it("names every month after a start inside one, where there is room", () => {
+    const names = (from: string, width: number) =>
+      calendarChart({
+        label,
+        from,
+        values: Array.from({ length: 120 }, () => 1),
+      })
+        .draw(width, 120, "id")
+        .grid.slice(3)
+        .map(([, , text]) => text);
+    expect(names("2026-07-06", 460)).toEqual([
+      "Jul 6",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+    ]);
+    expect(names("2026-07-06", 230)).toEqual([
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+    ]);
+    // Four days before August there is no room for either name.
+    expect(names("2026-07-27", 230)[0]).toBe("Jul 27");
+  });
+
   it("splits a calendar into steps that one record day cannot wash out", () => {
     const chart = calendarChart({
       label,
@@ -956,6 +984,21 @@ describe("axis labels", () => {
       // The pill is about 38 wide, and a label it cuts adds one more on each side.
       expect(pill[0][1].width, `at ${index}`).toBeLessThan(110);
     }
+    // Saturday and Sunday share a letter and are still two days.
+    const letters = barChart({
+      label,
+      labels: week,
+      ticks: week.map((name) => name[0]),
+      values: week.map((_, index) => index + 1),
+    }).draw(300, 160, "id");
+    const sunday = letters.grid.filter(([, , text]) => text === "S").at(-1);
+    const pill = letters.live?.(5).at(-1)?.[2] as readonly [
+      string,
+      { x: number; width: number },
+    ][];
+    expect(pill[0][1].x + pill[0][1].width).toBeLessThan(
+      Number(sunday?.[1].x) - 4,
+    );
   });
 
   it("keep the current point on a long axis at any place and width", () => {

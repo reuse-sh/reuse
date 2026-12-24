@@ -101,6 +101,13 @@ export function Example() {
           note="Three points short of the best grade"
         >
           <Chart chart={score} />
+          <ChartLegend
+            rows
+            items={[
+              { name: "First paint", value: "1.2 s" },
+              { name: "Largest paint", value: "2.1 s" },
+            ]}
+          />
         </ChartCard>
       </ChartCase>
       <ChartCase

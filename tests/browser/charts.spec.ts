@@ -281,6 +281,41 @@ test("reading keeps the dots on both edges whole and the tooltip off the axis va
   expect(isDrawn).toBe(true);
 });
 
+test("the tooltip stands right of a point that has room there, also when the data ends early", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div style="padding:0 300px">${box("chart")}</div>`,
+    `charts.createChart(root("chart"), charts.areaChart({ label: "Spending", labels: labels.slice(0, 30), values: values.slice(0, 30).map((value, index) => index < 12 ? value : null) }));`,
+  );
+  const chart = page.locator("#chart");
+  await chart.hover({ position: { x: 90, y: 60 } });
+  const own = await chart.boundingBox();
+  const tip = await chart.locator(".re-chart-tip").boundingBox();
+  if (!own || !tip) throw new Error("Nothing is shown.");
+  expect(tip.x).toBeGreaterThan(own.x + 90);
+});
+
+test("on a phone the tooltip keeps above the chart, off its axis values, for every point", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await draw(
+    page,
+    `<div style="height:200px"></div><div id="chart"></div>`,
+    `charts.createChart(root("chart"), charts.lineChart({ label: "Tickets solved this month", labels: labels.slice(0, 30), values: values.slice(0, 30) }));`,
+  );
+  const chart = page.locator("#chart");
+  for (const x of [4, 60, 140, 200, 270]) {
+    await chart.hover({ position: { x, y: 60 } });
+    const own = await chart.boundingBox();
+    const tip = await chart.locator(".re-chart-tip").boundingBox();
+    if (!own || !tip) throw new Error("Nothing is shown.");
+    expect(tip.y + tip.height, `at ${x}`).toBeLessThanOrEqual(own.y + 1);
+  }
+});
+
 test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({
   page,
 }) => {

@@ -133,6 +133,7 @@ export function rankChart(options: RankOptions): Chart {
         ],
         quiet: "after",
         find: (x) => nearest(xs, x),
+        end,
         at: (index) => [xs[index], 4],
         live: (index) => [
           hairline(xs[index], 2, bottom),

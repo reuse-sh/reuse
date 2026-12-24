@@ -328,6 +328,7 @@ export function lineChart(options: LineOptions): Chart {
         rest,
         quiet: "after",
         find: (x) => nearest(xs, x),
+        end,
         at: (index) => [xs[index], top],
         live: (index) => [
           hairline(xs[index], top - 4, bottom),

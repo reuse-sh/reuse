@@ -159,9 +159,17 @@ export function calendarChart(options: CalendarOptions): Chart {
         const isInside = date.getUTCDate() !== 1;
         if (isInside && index !== first) return;
         const [x] = spot(index);
-        const name = isInside
-          ? `${monthText(date)} ${date.getUTCDate()}`
-          : monthText(date);
+        const month = monthText(date);
+        const day = `${month} ${date.getUTCDate()}`;
+        const next = dates.findIndex(
+          (other, at) => at > index && other.getUTCDate() === 1,
+        );
+        const room = next < 0 ? Infinity : spot(next)[0] - x - 6;
+        // The day gives way where it would push out the name of the next month.
+        const name =
+          isInside && (textWidth(day) <= room || textWidth(month) > room)
+            ? day
+            : month;
         const wide = textWidth(name);
         if (x < edge || x < left || x + wide > width) return;
         months.push(label(x, cell * 7 + 14, name));

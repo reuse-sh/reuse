@@ -272,11 +272,13 @@ export function axisPill(
 ): Mark {
   const x = xs[index];
   const text = names[index];
-  // Points in a row with one name, such as the four values of a day, share a label.
+  // On a long axis points in a row with one name, such as the four values of a day, share a label.
   let first = index;
   let last = index;
-  while (first > 0 && names[first - 1] === text) first -= 1;
-  while (last < xs.length - 1 && names[last + 1] === text) last += 1;
+  if (xs.length > 14) {
+    while (first > 0 && names[first - 1] === text) first -= 1;
+    while (last < xs.length - 1 && names[last + 1] === text) last += 1;
+  }
   const width = textWidth(text) + 14;
   const left = Math.max(0, Math.min(end - width, x - width / 2));
   // A label half under the pill would leave a scrap, so the ground covers it whole.

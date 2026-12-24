@@ -148,7 +148,7 @@ export function Example() {
           title="API requests"
           context="12 weeks"
           value={amount(sum(calls))}
-          note={`${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times the first week of October`}
+          note={`Last week had ${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times the requests of the first`}
         >
           <Chart chart={requests} />
         </ChartCard>

@@ -27,6 +27,8 @@ export interface Scene {
   find?: (x: number, y: number) => number;
   /** Where the tooltip for a point is anchored. */
   at?: (index: number) => readonly [x: number, y: number];
+  /** Right edge of the plot, where values or names stand beside it. */
+  end?: number;
   /** How the data quiets while a point is read: everything after it, everything else, or not at all. */
   quiet?: "after" | "others";
   /** Set for lists and grids, where ArrowDown moves on. How far ArrowLeft and ArrowRight move. */
@@ -406,17 +408,14 @@ export function createChart(
     const edge = document.documentElement.clientWidth - 8;
     const column = scene.quiet === "after" || scene.row === undefined;
     const point = box.left + x * scale;
-    const right = point + 14;
-    let left = right;
-    // Past the last point stand the values of the axis, which a tooltip would cut.
-    const last = column ? scene.at(current.count - 1)[0] : Infinity;
-    if (right + own.width > Math.min(edge, box.left + last * scale + 4)) {
-      const other = right - own.width - 28;
-      if (other >= 8 || right + own.width > edge) left = other;
-    }
+    // Past the plot stand the values of the axis, which a tooltip would cut.
+    const right = Math.min(edge, box.left + (scene.end ?? width) * scale + 4);
+    const aside = own.width + 14;
+    let left = point + aside > right ? point - aside : point + 14;
     let top = box.top + y * scale;
-    // A tooltip as tall as a sparkline, or with no room at either side, would cover what is read.
-    if (column && (box.height < 60 || left < 8)) {
+    // Beside the point it would cover a sparkline. Where some points have room at neither side,
+    // it keeps to one place for all of them instead of jumping.
+    if (column && (box.height < 60 || aside * 2 > right - 8)) {
       left = point - own.width / 2;
       const above = box.top - own.height - 8;
       const below = box.bottom + 8;

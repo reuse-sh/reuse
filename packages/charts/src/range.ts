@@ -104,6 +104,7 @@ export function rangeChart(options: RangeOptions): Chart {
           x < 0 || x > width
             ? -1
             : Math.min(labels.length - 1, Math.max(0, Math.floor(x / cell))),
+        end,
         at: (index) => [xs[index], top],
         live: (index) => [
           ...column(index),
