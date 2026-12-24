@@ -3,4 +3,4 @@
 "@reuse-sh/lightbox": patch
 ---
 
-A mouse press, a drag and a release restyle only the pressed slide instead of every slide, so strips and galleries with hundreds of items respond faster.
+A mouse press on a slide, a sideways drag and a release restyle only that slide instead of every slide, so strips and galleries with hundreds of items respond faster.
