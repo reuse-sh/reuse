@@ -288,7 +288,7 @@ export function Example() {
                     </span>
                     {kind === "product" && (
                       // The row is one button, so its trend is a picture on it.
-                      <span className="w-28 min-w-0" inert>
+                      <span className="w-24 min-w-0 sm:w-28" inert>
                         <Chart
                           chart={sparkline({
                             label: `${row.name}, ${measure.toLowerCase()}`,
