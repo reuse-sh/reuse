@@ -976,6 +976,22 @@ test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
       await expect.poll(read).toEqual(before);
     });
 
+  test("a window that loses focus during a drag leaves nothing over the slides", async ({
+    page,
+  }) => {
+    await setup(page, words(8));
+    await page.mouse.move(400, 100);
+    await page.mouse.down();
+    await page.mouse.move(350, 100, { steps: 4 });
+    const strip = page.locator("#strip");
+    await expect(strip).toHaveAttribute("data-re-dragging");
+    // The release goes to another window, so the page never hears it.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(strip).not.toHaveAttribute("data-re-dragging");
+    expect(await strip.evaluate((element) => element.children.length)).toBe(8);
+    await expect(page.locator("[data-re-held]")).toHaveCount(0);
+  });
+
   test("a drag past the first slide selects no text, and a double click still selects a word", async ({
     page,
   }) => {

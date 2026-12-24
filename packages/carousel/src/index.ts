@@ -401,11 +401,11 @@ export function createCarousel(
   shield.style.cssText =
     "all: initial; position: absolute; user-select: none; inset: 0; z-index: 9999; cursor: grabbing";
   let shieldTimer: ReturnType<typeof setTimeout> | undefined;
+  let held: HTMLElement = viewport;
   let refreshFrame = 0;
   let refreshQueued = false;
   let pointer: {
     id: number;
-    pressed: HTMLElement;
     x: number;
     position: number;
     moved: boolean;
@@ -1537,13 +1537,12 @@ export function createCarousel(
 
   function endDrag(snap: boolean, time = window.performance.now()) {
     if (!pointer) return;
-    const { pressed, moved, caught, samples } = pointer;
+    const { moved, caught, samples } = pointer;
     const last = samples.at(-1)?.time ?? 0;
     const velocity = time - last <= 80 ? meanVelocity(samples, last - 100) : 0;
     const speed = meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW);
     pointer = null;
     viewport.removeAttribute("data-re-dragging");
-    pressed.removeAttribute("data-re-held");
     suppressClick = (moved || caught) && snap;
     internalHold("pointer", false);
     const current = position() + stretch;
@@ -1692,7 +1691,7 @@ export function createCarousel(
       if (destroyed) return;
       endDrag(false);
       clearTimeout(shieldTimer);
-      shield.remove();
+      letGo();
       destroyed = true;
       taken = null;
       clearTimeout(timer);
@@ -1807,6 +1806,13 @@ export function createCarousel(
     }, SCROLL_QUIET);
   }
 
+  // WebKit refreshes the cursor of a still mouse only when a cursor changes under it, so the mark
+  // leaves with the shield.
+  function letGo() {
+    held.removeAttribute("data-re-held");
+    shield.remove();
+  }
+
   function moveDrag(event: Event) {
     const input = event as PointerEvent;
     if (input.pointerId !== pointer?.id) return;
@@ -1821,7 +1827,7 @@ export function createCarousel(
         pointer.position = position() + (rtl ? -delta : delta);
       }
       pointer.moved = true;
-      pointer.pressed.setAttribute("data-re-held", "drag");
+      held.setAttribute("data-re-held", "drag");
       viewport.append(shield);
       // Synthesized pointers, such as WebKit's touch emulation, are not active and cannot be captured.
       try {
@@ -1862,10 +1868,13 @@ export function createCarousel(
           endDrag(type !== "pointercancel", event.timeStamp);
         clearTimeout(shieldTimer);
         shieldTimer = setTimeout(() => {
-          if (!pointer?.moved) shield.remove();
+          if (!pointer) letGo();
         });
       });
-    listen(window, "blur", () => endDrag(false));
+    listen(window, "blur", () => {
+      endDrag(false);
+      letGo();
+    });
     listen(viewport, "dragstart", (event) => {
       if (pointer) event.preventDefault();
     });
@@ -2050,9 +2059,8 @@ export function createCarousel(
       (spring !== null || window.performance.now() - lastScroll < 100);
     interrupt(false);
     suppressClick = false;
-    const pressed = slides.find((slide) => slide.contains(target)) ?? viewport;
+    held = slides.find((slide) => slide.contains(target)) ?? viewport;
     pointer = {
-      pressed,
       id: input.pointerId,
       x: input.clientX,
       position: position() + (stretch && undoRubberBand(stretch)),
@@ -2061,8 +2069,8 @@ export function createCarousel(
       samples: [],
     };
     // A slide with a cursor of its own keeps it until the drag starts.
-    if (window.getComputedStyle(pressed).cursor === "grab")
-      pressed.setAttribute("data-re-held", "");
+    if (window.getComputedStyle(held).cursor === "grab")
+      held.setAttribute("data-re-held", "");
     internalHold("pointer", true);
   });
   // Touch pointers are captured by the element they pressed, so their release reaches the viewport.

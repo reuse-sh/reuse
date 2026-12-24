@@ -534,6 +534,7 @@ describe("native carousel", () => {
     pointer(viewport, "pointerdown", 100);
     expect(viewport.hasAttribute("data-re-held")).toBe(true);
     pointer(window, "pointerup", 100);
+    vi.advanceTimersByTime(1);
     expect(viewport.hasAttribute("data-re-held")).toBe(false);
     carousel.setEnabled(false);
     expect(viewport.style.cursor).toBe("default");
@@ -1294,6 +1295,7 @@ describe("one motion and strip state", () => {
     expect(viewport.hasAttribute("data-re-dragging")).toBe(true);
     pointer(window, "pointerup", 0);
     expect(viewport.hasAttribute("data-re-dragging")).toBe(false);
+    vi.advanceTimersByTime(1);
     carousel.goTo(2, "instant");
     expect(marked()).toEqual(["data-re-at-end"]);
     carousel.destroy();
