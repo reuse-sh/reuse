@@ -399,14 +399,14 @@ export function createCarousel(
   // would restyle every slide, since they inherit it.
   const shield = document.createElement("span");
   shield.style.cssText =
-    "position: absolute; user-select: none; inset: 0; z-index: 9999; cursor: grabbing";
+    "all: initial; position: absolute; user-select: none; inset: 0; z-index: 9999; cursor: grabbing";
+  let shieldTimer: ReturnType<typeof setTimeout> | undefined;
   let refreshFrame = 0;
   let refreshQueued = false;
   let pointer: {
-    style: CSSStyleDeclaration;
     id: number;
+    pressed: HTMLElement;
     x: number;
-    was: { cursor: string; userSelect: string };
     position: number;
     moved: boolean;
     caught: boolean;
@@ -1537,16 +1537,13 @@ export function createCarousel(
 
   function endDrag(snap: boolean, time = window.performance.now()) {
     if (!pointer) return;
-    const { style, was, caught, moved, samples } = pointer;
+    const { pressed, moved, caught, samples } = pointer;
     const last = samples.at(-1)?.time ?? 0;
     const velocity = time - last <= 80 ? meanVelocity(samples, last - 100) : 0;
     const speed = meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW);
     pointer = null;
     viewport.removeAttribute("data-re-dragging");
-    Object.assign(style, was);
-    updateCursor();
-    // The click after a release goes to the shield and removes it. Without it, WebKit clicks the page.
-    if (!snap) shield.remove();
+    pressed.removeAttribute("data-re-held");
     suppressClick = (moved || caught) && snap;
     internalHold("pointer", false);
     const current = position() + stretch;
@@ -1694,6 +1691,7 @@ export function createCarousel(
     destroy() {
       if (destroyed) return;
       endDrag(false);
+      clearTimeout(shieldTimer);
       shield.remove();
       destroyed = true;
       taken = null;
@@ -1811,8 +1809,6 @@ export function createCarousel(
 
   function moveDrag(event: Event) {
     const input = event as PointerEvent;
-    // A pressed slide that left the page gets no click.
-    if (!pointer) shield.remove();
     if (input.pointerId !== pointer?.id) return;
     const delta = input.clientX - pointer.x;
     if (!pointer.moved) {
@@ -1825,9 +1821,7 @@ export function createCarousel(
         pointer.position = position() + (rtl ? -delta : delta);
       }
       pointer.moved = true;
-      // WebKit refreshes a still cursor after the drag only when a cursor in the page changes.
-      pointer.style.cursor = "grabbing";
-      pointer.style.userSelect = "none";
+      pointer.pressed.setAttribute("data-re-held", "drag");
       viewport.append(shield);
       // Synthesized pointers, such as WebKit's touch emulation, are not active and cannot be captured.
       try {
@@ -1860,11 +1854,16 @@ export function createCarousel(
       return;
     dragReady = true;
     listen(window, "pointermove", moveDrag);
-    // A shield that a page removes with the slides loses the capture at the document.
+    // A shield that a page removes with the slides loses the capture at the document. WebKit sends the
+    // click after a release to the page if the shield leaves before it, so the shield waits for this task.
     for (const type of ["pointerup", "lostpointercapture", "pointercancel"])
       listen(window, type, (event) => {
         if ((event as PointerEvent).pointerId === pointer?.id)
           endDrag(type !== "pointercancel", event.timeStamp);
+        clearTimeout(shieldTimer);
+        shieldTimer = setTimeout(() => {
+          if (!pointer?.moved) shield.remove();
+        });
       });
     listen(window, "blur", () => endDrag(false));
     listen(viewport, "dragstart", (event) => {
@@ -1877,7 +1876,6 @@ export function createCarousel(
         // A drag ended by a move can leave its suppression unused, so a click from a key (detail 0) passes.
         if (!suppressClick || (event as MouseEvent).detail === 0) return;
         suppressClick = false;
-        shield.remove();
         event.preventDefault();
         event.stopPropagation();
       },
@@ -2053,12 +2051,10 @@ export function createCarousel(
     interrupt(false);
     suppressClick = false;
     const pressed = slides.find((slide) => slide.contains(target)) ?? viewport;
-    const { style } = pressed;
     pointer = {
-      style,
+      pressed,
       id: input.pointerId,
       x: input.clientX,
-      was: { cursor: style.cursor, userSelect: style.userSelect },
       position: position() + (stretch && undoRubberBand(stretch)),
       moved: false,
       caught,
@@ -2066,7 +2062,7 @@ export function createCarousel(
     };
     // A slide with a cursor of its own keeps it until the drag starts.
     if (window.getComputedStyle(pressed).cursor === "grab")
-      style.cursor = "grabbing";
+      pressed.setAttribute("data-re-held", "");
     internalHold("pointer", true);
   });
   // Touch pointers are captured by the element they pressed, so their release reaches the viewport.

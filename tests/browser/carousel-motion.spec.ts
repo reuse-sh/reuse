@@ -805,7 +805,7 @@ test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
       expect(await held()).toBe("grabbing");
       expect(await cursorAt(page, x - 12, 100)).toBe("grabbing");
       await page.mouse.up();
-      expect(await held()).not.toBe("grabbing");
+      await expect.poll(held).not.toBe("grabbing");
     });
 
   for (const [name, attributes, options] of [
@@ -919,37 +919,62 @@ test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
     await expect
       .poll(() => strip.evaluate((element) => element.scrollLeft))
       .toBe(280);
-    await page.mouse.move(21, 100);
-    expect(await strip.evaluate((element) => element.children.length)).toBe(3);
+    await expect
+      .poll(() => strip.evaluate((element) => element.children.length))
+      .toBe(3);
   });
 
-  test("a drag released outside the strip clicks nothing on the page", async ({
-    page,
-  }) => {
-    await setup(page, words(8));
-    await page.evaluate(() => {
-      const clicked: string[] = [];
-      Object.assign(window, { clicked });
-      window.addEventListener("click", (event) =>
-        clicked.push((event.target as Element).localName),
+  for (const ended of ["by the release", "by goTo"])
+    test(`a drag that ends ${ended} outside the strip clicks nothing on the page and leaves the slides as they were`, async ({
+      page,
+    }) => {
+      await setup(
+        page,
+        `<style>#strip > * { margin-inline: 10px }</style>${words(8)}`,
       );
+      const read = () =>
+        page.evaluate(() => {
+          const strip = document.getElementById("strip") as HTMLElement;
+          return {
+            width: strip.scrollWidth,
+            children: strip.children.length,
+            style: (strip.children[1] as HTMLElement).style.cssText,
+          };
+        });
+      await page.evaluate(() => {
+        const clicked: string[] = [];
+        Object.assign(window, { clicked });
+        window.addEventListener("click", (event) =>
+          clicked.push((event.target as Element).localName),
+        );
+        const slide = document.querySelectorAll<HTMLElement>("#strip > *")[1];
+        slide.style.setProperty("cursor", "help", "important");
+        slide.style.setProperty("user-select", "text", "important");
+      });
+      await page.mouse.move(400, 100);
+      const before = await read();
+      await page.mouse.down();
+      await page.mouse.move(300, 500, { steps: 8 });
+      expect((await read()).width).toBe(before.width);
+      if (ended === "by goTo")
+        await page.evaluate(() =>
+          (window as unknown as { carousel: Strip }).carousel.goTo(
+            0,
+            "instant",
+          ),
+        );
+      await page.mouse.up();
+      await expect.poll(async () => (await read()).children).toBe(8);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { clicked: string[] }).clicked,
+        ),
+      ).toEqual([]);
+      await page.evaluate(() =>
+        (window as unknown as { carousel: Strip }).carousel.goTo(0, "instant"),
+      );
+      await expect.poll(read).toEqual(before);
     });
-    await page.mouse.move(400, 100);
-    await page.mouse.down();
-    await page.mouse.move(300, 500, { steps: 8 });
-    await page.mouse.up();
-    await page.waitForTimeout(100);
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { clicked: string[] }).clicked,
-      ),
-    ).toEqual([]);
-    expect(
-      await page
-        .locator("#strip")
-        .evaluate((element) => element.children.length),
-    ).toBe(8);
-  });
 
   test("a drag past the first slide selects no text, and a double click still selects a word", async ({
     page,

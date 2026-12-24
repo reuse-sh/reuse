@@ -232,9 +232,8 @@ test("a drag past the end stretches the slides, keeps the scroll edge, and sprin
       left: strip.scrollLeft,
       width: strip.scrollWidth,
       shift: Number.parseFloat(slide?.style.translate ?? ""),
-      cursor: getComputedStyle(
-        document.elementFromPoint(100, 100) as Element,
-      ).cursor,
+      cursor: getComputedStyle(document.elementFromPoint(100, 100) as Element)
+        .cursor,
     };
   });
   expect(pulled.left).toBe(edge.left);

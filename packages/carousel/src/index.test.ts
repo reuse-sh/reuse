@@ -532,9 +532,9 @@ describe("native carousel", () => {
     pointer(viewport, "pointermove", 100);
     expect(viewport.style.cursor).toBe("grab");
     pointer(viewport, "pointerdown", 100);
-    expect(viewport.style.cursor).toBe("grabbing");
+    expect(viewport.hasAttribute("data-re-held")).toBe(true);
     pointer(window, "pointerup", 100);
-    expect(viewport.style.cursor).toBe("grab");
+    expect(viewport.hasAttribute("data-re-held")).toBe(false);
     carousel.setEnabled(false);
     expect(viewport.style.cursor).toBe("default");
     carousel.destroy();
