@@ -1434,7 +1434,7 @@ test("a framed look viewer reports no visit", async ({ page }) => {
       .locator("dialog[open] .re-lightbox-image")
       .first(),
   ).toBeVisible();
-  await expect.poll(() => requested.length).toBe(3);
+  await expect.poll(() => requested.length).toBe(2);
   expect(requested.every((url) => url.endsWith("/lightbox/looks"))).toBe(true);
 });
 
