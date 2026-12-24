@@ -99,6 +99,38 @@ for (const [width, trigger] of [
   });
 }
 
+test("framework menu opens with its background on the chosen row", async ({
+  page,
+}) => {
+  await page.goto("/carousel");
+  const trigger = page.locator(`${chooser} summary`);
+  await trigger.press("Enter");
+  await page
+    .locator(chooser)
+    .getByRole("link", { name: "HTML + JavaScript", exact: true })
+    .press("Enter");
+  await expect(trigger).toContainText("HTML + JavaScript");
+  const offsets = await page.evaluate(async (menu) => {
+    const root = document.querySelector(menu) as HTMLDetailsElement;
+    const fill = root.querySelector(".re-moving-highlight") as HTMLElement;
+    const row = root.querySelector('[aria-current="true"]') as HTMLElement;
+    root.querySelector("summary")?.click();
+    const found: number[] = [];
+    for (let frame = 0; frame < 12; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      if (Number(getComputedStyle(fill).opacity) > 0)
+        found.push(
+          Math.abs(
+            fill.getBoundingClientRect().top - row.getBoundingClientRect().top,
+          ),
+        );
+    }
+    return found;
+  }, chooser);
+  expect(offsets.length).toBeGreaterThan(0);
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+});
+
 for (const [name, path, selector, open] of [
   ["Libraries", "/", 'role=button[name="Libraries"]', ".library-menu"],
   ["Framework", "/carousel", `${chooser} summary`, `${chooser}[open]`],

@@ -16,6 +16,7 @@ function Menu({ framework, pathname }: ChooserProps) {
   const root = useRef<HTMLDetailsElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const id = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new background appears on the chosen row, where the old one would slide to it when the menu opens again.
   useEffect(() => {
     if (!options.current) return;
     const highlight = createMovingHighlight(options.current, {
@@ -40,7 +41,7 @@ function Menu({ framework, pathname }: ChooserProps) {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onEscape);
     };
-  }, [setQuietFocus]);
+  }, [setQuietFocus, framework]);
   return (
     <details ref={root} className="re-framework relative mb-5">
       <summary
