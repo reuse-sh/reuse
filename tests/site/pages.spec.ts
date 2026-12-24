@@ -5,7 +5,7 @@ const viewports = [
   { width: 320, height: 640 },
   { width: 1280, height: 800 },
 ];
-const concurrency = 4;
+const concurrency = 8;
 
 async function problems(context: BrowserContext, path: string) {
   const page = await context.newPage();

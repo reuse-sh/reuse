@@ -33,5 +33,5 @@
     "scripts/*.mjs",
     "scripts/*.json"
   ],
-  "globalPassThroughEnv": ["REUSE_PORT", "REUSE_TEST_PORT"]
+  "globalPassThroughEnv": ["REUSE_NO_SITE", "REUSE_PORT", "REUSE_TEST_PORT"]
 }

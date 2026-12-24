@@ -23,6 +23,6 @@ Read DESIGN.md before visible UI work and docs/catalogue.md before expanding the
   - `pnpm type-check`: builds the packages, then `bun check` per project. About 2s. `next build` skips its duplicate type check.
   - `pnpm test`: Vitest in every package. About 15s.
   - `pnpm build`: packages and the site. About 5s, up to 15s without the Next.js cache.
-  - `pnpm test:browser`: Playwright in Chromium, WebKit, and Firefox against the built site, so run `pnpm build` first. About 13 minutes; pass a file, such as `pnpm test:browser tests/browser/gallery.spec.ts`, to run part of it.
-  - `pnpm check`: all of the above plus the timing tests, which run alone. About 15 minutes.
+  - `pnpm test:browser`: Playwright in Chromium, WebKit, and Firefox against the built site, so run `pnpm build` first. About 8 minutes; pass a file, such as `pnpm test:browser tests/browser/gallery.spec.ts`, to run part of it.
+  - `pnpm check`: all of the above plus the timing tests, which run alone. About 10 minutes. The Checks workflow on GitHub runs the same in under 3 minutes: `gh workflow run ci.yml --ref <branch>`.
 - Verify visible changes in a running browser. The local site uses port 4300. In an orb, `amp orb services ensure` starts it from .amp/services.yaml and prints its portal link. Reuse its server when it already belongs to this checkout.

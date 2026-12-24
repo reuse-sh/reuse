@@ -527,9 +527,9 @@ test("the panel style mirrors its rise when paging back and continues from where
   });
 });
 
-test("the panel style list glides when quick paging changes the text height", async ({
-  page,
-}) => {
+test("the panel style list glides when quick paging changes the text height", {
+  tag: "@timing",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/lightbox/looks/panel");
   // Evening sail wraps to two lines, Cloud peak to one, Dusk beach to two.
