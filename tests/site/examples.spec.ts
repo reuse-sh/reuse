@@ -71,6 +71,66 @@ test("framework menu has one moving background after repeated selection and clos
   }
 });
 
+for (const [width, trigger] of [
+  [1280, `${chooser} > summary`],
+  [390, '[data-slot="docs-disclosure"] > summary'],
+] as const) {
+  test(`choosing a framework by key keeps focus on its trigger at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/carousel");
+    const menu = page.locator(".re-framework:visible");
+    // The second React is the current one, which changes nothing on the page.
+    for (const name of ["HTML + JavaScript", "React", "React"]) {
+      if (width < 1000) await page.locator(trigger).press("Enter");
+      await menu.locator("summary").press("Enter");
+      await menu.getByRole("link", { name, exact: true }).press("Enter");
+      await expect(page.locator(".re-framework[open]")).toHaveCount(0);
+      await expect(page.locator(trigger)).toBeFocused();
+      await expect(page.locator(trigger)).not.toHaveCSS(
+        "outline-style",
+        "none",
+      );
+      await expect(page).toHaveURL(
+        name === "React" ? /carousel$/ : /framework=html$/,
+      );
+    }
+  });
+}
+
+test("framework menu opens with its background on the chosen row", async ({
+  page,
+}) => {
+  await page.goto("/carousel");
+  const trigger = page.locator(`${chooser} summary`);
+  await trigger.press("Enter");
+  await page
+    .locator(chooser)
+    .getByRole("link", { name: "HTML + JavaScript", exact: true })
+    .press("Enter");
+  await expect(trigger).toContainText("HTML + JavaScript");
+  const offsets = await page.evaluate(async (menu) => {
+    const root = document.querySelector(menu) as HTMLDetailsElement;
+    const fill = root.querySelector(".re-moving-highlight") as HTMLElement;
+    const row = root.querySelector('[aria-current="true"]') as HTMLElement;
+    root.querySelector("summary")?.click();
+    const found: number[] = [];
+    for (let frame = 0; frame < 12; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      if (Number(getComputedStyle(fill).opacity) > 0)
+        found.push(
+          Math.abs(
+            fill.getBoundingClientRect().top - row.getBoundingClientRect().top,
+          ),
+        );
+    }
+    return found;
+  }, chooser);
+  expect(offsets.length).toBeGreaterThan(0);
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+});
+
 for (const [name, path, selector, open] of [
   ["Libraries", "/", 'role=button[name="Libraries"]', ".library-menu"],
   ["Framework", "/carousel", `${chooser} summary`, `${chooser}[open]`],
