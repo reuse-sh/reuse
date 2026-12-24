@@ -33,8 +33,15 @@ function partsOf(options: PartsOptions, whole?: number) {
   const read = (index: number) => ({
     title: items[index].name,
     rows: [
-      row(options.label, items[index].value, own, items[index].color),
-      { name: own.words.share, value: percent(items[index].value, all) },
+      row(
+        options.label,
+        items[index].isMissing ? null : items[index].value,
+        own,
+        items[index].color,
+      ),
+      ...(items[index].isMissing
+        ? []
+        : [{ name: own.words.share, value: percent(items[index].value, all) }]),
     ],
   });
   return {
@@ -47,8 +54,8 @@ function partsOf(options: PartsOptions, whole?: number) {
     legend: items.map((item) => ({
       name: item.name,
       color: item.color,
-      value: own.format(item.value),
-      note: percent(item.value, all),
+      value: item.isMissing ? own.words.none : own.format(item.value),
+      note: item.isMissing ? undefined : percent(item.value, all),
     })),
   };
 }
@@ -128,11 +135,37 @@ export function flowChart(options: PartsOptions): Chart {
         marks: items.map((_, index) => branch(index, false)),
         quiet: "others",
         row: 1,
-        find: (_, y) =>
-          boxes.findIndex(
-            (box) =>
-              y >= box.slot - gap / 2 && y < box.slot + box.tall + gap / 2,
-          ),
+        find(x, y) {
+          if (x >= end - 6)
+            return boxes.findIndex(
+              (box) =>
+                y >= box.slot - gap / 2 && y < box.slot + box.tall + gap / 2,
+            );
+          // How far along its curve a branch is at x, which has no direct formula.
+          let near = 0;
+          let far = 1;
+          for (let turn = 0; turn < 12; turn += 1) {
+            const at = (near + far) / 2;
+            const across =
+              6 * (1 - at) ** 3 +
+              3 * middle * at * (1 - at) +
+              (end - 6) * at ** 3;
+            if (across < x) near = at;
+            else far = at;
+          }
+          const part = near * near * (3 - 2 * near);
+          let best = -1;
+          let distance = 12;
+          boxes.forEach(({ from, to }, index) => {
+            const top = from + (to - from) * part;
+            const away = Math.max(top - y, y - top - thick[index], 0);
+            if (away < distance) {
+              distance = away;
+              best = index;
+            }
+          });
+          return best;
+        },
         at: (index) => [end, boxes[index].to],
         live: (index) => [branch(index, true)],
       };
@@ -171,14 +204,23 @@ export function shareChart(options: ShareOptions): Chart {
         if (form === "tick") {
           const count = Math.max(1, Math.floor(width / 6));
           const cell = width / count;
+          // The last tick stays open until the whole is used.
+          const most = sum < all ? Math.max(1, count - 1) : count;
           let sumSoFar = 0;
           let used = 0;
+          // Every part keeps a tick, so the ones before it leave room.
+          let after = seen.length;
           for (const item of items) {
+            if (item.value > 0) after -= 1;
             sumSoFar += item.value;
             const at = all > 0 ? Math.round((sumSoFar / all) * count) : 0;
-            // A part too small for a tick still gets one, taken from what follows.
             used =
-              item.value > 0 ? Math.min(count, Math.max(used + 1, at)) : used;
+              item.value > 0
+                ? Math.max(
+                    Math.min(most, used + 1),
+                    Math.min(most - after, Math.max(used + 1, at)),
+                  )
+                : used;
             ends.push(used);
           }
           const ticks = (from: number, to: number, color: string): Mark[] =>
@@ -295,8 +337,14 @@ export function donutChart(options: DonutOptions): Chart {
       const gap = seen > 1 ? 3 : 0;
       const free = around - gap * seen;
       let from = 0;
-      const arcs = items.map((item) => {
-        const long = (item.value / sum) * free;
+      // A part too small to see still gets a sliver, taken from the rest in proportion.
+      const least = Math.min(2, free / Math.max(1, seen));
+      const wide = items.map((item) =>
+        item.value > 0 ? Math.max(least, (item.value / sum) * free) : 0,
+      );
+      const fit = free / total(wide);
+      const arcs = items.map((item, index) => {
+        const long = wide[index] * fit;
         const arc = { from, long };
         if (item.value > 0) from += long + gap;
         return arc;

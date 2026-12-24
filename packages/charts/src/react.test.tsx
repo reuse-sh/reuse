@@ -112,6 +112,24 @@ it("hydrates the server drawing, updates in place and cleans up in StrictMode", 
   expect(watched.size).toBe(0);
 });
 
+it("keeps the lit part when the chart moves to another group", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const chart = bars([3, 5]);
+  const host = document.body.appendChild(document.createElement("div"));
+  const page = (group: string) => (
+    <Chart chart={chart} group={group} focus="Fair" />
+  );
+  host.innerHTML = renderToString(page("one"));
+  const app = await act(async () => hydrateRoot(host, page("one")));
+  act(() => app.render(page("two")));
+  act(() => resize());
+  expect(host.querySelector("[data-lit]")?.getAttribute("data-name")).toBe(
+    "Fair",
+  );
+  act(() => app.unmount());
+});
+
 it("draws on the server at a known width, and waits when a guess would jump", () => {
   const goals = goalChart({
     label: "Goals",

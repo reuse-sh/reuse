@@ -4,6 +4,7 @@ import type { Mark } from "./marks.js";
 import {
   base,
   chart,
+  level,
   percent,
   row,
   seriesOf,
@@ -17,6 +18,7 @@ import {
   columns,
   frame,
   isNumber,
+  known,
   label,
   lastIndex,
   line,
@@ -36,14 +38,16 @@ export interface BarOptions extends TimeOptions {
   goal?: { value: number; label?: string };
   /** A track behind each bar up to this value, for progress toward the same goal every day. */
   track?: number;
-  /** How much one dot stands for, in the dot form. A round number that fits by default. */
+  /** How much one dot stands for, in the dot form. A round number by default, and more when the dots would not fit. */
   unit?: number;
 }
 
 /** Amounts by day, week or category, whole or split into parts. */
 export function barChart(options: BarOptions): Chart {
   const own = base(options);
-  const { labels, goal, track, form = "bar", highlight = "last" } = options;
+  const { labels, form = "bar", highlight = "last" } = options;
+  const goal = level(options.goal, options.goal?.value);
+  const track = known(options.track) ?? undefined;
   const names = options.ticks ?? labels;
   const series = seriesOf(options);
   const single = series.length === 1 ? series[0] : undefined;
@@ -104,9 +108,13 @@ export function barChart(options: BarOptions): Chart {
         form === "bar" && single !== undefined && highlight === "high";
       const plot = frame(width, height, {
         ticks: niceTicks(low, high, height < 130 ? 2 : 3),
-        format: own.axis,
+        format: own.tick,
         top: labelled ? 20 : 8,
         skip: goal?.value,
+        bare:
+          !hasData ||
+          (!goal &&
+            (form === "dot" || (track !== undefined && form === "bar"))),
       });
       const { end, bottom, top, y } = plot;
       const xs = columns(labels.length, end);
@@ -130,20 +138,22 @@ export function barChart(options: BarOptions): Chart {
           );
         });
       else grid.push(...plot.grid);
+      // Dots: one dot is a round amount, so a column is counted, not measured.
+      const size = Math.min(9, Math.max(4, cell));
+      const fits = Math.max(1, Math.floor((zero - top) / size));
+      const unit =
+        isNumber(options.unit) && options.unit > 0
+          ? Math.max(options.unit, high / fits)
+          : (niceTicks(0, Math.max(high, 1e-9) / fits, 1)[1] ?? 1);
+
       if (goal) {
-        grid.push([
-          "path",
-          { d: `M0 ${y(goal.value)}H${end}`, class: "re-chart-goal" },
-        ]);
+        // Dots stand on their own scale, and the goal has to stand on the same one.
+        const at =
+          form === "dot" ? zero - (goal.value / unit) * size : y(goal.value);
+        grid.push(["path", { d: `M0 ${at}H${end}`, class: "re-chart-goal" }]);
         if (width >= 160)
           grid.push(
-            label(
-              width,
-              y(goal.value) + 4,
-              own.axis(goal.value),
-              "end",
-              "strong",
-            ),
+            label(width, at + 4, own.tick(goal.value), "end", "strong"),
           );
       }
       grid.push(
@@ -155,14 +165,6 @@ export function barChart(options: BarOptions): Chart {
           bright < 0 ? undefined : bright,
         ),
       );
-
-      // Dots: one dot is a round amount, so a column is counted, not measured.
-      const size = Math.min(9, Math.max(4, cell));
-      const fits = Math.max(1, Math.floor((zero - top) / size));
-      const unit =
-        isNumber(options.unit) && options.unit > 0
-          ? Math.max(options.unit, high / fits)
-          : (niceTicks(0, Math.max(high, 1e-9) / fits, 1)[1] ?? 1);
 
       const tone = (at: number, color: string, full: boolean) => {
         if (full || highlight === "none" || !single) return color;
@@ -176,17 +178,21 @@ export function barChart(options: BarOptions): Chart {
         if (single && form !== "bar") {
           const value = sums[at] ?? 0;
           const color = tone(at, single.color, full);
-          if (form === "dot")
-            return Array.from(
-              { length: Math.min(fits, Math.round(Math.max(0, value) / unit)) },
-              (_, index, all = Math.round(Math.max(0, value) / unit)) =>
-                circle(
-                  x,
-                  zero - (index + 0.5) * size,
-                  size * 0.29,
-                  index === Math.min(fits, all) - 1 ? single.color : color,
-                ),
+          if (form === "dot") {
+            // Any amount above zero shows at least one dot.
+            const dots = Math.min(
+              fits,
+              value > 0 ? Math.max(1, Math.round(value / unit)) : 0,
             );
+            return Array.from({ length: dots }, (_, index) =>
+              circle(
+                x,
+                zero - (index + 0.5) * size,
+                size * 0.29,
+                index === dots - 1 ? single.color : color,
+              ),
+            );
+          }
           return [
             line(
               `M${x} ${zero}V${y(value)}`,

@@ -6,9 +6,20 @@ const compact = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
 });
 
-export const formatNumber = (value: number) => plain.format(value);
+const tiny = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 });
+const exact = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumSignificantDigits: 12,
+});
+const isTiny = (value: number) => value !== 0 && Math.abs(value) < 0.01;
+
+export const formatNumber = (value: number) =>
+  (isTiny(value) ? tiny : plain).format(value);
 export const formatCompact = (value: number) =>
-  compact.format(value).replace("K", "k");
+  (isTiny(value) ? tiny : compact).format(value).replace("K", "k");
+/** A round value of an axis, with every digit that tells it from the next one. */
+export const formatTick = (value: number) =>
+  exact.format(value).replace("K", "k");
 
 export const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -37,6 +48,14 @@ export function niceTicks(low: number, high: number, count = 3) {
       low -= pad;
     }
   }
+  const steps = ticksBy(low, high, count);
+  const finer = ticksBy(low, high, count + 1);
+  const span = (ticks: readonly number[]) => ticks[ticks.length - 1] - ticks[0];
+  // One more line is worth it when it saves the data from sitting in the lower half.
+  return span(finer) <= span(steps) * 0.8 ? finer : steps;
+}
+
+function ticksBy(low: number, high: number, count: number) {
   const raw = (high - low) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
   const unit = [1, 2, 2.5, 5, 10].find((step) => step * power >= raw * 0.999);
@@ -83,8 +102,7 @@ export function label(
   y: number,
   text: string,
   anchor: Anchor = "start",
-  kind?: "strong" | "value" | "title" | "hero",
-  fill?: string,
+  kind?: "strong" | "value" | "title" | "hero" | "pill",
 ): Mark {
   return [
     "text",
@@ -93,7 +111,6 @@ export function label(
       y,
       "text-anchor": anchor,
       class: kind ? `re-chart-text re-chart-text-${kind}` : "re-chart-text",
-      fill,
     },
     text,
   ];
@@ -257,14 +274,7 @@ export function axisPill(
           class: "re-chart-pill",
         },
       ],
-      label(
-        left + width / 2,
-        bottom + 17,
-        text,
-        "middle",
-        undefined,
-        "var(--re-chart-surface)",
-      ),
+      label(left + width / 2, bottom + 17, text, "middle", "pill"),
     ],
   ];
 }
@@ -287,28 +297,38 @@ export function frame(
     format: (value: number) => string;
     /** Room above the plot for labels drawn on the data. */
     top?: number;
+    /** Room between the lowest line and the axis for labels drawn under the data. */
+    foot?: number;
+    /** Leaves out the values, for a plot that is counted or empty. */
+    bare?: boolean;
     /** A value whose line and label are drawn by the chart itself. */
     skip?: number;
   },
 ): Frame {
-  const { ticks, format, top = 8, skip } = options;
+  const { ticks, format, top = 8, foot = 0, bare = false, skip } = options;
   const low = ticks[0];
   const high = ticks[ticks.length - 1];
   const names = ticks.map(format);
   const gutter =
-    width < 160
+    bare || width < 160
       ? 0
-      : Math.ceil(Math.max(...names.map((name) => textWidth(name))) + 10);
+      : Math.ceil(
+          Math.max(
+            ...[...names, ...(skip === undefined ? [] : [format(skip)])].map(
+              (name) => textWidth(name),
+            ),
+          ) + 10,
+        );
   const end = Math.max(1, width - gutter);
   const bottom = Math.max(top + 1, height - 26);
   const y = (value: number) =>
-    bottom - ((value - low) / (high - low)) * (bottom - top);
+    bottom - foot - ((value - low) / (high - low)) * (bottom - foot - top);
   const grid: Mark[] = ticks.map((tick) => [
     "path",
     {
       d: `M0 ${Math.round(y(tick)) + 0.5}H${round(end)}`,
       class:
-        tick === 0 || (low > 0 && tick === low)
+        tick === 0 || (low > 0 && tick === low && !foot)
           ? "re-chart-base"
           : "re-chart-grid-line",
     },
@@ -336,7 +356,8 @@ export function axisLabels(
   const widest = Math.max(
     ...names.slice(0, count).map((name) => textWidth(name)),
   );
-  const room = widest + 14;
+  // The first and last labels move inside the plot, so their neighbours need half a label more.
+  const room = Math.max(widest + 14, widest * 1.5 + 8);
   const span = xs[count - 1] - xs[0];
   const fits = Math.max(1, Math.floor(span / room) + 1);
   let shown: number[];
@@ -352,7 +373,7 @@ export function axisLabels(
       xs[count - 1] - xs[shown[shown.length - 1]] < room
     )
       shown.pop();
-    if (count > 1 && span >= room) shown.push(count - 1);
+    if (count > 1) shown.push(count - 1);
   }
   const placed: { from: number; to: number; mark: Mark }[] = [];
   for (const index of shown) {

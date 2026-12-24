@@ -10,12 +10,13 @@ import {
   fitText,
   frame,
   isNumber,
+  known,
   label,
   nearestPoint,
   niceTicks,
   type Point,
   shape,
-  total,
+  textWidth,
 } from "./scale.js";
 
 export interface ScatterOptions extends ChartOptions {
@@ -66,7 +67,10 @@ export function scatterChart(options: ScatterOptions): Chart {
     read: (index) => {
       const point = points[index];
       return {
-        title: point.name,
+        title:
+          point.group && colors.has(point.group)
+            ? `${point.name}, ${point.group}`
+            : point.name,
         rows: [
           { name: options.xName, value: formatX(point.x) },
           row(options.yName, point.y, own, color(point.group)),
@@ -89,8 +93,9 @@ export function scatterChart(options: ScatterOptions): Chart {
         ticks: hasData
           ? niceTicks(Math.min(0, ...ys), Math.max(...ys))
           : [0, 1],
-        format: own.axis,
+        format: own.tick,
         top: 12,
+        bare: !hasData,
       });
       const { end, y } = plot;
       const low = across[0];
@@ -101,7 +106,7 @@ export function scatterChart(options: ScatterOptions): Chart {
       const spots = points.map((point): Point => [x(point.x), y(point.y)]);
       // Area, not radius, carries the size.
       const radius = (index: number) =>
-        largest > 0 ? 3 + Math.sqrt(sizes[index] / largest) * 9 : 4;
+        largest > 0 ? Math.max(2.5, Math.sqrt(sizes[index] / largest) * 12) : 4;
       const bubble = (index: number, isLive: boolean): Mark => {
         const tint = color(points[index].group);
         return circle(spots[index][0], spots[index][1], radius(index), tint, {
@@ -128,13 +133,18 @@ export function scatterChart(options: ScatterOptions): Chart {
         find: (px, py) => {
           let best = -1;
           let distance = Infinity;
-          spots.forEach((spot, index) => {
-            const away = Math.hypot(spot[0] - px, spot[1] - py) - radius(index);
-            if (away < distance) {
+          // Inside several bubbles the one on top is read, and outside all of them the closest edge.
+          for (const index of order) {
+            const [x, y] = spots[index];
+            const away = Math.max(
+              0,
+              Math.hypot(x - px, y - py) - radius(index),
+            );
+            if (away <= distance) {
               distance = away;
               best = index;
             }
-          });
+          }
           return distance <= 14 ? best : -1;
         },
         at: (index) => [spots[index][0], spots[index][1] - radius(index) + 6],
@@ -178,8 +188,10 @@ export function swarmChart(
     start: 0,
     read: (index) => {
       const { value, at } = all[index];
+      const before = all.findIndex((item) => item.at === at);
       return {
-        title: groups[at].name,
+        // The place in the group tells equal values apart for a reader who hears them.
+        title: `${groups[at].name}, ${index - before + 1} / ${groups[at].values.length}`,
         rows: [
           row(options.label, value, own, own.color),
           row(options.medianName ?? "Median", median(groups[at].values), own),
@@ -189,12 +201,13 @@ export function swarmChart(
     draw(width, height) {
       const plot = frame(width, height, {
         ticks: niceTicks(low, high),
-        format: own.axis,
+        format: own.tick,
         top: 12,
+        bare: !hasData,
       });
       const { end, y } = plot;
       const centers = columns(groups.length, end);
-      const room = end / Math.max(1, groups.length) / 2 - 6;
+      const room = Math.max(2, end / Math.max(1, groups.length) / 2 - 6);
       // Dots shrink before they spill into the next group.
       const crowd = Math.max(1, ...groups.map((group) => group.values.length));
       const radius = Math.max(
@@ -206,9 +219,11 @@ export function swarmChart(
         const put: Point[] = [];
         for (const value of group.values) {
           const top = y(value);
-          const near = put.filter(
-            (spot) => Math.abs(spot[1] - top) < radius * 2.2,
-          );
+          // Values are in order, so only the last few can touch this one.
+          let from = put.length;
+          while (from > 0 && Math.abs(put[from - 1][1] - top) < radius * 2.2)
+            from -= 1;
+          const near = put.slice(from);
           let x = centers[at];
           for (let turn = 0; turn < 400; turn += 1) {
             const away = Math.ceil(turn / 2) * 1.5;
@@ -289,7 +304,7 @@ export function radarChart(options: RadarOptions): Chart {
   const series = options.series.slice(0, 2).map((entry, index) => ({
     name: entry.name,
     values: axes.map((_, at) =>
-      isNumber(entry.values[at]) ? Math.max(0, entry.values[at]) : 0,
+      isNumber(entry.values[at]) ? Math.max(0, entry.values[at]) : null,
     ),
     color:
       index === 0
@@ -297,9 +312,15 @@ export function radarChart(options: RadarOptions): Chart {
         : "var(--re-chart-muted)",
   }));
   const max =
-    options.max ?? Math.max(...series.flatMap((entry) => entry.values), 1);
+    (known(options.max) ??
+      Math.max(
+        0,
+        ...series.flatMap((entry) => entry.values.filter(isNumber)),
+      )) ||
+    1;
   const hasData =
-    axes.length > 2 && total(series.flatMap((entry) => entry.values)) > 0;
+    axes.length > 2 &&
+    series.some((entry) => entry.values.some((value) => value !== null));
   return chart(options, hasData, {
     height: 220,
     fits: "center",
@@ -315,7 +336,9 @@ export function radarChart(options: RadarOptions): Chart {
     draw(width, height) {
       const x = width / 2;
       const y = height / 2;
-      const radius = Math.max(20, Math.min(width / 2 - 62, height / 2 - 26));
+      const names = Math.max(0, ...axes.map((name) => textWidth(name)));
+      const side = Math.min(width * 0.3, Math.max(40, names + 16));
+      const radius = Math.max(20, Math.min(width / 2 - side, height / 2 - 26));
       const at = (index: number, share: number): Point => {
         const turn = (index / Math.max(1, axes.length)) * 2 * Math.PI;
         return [
@@ -372,7 +395,7 @@ export function radarChart(options: RadarOptions): Chart {
         marks: hasData
           ? [...series].reverse().map((entry): Mark => {
               const isFirst = entry === series[0];
-              const d = ring((index) => clamp(entry.values[index]));
+              const d = ring((index) => clamp(entry.values[index] ?? 0));
               return [
                 "g",
                 { "data-name": entry.name },
@@ -385,9 +408,11 @@ export function radarChart(options: RadarOptions): Chart {
                     class: isFirst ? undefined : "re-chart-dash",
                   }),
                   ...(isFirst
-                    ? spots.map((spot) =>
-                        circle(spot[0], spot[1], 2.5, entry.color),
-                      )
+                    ? spots
+                        .filter((_, index) => entry.values[index] !== null)
+                        .map((spot) =>
+                          circle(spot[0], spot[1], 2.5, entry.color),
+                        )
                     : []),
                 ],
               ];
@@ -410,7 +435,7 @@ export function radarChart(options: RadarOptions): Chart {
             },
           ],
           ...[...series].reverse().map((entry) => {
-            const spot = at(index, clamp(entry.values[index]));
+            const spot = at(index, clamp(entry.values[index] ?? 0));
             return circle(spot[0], spot[1], 3.5, entry.color, {
               class: "re-chart-dot",
             });

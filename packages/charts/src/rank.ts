@@ -47,9 +47,11 @@ export function rankChart(options: RankOptions): Chart {
   });
   const hasData = places.some((place) => place.some(Boolean));
   const count = labels.length;
+  const last = places.map((place) => place.some(Boolean)).lastIndexOf(true);
   return chart(options, hasData, {
     height: 32 + 38 * Math.max(1, series.length),
     count,
+    start: hasData ? last : undefined,
     read: (index) => ({
       title: labels[index],
       rows: places[index].some(Boolean)
@@ -87,7 +89,7 @@ export function rankChart(options: RankOptions): Chart {
             ? `C${middle} ${y(before)} ${middle} ${y(place)} ${x} ${y(place)}`
             : `M${x} ${y(place)}`;
           dots.push(
-            circle(x, y(place), at === count - 1 ? 3.5 : 2.5, color, {
+            circle(x, y(place), at === last ? 3.5 : 2.5, color, {
               class: "re-chart-dot-thin",
             }),
           );
@@ -95,7 +97,19 @@ export function rankChart(options: RankOptions): Chart {
         return ["g", { "data-name": entry.name }, [line(d, color), ...dots]];
       });
       const tail: Mark[] = series.flatMap((entry, order) => {
-        const place = places[count - 1]?.[order];
+        const place = places[last]?.[order];
+        const seen = places.map((found) => found[order] > 0).lastIndexOf(true);
+        // Who dropped out is named where they were last seen.
+        if (!place && seen >= 0)
+          return [
+            label(
+              xs[seen],
+              y(places[seen][order]) - 9,
+              fitText(entry.name, end - xs[seen] + 12),
+              seen ? "middle" : "start",
+              entry.lit ? "strong" : undefined,
+            ),
+          ];
         return place
           ? [
               label(end + 14, y(place) + 4, String(place), "start"),

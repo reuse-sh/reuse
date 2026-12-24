@@ -55,8 +55,10 @@ export function rangeChart(options: RangeOptions): Chart {
     draw(width, height) {
       const plot = frame(width, height, {
         ticks: hasData ? niceTicks(low, high, height < 130 ? 2 : 3) : [0, 1],
-        format: own.axis,
+        format: own.tick,
         top: 20,
+        foot: 16,
+        bare: !hasData,
       });
       const { end, bottom, top, y } = plot;
       const xs = columns(labels.length, end);
@@ -85,7 +87,7 @@ export function rangeChart(options: RangeOptions): Chart {
           rest.push(
             label(
               inside(lowest, under),
-              Math.min(bottom - 2, y(low) + 14),
+              y(low) + 14,
               under,
               "middle",
               "strong",

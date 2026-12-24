@@ -262,6 +262,243 @@ describe("values", () => {
     expect(filled(1000)).toBe(50);
   });
 
+  it("leaves a gap in an area where nothing was measured", () => {
+    const chart = areaChart({
+      label,
+      labels: ["a", "b", "c", "d", "e"],
+      values: [3, 4, null, 5, 6],
+    });
+    const layer = chart.draw(300, 160, "id").marks[0][2] as readonly unknown[];
+    expect(layer).toHaveLength(4);
+  });
+
+  it("keeps the last tick of a quota open until it is used up", () => {
+    const track = (value: number) =>
+      shareChart({
+        label,
+        form: "tick",
+        whole: 1000,
+        items: [{ name: "Used", value }],
+      }).draw(300, 34, "id").grid.length;
+    expect(track(999)).toBe(1);
+    expect(track(1000)).toBe(0);
+  });
+
+  it("gives a bubble an area in proportion to its size", () => {
+    const point = { name: "A", x: 1, y: 1 };
+    const [large, small] = scatterChart({
+      label,
+      xName: "X",
+      yName: "Y",
+      points: [
+        { ...point, size: 100 },
+        { ...point, size: 25 },
+      ],
+    }).draw(300, 200, "id").marks;
+    expect((Number(large[1].r) / Number(small[1].r)) ** 2).toBeCloseTo(4);
+  });
+
+  it("keeps the bars of a sparkline inside when all are below zero", () => {
+    const drawn = drawnAt(
+      sparkline({ label, values: [-2, -1], form: "bar" }),
+      100,
+    );
+    expect(Math.min(...attribute(drawn, "rect", "y"))).toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(Math.max(...attribute(drawn, "rect", "height"))).toBeLessThan(24);
+  });
+
+  it("tells the steps of any axis apart", () => {
+    for (const values of [
+      [0.001, 0.004],
+      [10_000, 10_060],
+      [1_000_000, 1_250_000],
+    ]) {
+      const { grid } = lineChart({
+        label,
+        labels: ["a", "b"],
+        values,
+        fit: true,
+      }).draw(300, 160, "id");
+      const texts = grid
+        .filter(([tag]) => tag === "text")
+        .map((mark) => mark[2]);
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+
+  it("draws a forecast that is a single point", () => {
+    const chart = lineChart({
+      label,
+      labels: ["a", "b", "c"],
+      values: [4, null, 7],
+      now: 0,
+    });
+    expect(chart.draw(60, 160, "id").marks.at(-1)?.[2]).toHaveLength(2);
+  });
+
+  it("shows a short failure among many periods", () => {
+    const states = Array.from({ length: 2000 }, (_, index) =>
+      index === 777 ? ("down" as const) : ("up" as const),
+    );
+    const chart = statusChart({ label, labels: states.map(String), states });
+    const scene = chart.draw(360, 24, "id");
+    expect(scene.marks.length).toBeLessThanOrEqual(120);
+    const red = scene.marks.filter(([, { fill }]) =>
+      String(fill).includes("red"),
+    );
+    expect(red).toHaveLength(1);
+    const x = Number(red[0][1].x) + 1;
+    expect(scene.find?.(x, 5)).toBe(777);
+  });
+
+  it("draws a loss to the left of zero and says when a row has no value", () => {
+    const chart = compareChart({
+      label,
+      items: [
+        { name: "Loss", value: -500 },
+        { name: "Gain", value: 200 },
+        { name: "Unknown", value: Number.NaN },
+      ],
+    });
+    expect(chart.read(0).rows[0].value).toBe("-500");
+    expect(chart.read(2).rows[0].value).toBe("No data");
+    const [loss, gain] = attribute(
+      renderChart(chart, { width: 400 }).split("re-chart-marks")[1],
+      "rect",
+      "x",
+    );
+    expect(loss).toBeLessThan(gain);
+  });
+
+  it("says no data for a missing part, step, goal and measure", () => {
+    const value = Number.NaN;
+    const rest = { name: "Known", value: 4 };
+    for (const chart of [
+      donutChart({ label, items: [{ name: "A", value }, rest] }),
+      funnelChart({ label, steps: [{ name: "A", value }, rest] }),
+      radarChart({
+        label,
+        axes: ["a", "b", "c"],
+        series: [{ name: "A", values: [value, 1, 2] }],
+      }),
+    ])
+      expect(chart.read(0).rows.map((row) => row.value)).toEqual(["No data"]);
+    const goal = goalChart({ label, items: [{ name: "A", value, goal: 5 }] });
+    expect(goal.read(0).rows).toMatchObject([{ value: "No data / 5" }]);
+  });
+
+  it("leaves out a goal, limit, band or forecast that is not a number", () => {
+    const usual = { label, labels: ["a", "b", "c"], values: [10, 20, null] };
+    const value = Number.NaN;
+    const plain = drawnAt(areaChart(usual), 300).replace(/re-chart-s\d+/g, "");
+    const odd = areaChart({ ...usual, limit: { value }, forecast: value });
+    expect(drawnAt(odd, 300).replace(/re-chart-s\d+/g, "")).toBe(plain);
+    for (const chart of [
+      lineChart({ ...usual, goal: { value }, band: { from: 1, to: value } }),
+      barChart({ ...usual, goal: { value }, track: value }),
+    ])
+      expect(drawnAt(chart, 300)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("stands a goal on the scale of the dots", () => {
+    const chart = barChart({
+      label,
+      labels: ["a", "b"],
+      values: [97, 60],
+      form: "dot",
+      goal: { value: 75 },
+    });
+    const { grid, marks } = chart.draw(300, 160, "id");
+    const line = grid.find(([, { class: name }]) => name === "re-chart-goal");
+    const goal = Number(String(line?.[1].d).match(/M0 ([\d.]+)/)?.[1]);
+    const top = (at: number) =>
+      Math.min(
+        ...(marks[at][2] as readonly [string, { cy: number }][]).map(
+          (dot) => dot[1].cy,
+        ),
+      );
+    expect(top(0)).toBeLessThan(goal);
+    expect(top(1)).toBeGreaterThan(goal);
+  });
+
+  it("keeps a sliver for a tiny part and a tick open on an unfinished dial", () => {
+    const items = [
+      { name: "Most", value: 10_000 },
+      { name: "Bit", value: 5 },
+      { name: "Bit 2", value: 5 },
+    ];
+    const arcs = donutChart({ label, items }).draw(160, 160, "id").marks;
+    expect(
+      Number(String(arcs[1][1]["stroke-dasharray"]).split(" ")[0]),
+    ).toBeGreaterThan(1.5);
+    const ticks = shareChart({ label, items, form: "tick" }).draw(
+      300,
+      34,
+      "id",
+    );
+    for (const [, , part] of ticks.marks) expect(part).not.toHaveLength(0);
+    const dial = gaugeChart({ label, value: 99.4 }).draw(300, 170, "id").marks;
+    expect(String(dial.at(-1)?.[1].stroke)).toContain("track");
+  });
+
+  it("names everyone in a ranking, also who dropped out", () => {
+    const chart = rankChart({
+      label,
+      labels: ["a", "b", "c"],
+      series: [
+        { name: "Stays", values: [2, 2, null] },
+        { name: "Leaves", values: [1, null, null] },
+      ],
+    });
+    const drawn = drawnAt(chart, 400);
+    expect(drawn).toContain(">Stays</text>");
+    expect(drawn).toContain(">Leaves</text>");
+  });
+
+  it("says that a calendar and a status without data are empty", () => {
+    const calendar = calendarChart({
+      label,
+      from: "2026-01-01",
+      values: [null, null],
+    });
+    expect(calendar.message).toBe("No data");
+    const states = ["none", "up", "up"] as const;
+    const status = statusChart({ label, labels: ["a"], states });
+    expect(status.count).toBe(0);
+    expect(status.text).toBe("No data");
+  });
+
+  it("reads out what the eye sees beside the values", () => {
+    const area = areaChart({
+      label,
+      labels: ["a", "b", "c"],
+      values: [1, 2, null],
+      limit: { value: 5, label: "Budget" },
+      forecast: 6,
+    });
+    expect(area.read(1).rows.slice(1)).toMatchObject([
+      { name: "Budget", value: "5" },
+      { name: "c, forecast", value: "6" },
+    ]);
+    const line = lineChart({
+      label,
+      labels: ["a"],
+      values: [1],
+      band: { from: 1, to: 2 },
+    });
+    expect(line.read(0).rows[1].value).toBe("1 – 2");
+    const scatter = scatterChart({
+      label,
+      xName: "X",
+      yName: "Y",
+      groups: [{ name: "Guides" }],
+      points: [{ name: "Billing", x: 1, y: 1, group: "Guides" }],
+    });
+    expect(scatter.read(0).title).toBe("Billing, Guides");
+  });
+
   it("stacks parts up from zero and hangs negative ones below it", () => {
     const chart = barChart({
       label,
@@ -296,6 +533,12 @@ describe("values", () => {
       .draw(400, 132, "id")
       .marks.map(([, { fill }]) => String(fill));
     expect(new Set(fills).size).toBe(4);
+    const steep = calendarChart({
+      label,
+      from: "2026-01-05",
+      values: [1, 1000, 1000, 1000],
+    }).draw(400, 132, "id").marks;
+    expect(steep[0][1].fill).not.toBe(steep[1][1].fill);
     expect(fills[0]).not.toBe(fills[6]);
   });
 
@@ -368,6 +611,39 @@ describe("reading", () => {
     expect(chart.read(0).title).toBe("Mon, deploy");
     expect(chart.read(1).title).toBe("Tue");
     expect(chart.read(2).title).toBe("Wed, forecast");
+  });
+
+  it("follows a branch along its curve and reads the bubble on top", () => {
+    const flow = flowChart({
+      label,
+      items: [
+        { name: "Most", value: 1840 },
+        { name: "Some", value: 920 },
+        { name: "Few", value: 260 },
+      ],
+    }).draw(700, 160, "id");
+    const branch = String(
+      (flow.marks[0][2] as readonly (readonly [string, { d: string }])[])[0][1]
+        .d,
+    ).match(/[\d.]+/g) as string[];
+    const top = Number(branch[1]);
+    const end = Number(branch[7]);
+    expect(flow.find?.(8, top + 2)).toBe(0);
+    expect(flow.find?.(Number(branch[2]), (top + end) / 2 + 2)).toBe(0);
+
+    const scatter = scatterChart({
+      label,
+      xName: "X",
+      yName: "Y",
+      points: [
+        { name: "Large", x: 50, y: 50, size: 100 },
+        { name: "Small", x: 51, y: 50, size: 20 },
+        { name: "Far", x: 100, y: 100, size: 20 },
+      ],
+    }).draw(400, 200, "id");
+    const { cx, cy } = scatter.marks[1][1];
+    expect(scatter.find?.(Number(cx), Number(cy))).toBe(1);
+    expect(scatter.find?.(Number(cx) - 12, Number(cy))).toBe(0);
   });
 
   it("turns a donut's point into the slice under it", () => {

@@ -25,6 +25,7 @@ export function funnelChart(options: FunnelOptions): Chart {
   const steps = options.steps.map((step) => ({
     name: step.name,
     value: isNumber(step.value) ? Math.max(0, step.value) : 0,
+    isMissing: !isNumber(step.value),
   }));
   const most = Math.max(0, ...steps.map((step) => step.value));
   const first = steps[0]?.value ?? 0;
@@ -38,8 +39,20 @@ export function funnelChart(options: FunnelOptions): Chart {
     read: (index) => ({
       title: steps[index].name,
       rows: [
-        row(options.label, steps[index].value, own, own.color),
-        { name: own.words.share, value: percent(steps[index].value, first) },
+        row(
+          options.label,
+          steps[index].isMissing ? null : steps[index].value,
+          own,
+          own.color,
+        ),
+        ...(steps[index].isMissing
+          ? []
+          : [
+              {
+                name: own.words.share,
+                value: percent(steps[index].value, first),
+              },
+            ]),
       ],
     }),
     draw(width, height) {
@@ -47,11 +60,15 @@ export function funnelChart(options: FunnelOptions): Chart {
         const step = height / count;
         const tall = Math.min(30, step * 0.7);
         const left = Math.min(
-          width * 0.32,
+          width * 0.44,
           Math.max(...steps.map((item) => textWidth(item.name, 12))) + 16,
         );
         const said = steps.map((item, index) =>
-          index ? percent(item.value, first) : own.format(item.value),
+          item.isMissing
+            ? own.words.none
+            : index
+              ? percent(item.value, first)
+              : own.format(item.value),
         );
         const right = Math.max(...said.map((text) => textWidth(text, 12))) + 14;
         const long = Math.max(10, width - left - right);
@@ -156,7 +173,11 @@ export function funnelChart(options: FunnelOptions): Chart {
           label(
             index * cell + (index ? 10 : 0),
             31,
-            own.format(item.value),
+            item.isMissing
+              ? fitText(own.words.none, cell - 14, 12.5)
+              : textWidth(own.format(item.value), 12.5) > cell - 14
+                ? own.axis(item.value)
+                : own.format(item.value),
             "start",
             "value",
           ),

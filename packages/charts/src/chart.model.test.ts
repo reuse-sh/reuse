@@ -121,7 +121,11 @@ function world(): World {
       "mouse leaves": () => point(first, "pointerleave", 4),
       "mouse on the other chart": () => point(second, "pointermove", 280),
       "mouse leaves the other chart": () => point(second, "pointerleave", 4),
-      "tap on the first": () => point(first, "pointerdown", 4, "touch"),
+      "finger lands on the first": () =>
+        point(first, "pointerdown", 4, "touch"),
+      "finger lifts": () => point(first, "pointerup", 4, "touch"),
+      "the page takes the finger": () =>
+        point(first, "pointercancel", 4, "touch"),
       "press elsewhere": () => point(document.body, "pointerdown", 900),
       Escape: () =>
         first.dispatchEvent(

@@ -2,7 +2,7 @@
   --re-chart-blue: #397be9;
   --re-chart-amber: #c98600;
   --re-chart-teal: #079a94;
-  --re-chart-violet: #8460d2;
+  --re-chart-violet: #7449c4;
   --re-chart-pink: #df5795;
   --re-chart-green: #259f56;
   --re-chart-orange: #e66e20;
@@ -10,8 +10,8 @@
   --re-chart-surface: #ffffff;
   --re-chart-ink: #1a1a1b;
   --re-chart-muted: #6b6b6e;
-  --re-chart-quiet: #a9a9a6;
-  --re-chart-rest: #cfcfcc;
+  --re-chart-quiet: #8f8f8c;
+  --re-chart-rest: #b8b8b4;
   --re-chart-track: #ececea;
   --re-chart-edge: #e8e8e5;
   --re-chart-line: #dcdcd9;
@@ -25,7 +25,7 @@
   --re-chart-blue: #659dfb;
   --re-chart-amber: #f1ba4b;
   --re-chart-teal: #55d1ca;
-  --re-chart-violet: #ae94f6;
+  --re-chart-violet: #c4b0fb;
   --re-chart-pink: #f589b6;
   --re-chart-green: #62d286;
   --re-chart-orange: #fe9652;
@@ -58,6 +58,10 @@
   touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
 }
+/* A table scrolls sideways, also when the finger lands on a chart in it. */
+:is(td, th) .re-chart {
+  touch-action: auto;
+}
 /* A chart lower than a fingertip is still easy to hit. */
 .re-chart::before {
   position: absolute;
@@ -77,20 +81,29 @@
   overflow: visible;
   direction: ltr;
   pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
-.re-chart-message {
+.re-chart > .re-chart-message {
   position: absolute;
-  inset: 0 0 18px;
+  inset: 0 0 26px;
   display: grid;
   place-content: center;
-  margin: 0;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+  padding: 2px 10px;
+  background: var(--re-chart-surface);
   color: var(--re-chart-muted);
   font-size: 13px;
   line-height: 18px;
   text-align: center;
   text-wrap: balance;
 }
-.re-chart-message[hidden] {
+.re-chart > .re-chart-message[data-center] {
+  inset: 0;
+}
+.re-chart > .re-chart-message[hidden] {
   display: none;
 }
 
@@ -101,6 +114,9 @@
 }
 .re-chart-text-strong {
   fill: var(--re-chart-ink);
+}
+.re-chart-text-pill {
+  fill: var(--re-chart-surface);
 }
 .re-chart-text-value {
   fill: var(--re-chart-ink);
@@ -117,6 +133,13 @@
   font-size: 42px;
   font-weight: 500;
   letter-spacing: -0.04em;
+}
+/* Text on the data keeps a clear edge. The pill has its own ground. */
+.re-chart-live .re-chart-text:not(.re-chart-text-pill) {
+  paint-order: stroke;
+  stroke: var(--re-chart-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 .re-chart-grid-line,
 .re-chart-web,
@@ -217,6 +240,8 @@
 /* The tooltip */
 
 .re-chart-tip {
+  /* A swatch in the ink of the page would vanish on the dark ground. */
+  --re-chart-ink: #f5f5f5;
   position: fixed;
   inset: 0 auto auto 0;
   box-sizing: border-box;
@@ -255,8 +280,13 @@
   height: 8px;
   border-radius: 2.5px;
 }
+/* Long names keep the tooltip short enough for a phone. */
 .re-chart-tip span {
+  display: -webkit-box;
   min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
 .re-chart-tip b {
@@ -526,7 +556,8 @@
 
 /* The figure on the left, the chart on the right, while there is room for both */
 
-@container (min-width: 400px) {
+/* 360px inside is a card of 400px with its padding. */
+@container (min-width: 360px) {
   .re-chart-card-body[data-layout="side"] {
     display: grid;
     grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
@@ -549,6 +580,13 @@
   border-radius: 16px;
   background: var(--re-chart-surface);
   box-shadow: 0 0 0 1px var(--re-chart-edge);
+}
+/* Four cards stand in one row or in two pairs, never three and one. */
+.re-chart-group:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(25% - 1px, min((656px - 100%) * 999, 50% - 1px)), 1fr)
+    );
 }
 .re-chart-group > .re-chart-card {
   padding: 16px 18px;
@@ -599,7 +637,7 @@
     --re-chart-muted: CanvasText;
     --re-chart-quiet: GrayText;
     --re-chart-rest: GrayText;
-    --re-chart-track: GrayText;
+    --re-chart-track: color-mix(in srgb, CanvasText 22%, Canvas);
     --re-chart-line: GrayText;
     --re-chart-grid: GrayText;
     --re-chart-cross: CanvasText;

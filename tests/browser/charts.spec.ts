@@ -193,3 +193,116 @@ test("a tap reads a point and a tap elsewhere ends it @touch", async ({
   await page.getByText("Elsewhere").tap();
   await expect(chart.locator(".re-chart-tip")).toHaveCount(0);
 });
+
+test("a press on the next chart of a group reads it at once @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    box("one") + box("two"),
+    `for (const id of ["one", "two"]) charts.createChart(root(id), line(), { group: "page" });`,
+  );
+  await page.locator("#one").click({ position: { x: 40, y: 60 } });
+  await expect(page.locator("#one .re-chart-tip")).toBeVisible();
+  await page.locator("#two").click({ position: { x: 200, y: 60 } });
+  await expect(page.locator("#two")).toBeFocused();
+  await expect(page.locator("#two .re-chart-tip")).toBeVisible();
+  await expect(page.locator("#one .re-chart-tip")).toHaveCount(0);
+});
+
+test("Escape ends the reading and leaves the dialog around it open @desktop", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<dialog id="dialog">${box("chart")}</dialog>`,
+    `root("dialog").showModal(); charts.createChart(root("chart"), line());`,
+  );
+  await page.locator("#chart").focus();
+  await page.keyboard.press("Home");
+  await expect(page.locator(".re-chart-tip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".re-chart-tip")).toHaveCount(0);
+  await expect(page.locator("#dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#dialog")).toBeHidden();
+});
+
+test("the name of the point stands out on its pill, and the tooltip leaves the point free", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await draw(
+    page,
+    `<div style="height:200px"></div><div id="chart"></div><div id="spark"></div>`,
+    `const names = ["Replies to customers in the widget", "Answers by the agent"];
+charts.createChart(root("chart"), charts.barChart({ label: "Spending", labels, series: names.map((name) => ({ name, values })) }));
+charts.createChart(root("spark"), charts.sparkline({ label: "Sales of the theme", values }));`,
+  );
+  const chart = page.locator("#chart");
+  await chart.hover({ position: { x: 140, y: 60 } });
+  await expect(chart.locator(".re-chart-text-pill")).toHaveCSS(
+    "fill",
+    "rgb(255, 255, 255)",
+  );
+  for (const id of ["chart", "spark"]) {
+    const root = page.locator(`#${id}`);
+    await root.hover({ position: { x: 140, y: 10 } });
+    const tip = await root.locator(".re-chart-tip").boundingBox();
+    const own = await root.boundingBox();
+    if (!tip || !own) throw new Error("Nothing is shown.");
+    const isClear =
+      tip.y + tip.height <= own.y + 1 || tip.y >= own.y + own.height - 1;
+    expect(isClear, id).toBe(true);
+  }
+});
+
+test("a chart in a table lets the table scroll sideways @touch", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<table><tr><td>${box("cell")}</td></tr></table>${box("chart")}`,
+    `for (const id of ["cell", "chart"]) charts.createChart(root(id), line());`,
+  );
+  await expect(page.locator("#cell")).toHaveCSS("touch-action", "auto");
+  await expect(page.locator("#chart")).toHaveCSS("touch-action", "pan-y");
+});
+
+test("the message of an empty chart stands in its middle, also in a card", async ({
+  page,
+}) => {
+  await draw(
+    page,
+    `<div class="re-chart-card">${box("chart")}</div>`,
+    `charts.createChart(root("chart"), line({ values: [] }));`,
+  );
+  const message = await page.locator(".re-chart-message").boundingBox();
+  const own = await page.locator("#chart").boundingBox();
+  if (!message || !own) throw new Error("Nothing is shown.");
+  const middle = message.x + message.width / 2;
+  expect(Math.abs(middle - own.x - own.width / 2)).toBeLessThan(2);
+  expect(message.y).toBeGreaterThan(own.y + 30);
+});
+
+test("four cards in a group never leave one alone in a row", async ({
+  page,
+}) => {
+  const card = '<div class="re-chart-card">1</div>';
+  await draw(
+    page,
+    `${box("chart")}<div id="group" class="re-chart-group">${card.repeat(4)}</div>`,
+    `charts.createChart(root("chart"), line());`,
+  );
+  for (const [width, columns] of [
+    [900, 4],
+    [620, 2],
+    [340, 2],
+  ]) {
+    const found = await page.locator("#group").evaluate((group, wide) => {
+      group.style.width = `${wide}px`;
+      return getComputedStyle(group).gridTemplateColumns.split(" ").length;
+    }, width);
+    expect(found, `at ${width}`).toBe(columns);
+  }
+});

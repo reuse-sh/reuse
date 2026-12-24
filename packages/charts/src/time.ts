@@ -36,9 +36,7 @@ export function calendarSteps(values: readonly (number | null)[]) {
     .filter((value): value is number => isNumber(value) && value > 0)
     .sort((a, b) => a - b);
   return [0.25, 0.5, 0.75].map(
-    (part) =>
-      active[Math.min(active.length - 1, Math.floor(active.length * part))] ??
-      0,
+    (part) => active[Math.floor(active.length * part)] ?? 0,
   );
 }
 
@@ -56,7 +54,7 @@ export function calendarChart(options: CalendarOptions): Chart {
   const level = (value: number | null) =>
     !isNumber(value) || value <= 0
       ? 0
-      : 1 + steps.filter((step) => value > step).length;
+      : 1 + steps.filter((step) => value >= step).length;
   const shades = [
     "var(--re-chart-track)",
     ...[28, 52, 76, 100].map((share) => soft(own.color, share)),
@@ -68,7 +66,7 @@ export function calendarChart(options: CalendarOptions): Chart {
     const count = Math.max(1, Math.min(weeks, Math.floor(width / 10)));
     return { count, cell: Math.min(16, width / count), skip: weeks - count };
   };
-  return chart(options, values.length > 0, {
+  return chart(options, values.some(isNumber), {
     height: (width) => Math.ceil(layout(width).cell * 7) + 20,
     legend:
       form === "dot"
@@ -100,13 +98,14 @@ export function calendarChart(options: CalendarOptions): Chart {
         const [x, y] = spot(index);
         if (x < 0) return null;
         const step = level(values[index]);
+        const missing = isNumber(values[index]) ? {} : { "fill-opacity": 0.45 };
         if (form === "dot")
           return circle(
             x + cell / 2,
             y + cell / 2,
             cell * 0.32,
             step ? own.color : "var(--re-chart-track)",
-            step ? { "fill-opacity": step > 1 ? 1 : 0.5 } : {},
+            missing,
           );
         const gap = cell > 12 ? 3 : 2;
         return [
@@ -118,6 +117,7 @@ export function calendarChart(options: CalendarOptions): Chart {
             height: cell - gap,
             rx: 2.5,
             fill: shades[step],
+            ...missing,
           },
         ];
       };
@@ -139,6 +139,7 @@ export function calendarChart(options: CalendarOptions): Chart {
           return found ? [found] : [];
         }),
         row: 7,
+        first: Math.max(0, skip * 7 - lead),
         find(x, y) {
           if (x < 0 || y < 0 || y >= cell * 7 || x >= count * cell) return -1;
           const index =
@@ -183,7 +184,8 @@ export interface StatusOptions extends ChartOptions {
 
 /** Whether a service held up, period by period. */
 export function statusChart(options: StatusOptions): Chart {
-  const { labels, states } = options;
+  const { labels } = options;
+  const states = labels.map((_, index) => options.states[index] ?? "none");
   const names = {
     up: "Working",
     slow: "Slow",
@@ -197,7 +199,8 @@ export function statusChart(options: StatusOptions): Chart {
     down: paint("red"),
     none: "var(--re-chart-track)",
   };
-  return chart({ ...options, empty: options.empty ?? "" }, states.length > 0, {
+  const hasData = states.some((state) => state !== "none");
+  return chart({ ...options, empty: options.empty ?? "" }, hasData, {
     height: 24,
     fits: "stretch",
     legend: (["up", "slow", "down", "none"] as const)
@@ -211,6 +214,7 @@ export function statusChart(options: StatusOptions): Chart {
       }))
       .filter(({ note }) => note !== "0%"),
     count: states.length,
+    name: (index) => names[states[index]],
     read: (index) => ({
       title: labels[index] ?? "",
       rows: [
@@ -222,29 +226,46 @@ export function statusChart(options: StatusOptions): Chart {
       ],
     }),
     draw(width, height) {
-      const cell = width / Math.max(1, states.length);
-      const xs = columns(states.length, width);
+      // Bars closer than three pixels would merge and hide a short failure under its neighbours,
+      // so each then stands for a few periods and shows the worst of them.
+      const count = Math.min(states.length, Math.max(1, Math.floor(width / 3)));
+      const cell = width / Math.max(1, count);
+      const xs = columns(count, width);
+      const slot = (index: number) =>
+        Math.floor((index * count) / states.length);
+      const rank = { none: 0, up: 1, slow: 2, down: 3 };
+      const worst: number[] = [];
+      states.forEach((state, index) => {
+        const at = slot(index);
+        const best = worst[at];
+        if (best === undefined || rank[state] > rank[states[best]])
+          worst[at] = index;
+      });
       const thick = Math.max(1, Math.min(4, cell * 0.6));
       // Trouble is shorter as well as coloured, so it shows without seeing the colour.
       const tall = { up: 1, slow: 0.72, down: 0.44, none: 1 };
-      const item = (index: number): Mark => {
-        const state = states[index];
+      const item = (at: number): Mark => {
+        const state = states[worst[at]];
         const size = height * tall[state];
         return bar(
-          xs[index] - thick / 2,
+          xs[at] - thick / 2,
           height - size,
           thick,
           size,
           colors[state],
+          { "data-name": names[state] },
         );
       };
       return {
         grid: [],
-        marks: states.map((_, index) => item(index)),
+        marks: xs.map((_, at) => item(at)),
         quiet: "others",
-        find: (x) => (x < 0 || x >= width ? -1 : Math.floor(x / cell)),
-        at: (index) => [xs[index], 0],
-        live: (index) => [item(index)],
+        find: (x) =>
+          x < 0 || x >= width
+            ? -1
+            : (worst[Math.min(count - 1, Math.floor(x / cell))] ?? -1),
+        at: (index) => [xs[slot(index)], 0],
+        live: (index) => [item(slot(index))],
       };
     },
   });

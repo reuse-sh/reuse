@@ -83,7 +83,10 @@ export function Example() {
       </ChartCard>
       <ChartCard
         title="Reply time"
-        context="Median, minutes"
+        context="Median"
+        value="42"
+        unit="min"
+        delta={{ value: "5 min", trend: "down", tone: "good" }}
         note="Whether a value is good, fine or bad"
       >
         <Chart chart={answer} />

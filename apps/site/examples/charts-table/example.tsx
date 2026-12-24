@@ -20,20 +20,20 @@ const rows = [
     name,
     total: wholeMoney(sum(sales)),
     sales: sparkline({
-      label: "Sales",
+      label: `${name}, sales`,
       labels,
       values: sales,
       format: wholeMoney,
     }),
     orders: sparkline({
-      label: "Orders",
+      label: `${name}, orders`,
       labels,
       values: orders,
       form: "bar",
       color: "teal",
     }),
     tickets: sparkline({
-      label: "Tickets",
+      label: `${name}, tickets`,
       labels,
       values: tickets,
       form: "cell",

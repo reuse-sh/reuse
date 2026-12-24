@@ -1,6 +1,12 @@
 import type { Chart, ReadingRow } from "./chart.js";
 import { type ChartColor, colorAt, paint } from "./color.js";
-import { formatCompact, formatNumber, isNumber, known } from "./scale.js";
+import {
+  formatCompact,
+  formatNumber,
+  formatTick,
+  isNumber,
+  known,
+} from "./scale.js";
 
 /** The words a chart adds on its own. Pass your own to translate them. */
 export interface ChartWords {
@@ -12,6 +18,7 @@ export interface ChartWords {
   place: string;
   forecast: string;
   target: string;
+  limit: string;
   less: string;
   more: string;
 }
@@ -25,6 +32,7 @@ const words: ChartWords = {
   place: "Place",
   forecast: "forecast",
   target: "Target",
+  limit: "Limit",
   less: "Less",
   more: "More",
 };
@@ -81,6 +89,7 @@ export function base(options: ChartOptions) {
   return {
     format,
     axis: options.axis ?? formatCompact,
+    tick: options.axis ?? formatTick,
     words: { ...words, ...options.words },
     color: paint(options.color),
   };
@@ -105,8 +114,17 @@ export function itemsOf(items: readonly ChartItem[]) {
   return items.map((item, index) => ({
     name: item.name,
     value: isNumber(item.value) ? Math.max(0, item.value) : 0,
+    isMissing: !isNumber(item.value),
     color: colorAt(index, item.color),
   }));
+}
+
+/** A goal, limit or band, or nothing when a number in it is not one. */
+export function level<Level extends object>(
+  given: Level | undefined,
+  ...values: (number | undefined)[]
+) {
+  return given && values.every(isNumber) ? given : undefined;
 }
 
 export function percent(value: number, whole: number) {
@@ -133,8 +151,10 @@ export function chart(
     height: Chart["height"];
   },
 ): Chart {
+  const none = options.empty || { ...words, ...options.words }.none;
   return {
     ...rest,
+    text: hasData ? rest.text : none,
     count: hasData ? rest.count : 0,
     label: options.label,
     height: options.height ?? rest.height,

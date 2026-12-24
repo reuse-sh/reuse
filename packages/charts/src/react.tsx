@@ -52,7 +52,7 @@ export function Chart({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const mounted = useRef<MountedChart>(null);
-  const latest = useRef({ chart, onRead });
+  const latest = useRef({ chart, onRead, focus });
   // The first drawing stays the element's own content. After that the controller draws.
   const [first] = useState(() => ({
     html: { __html: renderChart(chart, { id, width, fluid: !width }) },
@@ -62,6 +62,7 @@ export function Chart({
 
   useEffect(() => {
     latest.current.onRead = onRead;
+    latest.current.focus = focus;
   });
   useEffect(() => {
     if (!root.current) return;
@@ -71,6 +72,7 @@ export function Chart({
       legend: hasLegend ? (list.current ?? undefined) : undefined,
       onRead: (index) => latest.current.onRead?.(index),
     });
+    controller.focus(latest.current.focus);
     mounted.current = controller;
     return () => {
       mounted.current = null;

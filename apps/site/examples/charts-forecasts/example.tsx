@@ -23,6 +23,7 @@ const fan = lineChart({
   now,
   range: { low: spread(-1), high: spread(1) },
   format: (value) => `$${Math.round(value)}k`,
+  axis: (value) => `$${value}k`,
   height: 200,
 });
 
@@ -42,7 +43,7 @@ const budget = areaChart({
   label: "Ad spending so far",
   labels: days("2026-12-01", 31),
   values: series(31, (index) => (index > 19 ? null : 90 + index * 128)),
-  limit: { value: 3600, label: "Budget $3,600" },
+  limit: { value: 3600, label: "Budget" },
   forecast: 3930,
   color: "orange",
   format: wholeMoney,

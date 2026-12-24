@@ -2,7 +2,7 @@ import type { Chart } from "./chart.js";
 import { type ChartColor, colorAt, paint, soft } from "./color.js";
 import type { Mark } from "./marks.js";
 import { base, type ChartOptions, chart, percent, row } from "./options.js";
-import { bar, fitText, isNumber, label, textWidth } from "./scale.js";
+import { bar, fitText, isNumber, known, label, textWidth } from "./scale.js";
 
 const clamp = (value: number, low = 0, high = 1) =>
   Math.max(low, Math.min(high, value));
@@ -25,10 +25,11 @@ export function goalChart(options: GoalOptions): Chart {
   const items = options.items.map((item) => ({
     ...item,
     value: safe(item.value),
+    isMissing: !isNumber(item.value),
     paint: paint(item.color ?? options.color),
     said:
       item.text ??
-      `${own.format(safe(item.value))} / ${own.format(safe(item.goal))}`,
+      `${isNumber(item.value) ? own.format(item.value) : own.words.none} / ${isNumber(item.goal) ? own.format(item.goal) : own.words.none}`,
     share: item.goal > 0 ? clamp(safe(item.value) / item.goal) : 0,
   }));
   const each = 48;
@@ -45,10 +46,14 @@ export function goalChart(options: GoalOptions): Chart {
           value: items[index].said,
           color: items[index].paint,
         },
-        {
-          name: own.words.share,
-          value: percent(items[index].value, items[index].goal),
-        },
+        ...(items[index].isMissing
+          ? []
+          : [
+              {
+                name: own.words.share,
+                value: percent(items[index].value, items[index].goal),
+              },
+            ]),
       ],
     }),
     draw(width, height) {
@@ -76,7 +81,11 @@ export function goalChart(options: GoalOptions): Chart {
       });
       return {
         grid: items.flatMap((item, index) => {
-          const said = textWidth(item.said, 12);
+          const long = textWidth(item.said, 12);
+          // Two long amounts leave no room for the name in a narrow card, so the share stands in.
+          const text =
+            long > width * 0.7 ? percent(item.value, item.goal) : item.said;
+          const said = textWidth(text, 12);
           return [
             label(
               0,
@@ -85,7 +94,7 @@ export function goalChart(options: GoalOptions): Chart {
               "start",
               "value",
             ),
-            label(width, y(index) + 11, item.said, "end"),
+            label(width, y(index) + 11, text, "end"),
             ...ticks(index, filled[index], count, "var(--re-chart-track)"),
           ];
         }),
@@ -134,7 +143,13 @@ export function gaugeChart(options: GaugeOptions): Chart {
       const count = 57;
       const share = max > 0 ? clamp(value / max) : 0;
       const said = own.format(value);
-      const lit = share <= 0 ? 0 : Math.max(1, Math.round(share * count));
+      // The last tick stays open until the score is full.
+      const lit =
+        share <= 0
+          ? 0
+          : share >= 1
+            ? count
+            : Math.max(1, Math.min(count - 1, Math.round(share * count)));
       const tick = (index: number): Mark => {
         const turn = (-0.32 + (0.64 * index) / (count - 1)) * 2 * Math.PI;
         const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
@@ -267,13 +282,13 @@ export function compareChart(options: CompareOptions): Chart {
   const own = base(options);
   const items = options.items.map((item) => ({
     ...item,
-    value: Math.max(0, safe(item.value)),
+    value: known(item.value),
   }));
-  const max =
-    Math.max(
-      options.max ?? 0,
-      ...items.flatMap((item) => [item.value, safe(item.mark ?? 0)]),
-    ) || 1;
+  const ends = items.flatMap((item) => [item.value ?? 0, item.mark ?? 0]);
+  const low = Math.min(0, ...ends.filter(isNumber));
+  const high =
+    Math.max(0, known(options.max) ?? 0, ...ends.filter(isNumber)) ||
+    (low < 0 ? 0 : 1);
   const each = 36;
   return chart(options, items.length > 0, {
     height: Math.max(1, items.length) * each,
@@ -303,24 +318,27 @@ export function compareChart(options: CompareOptions): Chart {
     }),
     draw(width, height) {
       const step = height / Math.max(1, items.length);
-      const said = items.map((item) => own.format(item.value));
+      const said = items.map((item) =>
+        item.value === null ? own.words.none : own.format(item.value),
+      );
       const right = Math.max(...said.map((text) => textWidth(text, 12))) + 14;
       const left = Math.min(
         width * 0.36,
         Math.max(...items.map((item) => textWidth(item.name, 12))) + 16,
       );
       const long = Math.max(10, width - left - right);
-      const x = (value: number) => left + (value / max) * long;
+      const x = (value: number) => left + ((value - low) / (high - low)) * long;
+      const zero = x(0);
       const y = (index: number) => (index + 0.5) * step;
       const fill = (index: number): Mark[] => {
         const { value, mark } = items[index];
         return [
-          ...(value > 0
+          ...(value
             ? [
                 bar(
-                  left,
+                  value > 0 ? zero : Math.min(x(value), zero - 3),
                   y(index) - 3,
-                  Math.max(3, x(value) - left),
+                  Math.max(3, Math.abs(x(value) - zero)),
                   6,
                   own.color,
                 ),
@@ -360,7 +378,7 @@ export function compareChart(options: CompareOptions): Chart {
         quiet: "others",
         row: 1,
         find: (_, at) => (at < 0 || at >= height ? -1 : Math.floor(at / step)),
-        at: (index) => [x(items[index].value), y(index) - 4],
+        at: (index) => [x(items[index].value ?? 0), y(index) - 4],
         live: (index) => fill(index),
       };
     },

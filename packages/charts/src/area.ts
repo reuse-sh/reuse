@@ -3,6 +3,7 @@ import type { Mark } from "./marks.js";
 import {
   base,
   chart,
+  level,
   percent,
   row,
   seriesOf,
@@ -15,20 +16,22 @@ import {
   bend,
   circle,
   dot,
+  fitText,
   frame,
   hairline,
-  isNumber,
+  known,
   label,
   line,
   nearest,
   niceTicks,
   type Point,
+  runs,
   shape,
   spread,
 } from "./scale.js";
 
 export interface AreaOptions extends TimeOptions {
-  /** The level the total must not cross, such as a spending limit. */
+  /** The level the total must not cross, drawn with its name and value. */
   limit?: { value: number; label?: string };
   /** Where the total is heading at the last label, drawn as a dotted line. */
   forecast?: number;
@@ -37,7 +40,9 @@ export interface AreaOptions extends TimeOptions {
 /** A total over time and the parts it is made of. */
 export function areaChart(options: AreaOptions): Chart {
   const own = base(options);
-  const { labels, limit, forecast } = options;
+  const { labels } = options;
+  const limit = level(options.limit, options.limit?.value);
+  const forecast = known(options.forecast);
   const names = options.ticks ?? labels;
   const series = seriesOf(options).map((entry) => ({
     ...entry,
@@ -45,7 +50,7 @@ export function areaChart(options: AreaOptions): Chart {
       value === null ? null : Math.max(0, value),
     ),
   }));
-  // A label where no series has a value is not reached yet. One missing part counts as nothing.
+  // A label where no series has a value is a gap, or not reached yet. One missing part counts as nothing.
   const reached = labels.map((_, index) =>
     series.some((entry) => entry.values[index] !== null),
   );
@@ -63,29 +68,40 @@ export function areaChart(options: AreaOptions): Chart {
     height: 180,
     fits: "stretch",
     grows: true,
-    legend: series
-      .map((entry) => ({
-        name: entry.name,
-        color: entry.color,
-        value: own.format(entry.values[last] ?? 0),
-        note: percent(entry.values[last] ?? 0, totals[last]),
-      }))
-      .reverse(),
+    legend: series.map((entry) => {
+      const { name, color } = entry;
+      const value = known(entry.values[last]);
+      return value === null
+        ? { name, color, value: hasData ? own.words.none : own.format(0) }
+        : {
+            name,
+            color,
+            value: own.format(value),
+            note: percent(value, totals[last]),
+          };
+    }),
     count: last + 1,
     read(index) {
-      const rows = series
-        .map((entry) => row(entry.name, entry.values[index], own, entry.color))
-        .reverse();
+      const rows = series.map((entry) =>
+        row(entry.name, entry.values[index], own, entry.color),
+      );
       if (series.length > 1)
         rows.push(
           row(own.words.total, reached[index] ? totals[index] : null, own),
+        );
+      if (limit)
+        rows.push(row(limit.label ?? own.words.limit, limit.value, own));
+      if (forecast !== null && index === last && last < labels.length - 1)
+        rows.push(
+          row(`${labels.at(-1)}, ${own.words.forecast}`, forecast, own),
         );
       return { title: labels[index], rows };
     },
     draw(width, height) {
       const plot = frame(width, height, {
         ticks: niceTicks(0, high, height < 130 ? 2 : 3),
-        format: own.axis,
+        format: own.tick,
+        bare: !hasData,
       });
       const { end, bottom, top, y } = plot;
       const xs = spread(labels.length, 0, end);
@@ -94,38 +110,46 @@ export function areaChart(options: AreaOptions): Chart {
         ...axisLabels(xs, names, height - 5, end),
       ];
       const until = last + 1;
-      const edge = (values: readonly number[]) =>
-        values
-          .slice(0, until)
-          .map((value, index): Point => [xs[index], y(value)]);
-      const marks: Mark[] = series.map((entry, index) => {
-        const upper = edge(edges[index + 1]);
+      const parts = runs(
+        reached.map((isReached, index) => (isReached ? index : null)),
+      );
+      const marks: Mark[] = series.map((entry, order) => {
+        const edge = (values: readonly number[], items: readonly number[]) =>
+          items.map((index): Point => [xs[index], y(values[index])]);
         return [
           "g",
           { "data-name": entry.name },
-          upper.length === 1
-            ? [circle(upper[0][0], upper[0][1], 2.5, entry.color)]
-            : [
-                shape(area(upper, edge(edges[index])), entry.color, {
-                  "fill-opacity": 0.16,
-                }),
-                line(bend(upper), entry.color),
-              ],
+          parts.flatMap(({ items }): Mark[] => {
+            const upper = edge(edges[order + 1], items);
+            return upper.length === 1
+              ? [circle(upper[0][0], upper[0][1], 2.5, entry.color)]
+              : [
+                  shape(area(upper, edge(edges[order], items)), entry.color, {
+                    "fill-opacity": 0.16,
+                  }),
+                  line(bend(upper), entry.color),
+                ];
+          }),
         ];
       });
       const rest: Mark[] = [];
       if (limit) {
-        const level = y(limit.value);
-        grid.push([
-          "path",
-          { d: `M0 ${level}H${end}`, class: "re-chart-limit" },
-        ]);
-        if (limit.label)
-          rest.push(label(0, level < 20 ? level + 14 : level - 6, limit.label));
+        const at = y(limit.value);
+        grid.push(
+          ["path", { d: `M0 ${at}H${end}`, class: "re-chart-limit" }],
+          label(
+            0,
+            at < 20 ? at + 14 : at - 6,
+            fitText(
+              `${limit.label ?? own.words.limit} ${own.format(limit.value)}`,
+              end,
+            ),
+          ),
+        );
       }
       if (hasData) {
         const x = xs[last];
-        if (isNumber(forecast) && last < labels.length - 1)
+        if (forecast !== null && last < labels.length - 1)
           rest.push(
             line(
               `M${x} ${y(totals[last])}L${end} ${y(forecast)}`,

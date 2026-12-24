@@ -31,6 +31,8 @@ export interface Scene {
   quiet?: "after" | "others";
   /** Set for lists and grids, where ArrowDown moves on. How far ArrowLeft and ArrowRight move. */
   row?: number;
+  /** The first point there is room to draw, when older ones are left out. */
+  first?: number;
 }
 
 /** A chart: what to draw, how to read it, and how tall it is. Built by lineChart, barChart and the rest. */
@@ -91,6 +93,7 @@ const groups = new Map<string, Set<(index: number | null) => void>>();
 const sizes = new WeakMap<Element, (width: number, height: number) => void>();
 let observer: ResizeObserver | undefined;
 let ids = 0;
+let drawings = 0;
 
 /** One observer for every chart, so a page of charts is measured in one pass. */
 function observe(
@@ -127,7 +130,8 @@ export function chartHeight(chart: Chart, width: number) {
 }
 
 /**
- * The chart as an HTML string at one width, for a server or an email. With fluid, the width is a guess:
+ * The chart as an HTML string at one width, for a server or an email. Pass an id when the same chart
+ * must give the same string twice. With fluid, the width is a guess:
  * the drawing stretches to the page without the text and dots that would distort, and a chart that
  * cannot stretch stays empty until createChart measures it.
  */
@@ -135,7 +139,7 @@ export function renderChart(
   chart: Chart,
   {
     width = 360,
-    id = "re-chart",
+    id = `re-chart-s${++drawings}`,
     fluid = false,
   }: { width?: number; id?: string; fluid?: boolean } = {},
 ) {
@@ -170,10 +174,13 @@ export function createChart(
   const hadClass = root.classList.contains("re-chart");
   const heightBefore = root.style.getPropertyValue("--re-chart-height");
   const { legend } = options;
-  const legendBefore = legend?.innerHTML ?? "";
+  const legendBefore = Array.from(legend?.childNodes ?? []);
   const content = Array.from(root.childNodes);
   const listeners = new AbortController();
   const { signal } = listeners;
+  // A height that follows the width is measured first, so the page does not move under the observer.
+  const guess =
+    typeof chart.height === "number" ? 360 : root.clientWidth || 360;
   const layers = LAYERS.map((layer) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     node.setAttribute("class", `re-chart-layer re-chart-${layer}`);
@@ -185,14 +192,23 @@ export function createChart(
   let current = chart;
   let scene: Scene | undefined;
   let shown: readonly (readonly Mark[])[] = [[], []];
+  let aimed = shown;
   let width = 0;
   let height = 0;
+  /** The height the page gives beyond the chart's own, or 0. */
+  let spare = 0;
   let active: number | null = null;
+  /** Whether the reading started here and not in another chart of the group. */
+  let leads = false;
   let focused: string | null = null;
+  let held: string | null = null;
   let frame = 0;
   let tip: HTMLDivElement | undefined;
   let touching: AbortController | undefined;
   let isKeyed = false;
+  /** Where the keyboard reader stands, also between readings. */
+  let place: number | null = null;
+  let pressed: number | null = null;
   let isLit = false;
   let isDestroyed = false;
 
@@ -202,13 +218,13 @@ export function createChart(
     patch(layers[1], marks[1]);
   }
 
-  function paintLive() {
+  const liveMarks = () =>
+    (active === null ? scene?.rest : scene?.live?.(active)) ?? [];
+
+  function paintLive(marks = liveMarks()) {
     if (!scene) return;
     const reading = active !== null;
-    patch(
-      layers[2],
-      (active === null ? scene.rest : scene.live?.(active)) ?? [],
-    );
+    patch(layers[2], marks);
     if (reading && scene.quiet) root.dataset.quiet = scene.quiet;
     else delete root.dataset.quiet;
     if (active !== null && scene.quiet === "after")
@@ -237,14 +253,24 @@ export function createChart(
 
   function draw(travels = false) {
     if (width <= 0) return;
-    view.cancelAnimationFrame(frame);
     const from = shown;
+    const read = active;
+    const fromLive = read === null ? [] : liveMarks();
+    const first = scene?.first;
     scene = current.draw(width, height, id);
+    if (scene.first !== first) describe();
     const to = [scene.grid, scene.marks];
+    // A parent that renders often hands over the same drawing again. That is not a change to show.
+    const isSame = travels && markup(aimed.flat()) === markup(to.flat());
+    aimed = to;
+    if (isSame && frame) {
+      if (active !== null) paintLive();
+      return;
+    }
+    view.cancelAnimationFrame(frame);
+    frame = 0;
     for (const layer of layers)
       layer.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    // A parent that renders often hands over the same drawing again. That is not a change to show.
-    const isSame = travels && markup(from.flat()) === markup(to.flat());
     if (!travels || isSame || reduced.matches || from[1].length === 0) {
       paintLayers(to);
       paintLive();
@@ -255,23 +281,29 @@ export function createChart(
     const step = (now: number) => {
       const time = Math.min(1, Math.max(0, now - start) / TRAVEL);
       if (time === 1) {
+        frame = 0;
         paintLayers(to);
         paintLive();
         return;
       }
       const eased = 1 - (1 - time) ** 3;
       paintLayers(to.map((marks, index) => between(from[index], marks, eased)));
-      if (active !== null) paintLive();
+      // The mark of the point being read travels with its line.
+      if (active !== null)
+        paintLive(
+          active === read ? between(fromLive, liveMarks(), eased) : liveMarks(),
+        );
       frame = view.requestAnimationFrame(step);
     };
     step(start);
   }
 
   function describe() {
-    const readable = current.count > 0 && !current.loading;
+    // A chart keeps its tab stop while it loads, so focus is not thrown back to the page.
+    const readable = current.count > 0;
     root.style.setProperty(
       "--re-chart-height",
-      `${chartHeight(current, width || 360)}px`,
+      `${chartHeight(current, width || guess)}px`,
     );
     root.toggleAttribute("data-loading", Boolean(current.loading));
     root.toggleAttribute("data-grows", Boolean(current.grows));
@@ -280,18 +312,15 @@ export function createChart(
       "aria-roledescription": readable ? "chart" : undefined,
       "aria-label": readable
         ? current.label
-        : [
-            current.label,
-            current.loading ? undefined : (current.text ?? current.message),
-          ]
+        : [current.label, current.loading ? undefined : current.text]
             .filter(Boolean)
             .join(": "),
       "aria-busy": current.loading ? "true" : undefined,
       tabindex: readable ? "0" : undefined,
-      "aria-valuemin": readable ? "0" : undefined,
+      "aria-valuemin": readable ? String(scene?.first ?? 0) : undefined,
       "aria-valuemax": readable ? String(current.count - 1) : undefined,
     };
-    const at = active ?? current.start ?? current.count - 1;
+    const at = active ?? standing();
     values["aria-valuenow"] = readable ? String(at) : undefined;
     values["aria-valuetext"] = readable ? spoken(current.read(at)) : undefined;
     for (const [name, value] of Object.entries(values)) {
@@ -301,6 +330,16 @@ export function createChart(
     }
     message.textContent = current.loading ? "" : (current.message ?? "");
     message.hidden = !message.textContent;
+    message.toggleAttribute("data-center", current.fits === "center");
+  }
+
+  /** Where a reading by key starts: where the last one was, or the newest point. */
+  function standing() {
+    const last = current.count - 1;
+    return Math.max(
+      scene?.first ?? 0,
+      Math.min(last, place ?? current.start ?? last),
+    );
   }
 
   let listed: string | undefined;
@@ -320,6 +359,11 @@ export function createChart(
 
   function showTip(index: number) {
     if (!scene?.at) return;
+    const box = root.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > view.innerHeight) {
+      hideTip();
+      return;
+    }
     const isNew = !tip;
     if (!tip) {
       tip = document.createElement("div");
@@ -349,32 +393,45 @@ export function createChart(
         return line;
       }),
     );
-    const box = root.getBoundingClientRect();
     const scale = box.width / width || 1;
     const [x, y] = scene.at(index);
     const own = tip.getBoundingClientRect();
     const edge = document.documentElement.clientWidth - 8;
     const column = scene.quiet === "after" || scene.row === undefined;
-    let left = box.left + x * scale + 14;
+    const point = box.left + x * scale;
+    const right = point + 14;
+    let left = right + own.width > edge ? right - own.width - 28 : right;
     let top = box.top + y * scale;
-    if (column) {
-      if (left + own.width > edge) left -= own.width + 28;
-    } else {
-      left -= 14 + own.width / 2;
+    // A tooltip as tall as a sparkline, or with no room at either side, would cover what is read.
+    if (column && (box.height < 60 || left < 8)) {
+      left = point - own.width / 2;
+      const above = box.top - own.height - 8;
+      const below = box.bottom + 8;
+      const isShort = box.height < 60;
+      const fits = below + own.height <= view.innerHeight - 8;
+      top = (isShort && fits) || above < 8 ? below : above;
+    } else if (!column) {
+      left = point - own.width / 2;
       top -= own.height + 14;
       if (top < 8) top = box.top + y * scale + 18;
     }
     left = Math.max(8, Math.min(edge - own.width, left));
     top = Math.max(8, Math.min(view.innerHeight - own.height - 8, top));
     tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
-    if (isNew)
-      view.requestAnimationFrame(() => tip?.setAttribute("data-moves", ""));
+    if (isNew) {
+      // Settles the first place before moves are animated, or Firefox flies in from the corner.
+      tip.getBoundingClientRect();
+      tip.setAttribute("data-moves", "");
+    }
   }
 
   /** Reads a point here only, without telling the group. */
   function show(index: number | null, withTip: boolean) {
     const next =
-      index === null || current.loading || index < 0 || index >= current.count
+      index === null ||
+      current.loading ||
+      index < (scene?.first ?? 0) ||
+      index >= current.count
         ? null
         : index;
     if (next === null) hideTip();
@@ -383,6 +440,8 @@ export function createChart(
       paintLive();
       describe();
       options.onRead?.(active);
+      // The listener may have read another point or destroyed the chart.
+      if (active !== next) return;
     }
     if (next !== null) {
       if (withTip) showTip(next);
@@ -390,7 +449,10 @@ export function createChart(
     }
   }
 
-  const follow = (index: number | null) => show(index, false);
+  const follow = (index: number | null) => {
+    leads = false;
+    show(index, false);
+  };
   const peers = options.group;
   if (peers) {
     if (!groups.has(peers)) groups.set(peers, new Set());
@@ -399,7 +461,10 @@ export function createChart(
 
   function set(index: number | null, keyed = false) {
     isKeyed = keyed && index !== null;
+    leads = true;
+    if (keyed) place = index;
     show(index, true);
+    leads = active !== null;
     if (peers)
       for (const peer of groups.get(peers) ?? [])
         if (peer !== follow) peer(active);
@@ -408,7 +473,13 @@ export function createChart(
   function end() {
     touching?.abort();
     touching = undefined;
-    if (active !== null) set(null);
+    if (active !== null && leads) set(null);
+  }
+
+  /** Ends the reading of a point this chart can no longer show. A chart that only follows stays silent. */
+  function drop() {
+    if (leads) set(null);
+    else show(null, false);
   }
 
   function point(event: PointerEvent) {
@@ -436,57 +507,89 @@ export function createChart(
     type: Type,
     listener: (event: HTMLElementEventMap[Type]) => void,
   ) => root.addEventListener(type, listener, { signal });
-  on("pointermove", point);
-  on("pointerdown", point);
+  // A finger that lands may be about to scroll, so a touch reads when it lifts or moves sideways.
+  on("pointermove", (event) => {
+    if (pressed !== null && Math.abs(event.clientX - pressed) < 10) return;
+    pressed = null;
+    point(event);
+  });
+  on("pointerdown", (event) => {
+    if (event.pointerType === "mouse") point(event);
+    else pressed = event.clientX;
+  });
+  on("pointerup", (event) => {
+    pressed = null;
+    if (event.pointerType !== "mouse") point(event);
+  });
   on("pointerleave", (event) => {
     if (event.pointerType === "mouse") end();
   });
-  on("pointercancel", end);
+  on("pointercancel", () => {
+    pressed = null;
+    end();
+  });
   on("blur", end);
   on("focus", () => {
     if (current.count > 0 && active === null && root.matches(":focus-visible"))
-      set(current.start ?? current.count - 1, true);
+      set(standing(), true);
   });
   on("keydown", (event) => {
     if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
       return;
     if (event.key === "Escape") {
       if (active === null) return;
+      // A dialog around the chart closes on the next Escape, not on this one.
+      event.preventDefault();
       event.stopPropagation();
       set(null);
       return;
     }
+    const first = scene?.first ?? 0;
     const last = current.count - 1;
-    const from = active ?? current.start ?? last;
+    const from = active ?? standing();
     const row = scene?.row ?? 1;
     // Down goes to the next row of a list or a calendar. Along an axis it lowers, as in any slider.
     const down = scene?.row === undefined ? -1 : 1;
-    const page = Math.max(row, Math.round(current.count / 10));
+    const page = Math.max(1, Math.round(current.count / 10 / row)) * row;
     const moves: Record<string, number> = {
       ArrowLeft: from - row,
       ArrowRight: from + row,
       ArrowUp: from - down,
       ArrowDown: from + down,
-      PageUp: from + page,
-      PageDown: from - page,
-      Home: 0,
+      PageUp: from - down * page,
+      PageDown: from + down * page,
+      Home: first,
       End: last,
     };
     if (!(event.key in moves)) return;
     event.preventDefault();
+    if (current.loading) return;
     // The first arrow shows where the reader stands. The next one moves.
     const isFirst = active === null && event.key.startsWith("Arrow");
-    set(Math.max(0, Math.min(last, isFirst ? from : moves[event.key])), true);
+    set(
+      Math.max(first, Math.min(last, isFirst ? from : moves[event.key])),
+      true,
+    );
   });
   view.addEventListener(
     "scroll",
-    () => {
-      if (!tip || active === null) return;
+    (event) => {
+      if (active === null || !leads) return;
+      const moved = event.target;
+      if (moved instanceof view.Node && !moved.contains(root)) return;
       // Tabbing to a chart scrolls it into view, so a keyboard reading moves with the page.
-      if (isKeyed) showTip(active);
-      else end();
+      if (!isKeyed) end();
+      else showTip(active);
     },
     { signal, capture: true, passive: true },
+  );
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      // A tooltip under a resting mouse can be sent away without moving it.
+      if (event.key === "Escape" && tip && leads) set(null);
+    },
+    { signal },
   );
 
   function takeOver() {
@@ -504,13 +607,13 @@ export function createChart(
           const row =
             type === "pointerover" &&
             (event.target as Element).closest("[data-name]");
-          focused = row ? row.getAttribute("data-name") : null;
+          focused = row ? row.getAttribute("data-name") : held;
           paintFocus();
         },
         { signal },
       );
 
-  height = chartHeight(chart, 360);
+  height = chartHeight(chart, guess);
   describe();
   list();
   root.classList.add("re-chart");
@@ -518,25 +621,25 @@ export function createChart(
     if (nextWidth <= 0) return;
     const isFirst = width === 0;
     const own = chartHeight(current, nextWidth);
-    const isTaller = Boolean(current.grows) && nextHeight > own;
-    const tall = isTaller ? nextHeight : own;
+    spare = nextHeight > own ? nextHeight : 0;
+    const tall = current.grows && spare ? spare : own;
     if (!isFirst && nextWidth === width && tall === height) return;
     width = nextWidth;
     height = tall;
     root.style.setProperty("--re-chart-height", `${own}px`);
     if (isFirst) takeOver();
     draw();
+    if (active !== null && active < (scene?.first ?? 0)) drop();
     if (tip && active !== null) showTip(active);
   });
 
   return {
     update(next) {
       if (isDestroyed) return;
-      const tall = height > chartHeight(current, width || 360);
       current = next;
-      const own = chartHeight(next, width || 360);
-      if (!tall || own > height) height = own;
-      if (active !== null && (active >= next.count || next.loading)) set(null);
+      const own = chartHeight(next, width || guess);
+      height = next.grows && spare > own ? spare : own;
+      if (active !== null && (active >= next.count || next.loading)) drop();
       describe();
       list();
       draw(true);
@@ -546,7 +649,8 @@ export function createChart(
       if (!isDestroyed) set(index);
     },
     focus(name) {
-      if (isDestroyed || name === focused) return;
+      if (isDestroyed || (name === held && name === focused)) return;
+      held = name;
       focused = name;
       paintFocus();
     },
@@ -554,6 +658,7 @@ export function createChart(
       if (isDestroyed) return;
       isDestroyed = true;
       end();
+      if (active !== null) drop();
       view.cancelAnimationFrame(frame);
       listeners.abort();
       unobserve();
@@ -572,7 +677,7 @@ export function createChart(
       for (const name of ["class", "style"])
         if (!root.getAttribute(name)) root.removeAttribute(name);
       if (legend) {
-        legend.innerHTML = legendBefore;
+        legend.replaceChildren(...legendBefore);
         legend.removeAttribute("data-focus");
       }
       if (width > 0) root.replaceChildren(...content);

@@ -107,7 +107,9 @@ function recipe(
 const start = recipe("getting-started", {
   usage:
     "Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: one number, its change and one sentence.",
-  react: `import { lineChart } from "@reuse-sh/charts";
+  react: `"use client";
+
+import { lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 
 const sales = lineChart({
@@ -191,7 +193,9 @@ export const chartsUsage: Readonly<Record<string, UsageRecipe>> = {
   "charts/guides/themes": recipe("themes", {
     usage:
       "Put data-re-theme on the page or on any part of it. Your own colors go into the same variables, on the page for every chart or on one element.",
-    react: `import { barChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { barChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import type { CSSProperties } from "react";
 
@@ -235,7 +239,9 @@ const orders = createChart(document.querySelector("#orders"), barChart({
   "charts/examples/number-cards": recipe("number-cards", {
     usage:
       "The card says the answer in words, and the chart shows where it came from. layout side puts them next to each other while the card is at least 400px wide.",
-    react: `import { barChart, lineChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { barChart, lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 
 const response = lineChart({
@@ -298,7 +304,9 @@ const solved = createChart(document.querySelector("#solved"), barChart({
   "charts/examples/detailed-cards": recipe("detailed-cards", {
     usage:
       "Children of a card stack under its number: a chart, then a legend with your own rows. ChartGroup puts several small cards on one surface.",
-    react: `import { rangeChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { rangeChart } from "@reuse-sh/charts";
 import { Chart, ChartCard, ChartGroup, ChartLegend } from "@reuse-sh/charts/react";
 
 const latency = rangeChart({
@@ -370,7 +378,7 @@ export function Spending() {
   const [total, setTotal] = useState(false);
   const chart = useMemo(
     () => total
-      ? areaChart({ label: "Spending so far", labels, series: daily.map((item) => ({ ...item, values: running(item.values) })), limit: { value: 40, label: "$40 included" }, forecast: 43, format: money })
+      ? areaChart({ label: "Spending so far", labels, series: daily.map((item) => ({ ...item, values: running(item.values) })), limit: { value: 40, label: "Included" }, forecast: 43, format: money })
       : barChart({ label: "Spending", labels, series: daily, format: money }),
     [total],
   );
@@ -406,7 +414,7 @@ const total = areaChart({
     { name: "Replies", values: [4.1, 9.3, 13.1, 19.1, null, null] },
     { name: "Email", values: [1.9, 4.3, 6.5, 9.6, null, null] },
   ],
-  limit: { value: 40, label: "$40 included" },
+  limit: { value: 40, label: "Included" },
   forecast: 43,
   format,
 });
@@ -426,7 +434,9 @@ view.onclick = () => {
   "charts/examples/table": recipe("table", {
     usage:
       "Put a sparkline in its own column beside the number it belongs to. form is line for a trend, bar for amounts, and cell for how busy each day was.",
-    react: `import { sparkline } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { sparkline } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const labels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -475,7 +485,9 @@ const trends = Array.from(document.querySelectorAll("[data-sales]"), (cell) =>
   "charts/examples/trends": recipe("trends", {
     usage:
       'One series is shaded down to zero, several are plain lines. To follow one of them, give the others color: "quiet".',
-    react: `import { barChart, lineChart, rankChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { barChart, lineChart, rankChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const labels = ["Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -527,7 +539,9 @@ const channels = createChart(document.querySelector("#channels"), lineChart({
   "charts/examples/forecasts": recipe("forecasts", {
     usage:
       "now is the last real point. The line after it is dotted, and range draws how far the forecast may be off.",
-    react: `import { areaChart, lineChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { areaChart, lineChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const labels = ["Sep", "Oct", "Nov", "Dec", "Jan", "Feb"];
@@ -550,7 +564,7 @@ const budget = areaChart({
   label: "Ad spending so far",
   labels,
   values: [400, 900, 1500, 2100, null, null],
-  limit: { value: 3000, label: "Budget $3,000" },
+  limit: { value: 3000, label: "Budget" },
   forecast: 3300,
 });
 
@@ -581,7 +595,9 @@ const revenue = createChart(document.querySelector("#revenue"), lineChart({
   "charts/examples/stacks": recipe("stacks", {
     usage:
       "Pass the largest or steadiest part first, because the bottom one is the easiest to read. Values below zero hang under the axis.",
-    react: `import { areaChart, barChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { areaChart, barChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const versions = areaChart({
@@ -631,7 +647,9 @@ const versions = createChart(document.querySelector("#versions"), areaChart({
   "charts/examples/breakdown": recipe("breakdown", {
     usage:
       "All three take the same items, so you can change the chart without changing the data. List the items from the largest to the smallest.",
-    react: `import { donutChart, flowChart, shareChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { donutChart, flowChart, shareChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const items = [
@@ -673,7 +691,9 @@ const sources = createChart(document.querySelector("#sources"), shareChart({
   "charts/examples/goals": recipe("goals", {
     usage:
       "A tick stays open until the goal is met, so 99% never looks done. Give a score its scale and a value its zones, or the number alone says nothing.",
-    react: `import { compareChart, gaugeChart, goalChart, shareChart, zoneChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { compareChart, gaugeChart, goalChart, shareChart, zoneChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const storage = shareChart({
@@ -742,7 +762,9 @@ const speed = createChart(document.querySelector("#speed"), gaugeChart({
   "charts/examples/calendar": recipe("calendar", {
     usage:
       "from is the first day and values holds one number for each day after it. Four steps split the active days evenly, so one record day does not wash out the rest.",
-    react: `import { calendarChart, statusChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { calendarChart, statusChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const closed = calendarChart({
@@ -780,7 +802,9 @@ const closed = createChart(document.querySelector("#closed"), calendarChart({
   "charts/examples/funnel": recipe("funnel", {
     usage:
       "Every share is counted from the first step. The river suits a wide card with short names, and stairs keep long names in a narrow one.",
-    react: `import { funnelChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { funnelChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const steps = [
@@ -819,7 +843,9 @@ const checkout = createChart(document.querySelector("#checkout"), funnelChart({
   "charts/examples/spread": recipe("spread", {
     usage:
       "Each item is one mark. The size of a bubble is its area, so twice the votes look twice as large.",
-    react: `import { radarChart, scatterChart, swarmChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { radarChart, scatterChart, swarmChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 
 const articles = scatterChart({
@@ -876,7 +902,9 @@ const replies = createChart(document.querySelector("#replies"), swarmChart({
   "charts/examples/states": recipe("states", {
     usage:
       "Hand over the same chart with loading: true while you wait, and an empty list when there is nothing. The chart keeps its height, so the page does not jump.",
-    react: `import { lineChart } from "@reuse-sh/charts";
+    react: `"use client";
+
+import { lineChart } from "@reuse-sh/charts";
 import { Chart } from "@reuse-sh/charts/react";
 import { useMemo } from "react";
 

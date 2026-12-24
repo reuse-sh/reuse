@@ -34,7 +34,7 @@ export function sparkline(options: SparkOptions): Chart {
   const values = options.values.map(known);
   const data = values.filter(isNumber);
   const hasData = data.length > 0;
-  const high = Math.max(...data);
+  const high = form === "line" ? Math.max(...data) : Math.max(0, ...data);
   const low = form === "line" ? Math.min(...data) : Math.min(0, ...data);
   const share = (value: number) =>
     high === low ? 0.5 : (value - low) / (high - low);
@@ -86,6 +86,7 @@ export function sparkline(options: SparkOptions): Chart {
       const item = (index: number, full: boolean): Mark[] => {
         const value = values[index];
         if (form === "cell") {
+          // Zero is an empty cell and a missing value is a fainter one.
           const side = Math.min(height, Math.max(1, cell - 2));
           return [
             bar(
@@ -96,7 +97,10 @@ export function sparkline(options: SparkOptions): Chart {
               value === null || value === 0
                 ? "var(--re-chart-track)"
                 : soft(own.color, 20 + share(value) * 80),
-              full ? { class: "re-chart-picked" } : {},
+              {
+                ...(full ? { class: "re-chart-picked" } : {}),
+                ...(value === null ? { "fill-opacity": 0.45 } : {}),
+              },
             ),
           ];
         }

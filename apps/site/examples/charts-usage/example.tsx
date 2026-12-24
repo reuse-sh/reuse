@@ -49,7 +49,7 @@ const cumulative = areaChart({
       value === null ? null : sum(values.slice(0, index + 1)),
     ),
   })),
-  limit: { value: limit, label: "$250 included" },
+  limit: { value: limit, label: "Included" },
   forecast: pace * 31,
   format: money,
   axis,

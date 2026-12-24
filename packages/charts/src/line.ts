@@ -1,7 +1,14 @@
 import type { Chart } from "./chart.js";
 import { paint } from "./color.js";
 import type { Mark } from "./marks.js";
-import { base, chart, row, seriesOf, type TimeOptions } from "./options.js";
+import {
+  base,
+  chart,
+  level,
+  row,
+  seriesOf,
+  type TimeOptions,
+} from "./options.js";
 import {
   area,
   axisLabels,
@@ -53,10 +60,14 @@ export interface LineOptions extends TimeOptions {
 /** A value over time: its trend, its target, and where it is heading. */
 export function lineChart(options: LineOptions): Chart {
   const own = base(options);
-  const { labels, band, goal, now, range, step = false } = options;
+  const { labels, now, range, step = false } = options;
+  const band = level(options.band, options.band?.from, options.band?.to);
+  const goal = level(options.goal, options.goal?.value);
   const names = options.ticks ?? labels;
   const series = seriesOf(options);
   const single = series.length === 1 ? series[0] : undefined;
+  // Above and below take the colors, so only one line can be split.
+  const split = Boolean(goal?.split && single);
   const lows = labels.map((_, index) => known(range?.low[index]));
   const highs = labels.map((_, index) => known(range?.high[index]));
   const data = series.flatMap((entry) => entry.values).filter(isNumber);
@@ -72,10 +83,7 @@ export function lineChart(options: LineOptions): Chart {
   const low = reach.length ? Math.min(...reach) : 0;
   const high = hasData ? Math.max(...reach) : 1;
   const filled =
-    (options.fill ?? true) &&
-    !options.fit &&
-    single !== undefined &&
-    !goal?.split;
+    (options.fill ?? true) && !options.fit && single !== undefined && !split;
   const events = new Map(
     options.events?.map((event) => [event.at, event.label]),
   );
@@ -106,6 +114,11 @@ export function lineChart(options: LineOptions): Chart {
       if (highs[index] !== null)
         rows.push(row(own.words.high, highs[index], own));
       if (lows[index] !== null) rows.push(row(own.words.low, lows[index], own));
+      if (band)
+        rows.push({
+          name: band.label ?? own.words.target,
+          value: `${own.format(Math.min(band.from, band.to))} – ${own.format(Math.max(band.from, band.to))}`,
+        });
       if (goal) rows.push(row(goal.label ?? own.words.target, goal.value, own));
       const event = events.get(index);
       return {
@@ -116,16 +129,17 @@ export function lineChart(options: LineOptions): Chart {
     draw(width, height, id) {
       const plot = frame(width, height, {
         ticks: niceTicks(low, high, height < 130 ? 2 : 3),
-        format: own.axis,
+        format: own.tick,
         top: options.peak || current !== undefined ? 18 : 8,
         skip: goal?.value,
+        bare: !hasData,
       });
       const { end, bottom, top, y } = plot;
       const cell = end / Math.max(1, labels.length);
       const xs = step
         ? spread(labels.length, cell / 2, end - cell / 2)
         : spread(labels.length, 0, end);
-      const level = Math.min(bottom, Math.max(top, y(0)));
+      const floor = Math.min(bottom, Math.max(top, y(0)));
       const grid: Mark[] = [];
       if (band) {
         const from = y(Math.min(band.from, band.to));
@@ -156,7 +170,7 @@ export function lineChart(options: LineOptions): Chart {
             label(
               width,
               y(goal.value) + 4,
-              own.axis(goal.value),
+              own.tick(goal.value),
               "end",
               "strong",
             ),
@@ -175,7 +189,7 @@ export function lineChart(options: LineOptions): Chart {
       const marks: Mark[] = [];
       if (filled)
         marks.push(["defs", {}, [fade(`${id}-fade`, series[0].color)]]);
-      if (goal?.split)
+      if (goal && split)
         marks.push([
           "defs",
           {},
@@ -214,7 +228,7 @@ export function lineChart(options: LineOptions): Chart {
               items.map((item) => item.up),
               items.map((item) => item.down),
             ),
-            series[0].color,
+            series[0]?.color ?? own.color,
             {
               "fill-opacity": 0.12,
               "data-start": start,
@@ -249,12 +263,12 @@ export function lineChart(options: LineOptions): Chart {
               inside.push(
                 shape(
                   step
-                    ? `${path(past)}L${outline(past).at(-1)?.[0]} ${level}L${outline(past)[0][0]} ${level}Z`
-                    : area(past, level),
+                    ? `${path(past)}L${outline(past).at(-1)?.[0]} ${floor}L${outline(past)[0][0]} ${floor}Z`
+                    : area(past, floor),
                   `url(#${id}-fade)`,
                 ),
               );
-            if (goal?.split)
+            if (goal && split)
               for (const side of ["above", "below"] as const) {
                 const color = paint(side === "above" ? "green" : "red");
                 inside.push([
@@ -274,6 +288,12 @@ export function lineChart(options: LineOptions): Chart {
           if (cut < items.length && ahead.length > 1)
             inside.push(
               line(path(ahead), entry.color, 1.5, { class: "re-chart-ahead" }),
+            );
+          else if (cut === 0)
+            inside.push(
+              circle(ahead[0][0], ahead[0][1], 2, "var(--re-chart-surface)", {
+                stroke: entry.color,
+              }),
             );
           if (!step && labels.length <= 12 && width / labels.length >= 24)
             for (const [x, value] of past)
@@ -318,8 +338,7 @@ export function lineChart(options: LineOptions): Chart {
             hairline(spot[0], 4, bottom),
             nowDot(spot[0], spot[1], single.color),
           );
-        else if (spot && !goal?.split)
-          rest.push(dot(spot[0], spot[1], single.color));
+        else if (spot && !split) rest.push(dot(spot[0], spot[1], single.color));
       }
       return {
         grid,
@@ -333,11 +352,12 @@ export function lineChart(options: LineOptions): Chart {
           ...series.flatMap((entry, order) => {
             const spot = points[order][index];
             if (!spot) return [];
-            const color = goal?.split
-              ? paint(
-                  (entry.values[index] ?? 0) >= goal.value ? "green" : "red",
-                )
-              : entry.color;
+            const color =
+              goal && split
+                ? paint(
+                    (entry.values[index] ?? 0) >= goal.value ? "green" : "red",
+                  )
+                : entry.color;
             return [dot(spot[0], spot[1], color)];
           }),
           axisPill(xs[index], bottom, names[index], width),

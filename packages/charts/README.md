@@ -50,6 +50,8 @@ Import the package stylesheet once in your main CSS. The components layer lets T
 Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: one number, its change and one sentence.
 
 ```tsx
+"use client";
+
 import { lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 

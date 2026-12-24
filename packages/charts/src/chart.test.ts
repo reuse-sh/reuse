@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   barChart,
+  calendarChart,
+  compareChart,
   createChart,
   donutChart,
   gaugeChart,
@@ -245,6 +247,148 @@ describe("createChart", () => {
     one.destroy();
     expect(second.getAttribute("aria-valuetext")).toBe("Wed: Sales 6");
     two.destroy();
+  });
+
+  it("keeps a reading when a chart that only follows it changes or leaves", () => {
+    const first = host();
+    const second = host();
+    const one = createChart(first, line([1, 2, 3]), { group: "page" });
+    const two = createChart(second, line([4, 5, 6]), { group: "page" });
+    resize(300);
+    one.read(2);
+    two.update(line([4]));
+    expect(tip(first)).not.toBeNull();
+    two.destroy();
+    expect(tip(first)).not.toBeNull();
+    expect(first.getAttribute("aria-valuenow")).toBe("2");
+    one.destroy();
+  });
+
+  it("leaves nothing behind when its listener destroys it", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]), {
+      onRead: () => chart.destroy(),
+    });
+    resize(300);
+    chart.read(0);
+    expect(root.outerHTML).toBe("<div><p>Before</p></div>");
+  });
+
+  it("arrives on time when the same data is handed over again on the way", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    chart.update(line([3, 2, 1]));
+    advance(200);
+    chart.update(line([3, 2, 1]));
+    advance(120);
+    expect(frames).toHaveLength(0);
+    chart.destroy();
+  });
+
+  it("gives a stretched height back to a chart that does not grow", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300, 250);
+    const box = () => root.querySelector("svg")?.getAttribute("viewBox");
+    expect(box()).toBe("0 0 300 250");
+    const items = [{ name: "All", value: 1 }];
+    chart.update(donutChart({ label: "Plans", items }));
+    expect(box()).toBe("0 0 300 160");
+    chart.destroy();
+  });
+
+  it("ends a reading without a tooltip on scroll, unless something else scrolled", () => {
+    const root = host();
+    const beside = document.body.appendChild(document.createElement("div"));
+    const items = [{ name: "All", value: 1 }];
+    const chart = createChart(root, donutChart({ label: "Plans", items }));
+    resize(160);
+    chart.read(0);
+    beside.dispatchEvent(new Event("scroll"));
+    expect(root.dataset.quiet).toBe("others");
+    document.dispatchEvent(new Event("scroll"));
+    expect(root.dataset.quiet).toBeUndefined();
+    chart.destroy();
+  });
+
+  it("reads only the days a narrow calendar has room for", () => {
+    const root = host();
+    const values = Array.from({ length: 365 }, () => 1);
+    const chart = createChart(
+      root,
+      calendarChart({ label: "Sales", from: "2026-01-01", values }),
+    );
+    resize(200);
+    press(root, "Home");
+    expect(root.getAttribute("aria-valuenow")).not.toBe("0");
+    expect(root.getAttribute("aria-valuemin")).toBe(
+      root.getAttribute("aria-valuenow"),
+    );
+    expect(root.querySelector(".re-chart-ring")).not.toBeNull();
+    chart.destroy();
+  });
+
+  it("keeps the keyboard reader's place after Escape, a mouse and a load", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    root.tabIndex = 0;
+    root.focus();
+    press(root, "Home");
+    press(root, "Escape");
+    expect(root.getAttribute("aria-valuenow")).toBe("0");
+    move(root, 298);
+    root.dispatchEvent(new MouseEvent("pointerleave"));
+    chart.read(null);
+    chart.update(line([1, 2, 3], { loading: true }));
+    expect(document.activeElement).toBe(root);
+    press(root, "ArrowRight");
+    expect(tip(root)).toBeNull();
+    chart.update(line([1, 2, 3]));
+    press(root, "ArrowRight");
+    expect(root.getAttribute("aria-valuenow")).toBe("0");
+    press(root, "ArrowRight");
+    expect(root.getAttribute("aria-valuenow")).toBe("1");
+    chart.destroy();
+  });
+
+  it("takes Escape for itself only while something is read", () => {
+    const root = host();
+    const chart = createChart(root, line([1, 2, 3]));
+    resize(300);
+    const pressEscape = (target: Element) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    chart.read(1);
+    expect(pressEscape(root)).toBe(true);
+    expect(pressEscape(root)).toBe(false);
+    chart.read(1);
+    pressEscape(document.body);
+    expect(tip(root)).toBeNull();
+    chart.destroy();
+  });
+
+  it("pages a list the way its arrows go", () => {
+    const root = host();
+    const items = Array.from({ length: 30 }, (_, index) => ({
+      name: `Row ${index}`,
+      value: 1,
+    }));
+    const chart = createChart(root, compareChart({ label: "Rows", items }));
+    resize(300);
+    press(root, "Home");
+    press(root, "PageDown");
+    expect(root.getAttribute("aria-valuenow")).toBe("3");
+    press(root, "PageUp");
+    expect(root.getAttribute("aria-valuenow")).toBe("0");
+    chart.destroy();
   });
 
   it("fills a legend and lights the part under the pointer both ways", () => {

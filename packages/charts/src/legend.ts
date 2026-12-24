@@ -17,7 +17,9 @@ export function renderLegend(items: readonly LegendItem[]) {
   return items
     .map(({ name, color, value, note, tone }) => {
       const lights = name !== undefined && color !== undefined;
-      return `<li${lights ? ` data-name="${safe(name)}"` : ""}>${
+      // A bare swatch, such as a step between Less and More, is nothing to read out.
+      const isBare = name === undefined && value === undefined && !note;
+      return `<li${lights ? ` data-name="${safe(name)}"` : ""}${isBare ? ' aria-hidden="true"' : ""}>${
         color ? `<i style="background:${safe(color)}"></i>` : ""
       }${name === undefined ? "" : `<span>${safe(name)}</span>`}${
         note === undefined
