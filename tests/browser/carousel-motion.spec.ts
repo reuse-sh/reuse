@@ -992,6 +992,29 @@ test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
     await expect(page.locator("[data-re-held]")).toHaveCount(0);
   });
 
+  // Firefox under Playwright sends no release from outside the window, so its first drag never ends.
+  test("a drag after one released outside the window selects no text", async ({
+    page,
+  }) => {
+    await setup(page, words(8));
+    for (const y of [10, 28]) {
+      await page.evaluate(() => {
+        getSelection()?.removeAllRanges();
+        (window as unknown as { carousel: Strip }).carousel.goTo(0, "instant");
+      });
+      await page.mouse.move(40, y);
+      await page.mouse.down();
+      for (let step = 1; step <= 40; step++)
+        await page.mouse.move(40 - 2 * step, y);
+      // Text under the first pixels, before the press becomes a drag, may be selected.
+      expect(
+        await page.evaluate(() => String(getSelection()).length),
+      ).toBeLessThan(3);
+      await page.mouse.up();
+      await page.waitForTimeout(600);
+    }
+  });
+
   test("a drag past the first slide selects no text, and a double click still selects a word", async ({
     page,
   }) => {

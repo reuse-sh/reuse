@@ -2059,8 +2059,9 @@ export function createCarousel(
       (spring !== null || window.performance.now() - lastScroll < 100);
     interrupt(false);
     suppressClick = false;
-    // The release of an earlier press may never have arrived.
-    letGo();
+    // The release of an earlier press may never have arrived. A shield left by it stays until this
+    // press ends: removing it here loses its capture, which would end the new drag.
+    held.removeAttribute("data-re-held");
     held = slides.find((slide) => slide.contains(target)) ?? viewport;
     pointer = {
       id: input.pointerId,
