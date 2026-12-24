@@ -61,12 +61,12 @@ const trends = (
 }));
 
 const chance = seeded(77);
-const posts = series(115, () =>
+const posts = series(109, () =>
   chance() > 0.62 ? 1 + Math.floor(chance() * 2) : 0,
 );
 const publishing = calendarChart({
   label: "Posts",
-  from: "2026-09-01",
+  from: "2026-09-07",
   values: posts,
   form: "dot",
   color: "violet",
@@ -182,6 +182,7 @@ export function ChartDemos() {
       >
         <Chart chart={speed} />
         <ChartLegend
+          className="sm:max-md:hidden"
           rows
           items={[
             { name: "First paint", value: "1.2 s" },

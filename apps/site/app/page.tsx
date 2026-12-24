@@ -102,12 +102,12 @@ export default function HomePage() {
         >
           <Heading id="h-charts">Charts</Heading>
           <Text className="mt-1.5 max-w-xl">
-            Each one answers a single question. Point at any of them, or{" "}
+            Each one answers a single question, and the first one runs live.{" "}
             <Link
               className="text-foreground underline decoration-border underline-offset-4 hover:decoration-current"
               href="/charts/guides/choosing"
             >
-              find the one for yours
+              Find the one for yours
             </Link>
             .
           </Text>
