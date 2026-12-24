@@ -64,12 +64,16 @@ const facts = products.flatMap((product, row) =>
   }),
 );
 
-const measures = {
-  Revenue: { of: (day: Day) => day.revenue, format: wholeMoney },
-  Orders: { of: (day: Day) => day.orders, format: amount },
-  Visitors: { of: (day: Day) => day.visitors, format: amount },
+const measures: Record<
+  "Revenue" | "Orders" | "Visitors" | "Average order",
+  // Null where there is nothing to measure, such as the average of no orders.
+  { of: (day: Day) => number | null; format: (value: number) => string }
+> = {
+  Revenue: { of: (day) => day.revenue, format: wholeMoney },
+  Orders: { of: (day) => day.orders, format: amount },
+  Visitors: { of: (day) => day.visitors, format: amount },
   "Average order": {
-    of: (day: Day) => (day.orders ? day.revenue / day.orders : 0),
+    of: (day) => (day.orders ? day.revenue / day.orders : null),
     format: wholeMoney,
   },
 };
@@ -93,8 +97,10 @@ const add = (list: readonly Day[]): Day => ({
   revenue: sum(list.map((day) => day.revenue)),
 });
 
-function change(now: number, before: number) {
-  const part = before ? Math.round((now / before - 1) * 100) : 0;
+/** The change against the period before, or nothing when there is none to compare with. */
+function change(now: number | null, before: number | null) {
+  if (now === null || !before) return null;
+  const part = Math.round((now / before - 1) * 100);
   return {
     value: `${Math.abs(part)}%`,
     trend: part > 0 ? "up" : part < 0 ? "down" : "flat",
@@ -136,7 +142,7 @@ export function Example() {
         const days = pick({ ...filter, [kind]: name }).slice(-count);
         return { name, days: days.map(of), value: of(add(days)) };
       })
-      .sort((a, b) => b.value - a.value);
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   const toggle = (kind: "product" | "source", name: string) =>
     setFilter((current) => ({
       ...current,
@@ -165,10 +171,19 @@ export function Example() {
         </fieldset>
         <Button
           size="sm"
-          variant={compares ? "secondary" : "ghost"}
+          variant={compares ? "surface" : "secondary"}
           aria-pressed={compares}
+          className="aria-[pressed=false]:text-muted-foreground"
           onClick={() => setCompares(!compares)}
         >
+          <svg width="14" height="2" aria-hidden="true">
+            <path
+              d="M0 1H14"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeDasharray="3 2.5"
+            />
+          </svg>
           Compare
         </Button>
         {chosen.map((kind) => (
@@ -190,11 +205,7 @@ export function Example() {
           {names.map((name) => {
             const { of: read, format: say } = measures[name];
             const value = read(add(now));
-            const {
-              trend,
-              tone,
-              value: text,
-            } = change(value, read(add(before)));
+            const delta = compares ? change(value, read(add(before))) : null;
             return (
               <button
                 key={name}
@@ -206,26 +217,28 @@ export function Example() {
                 <span className="text-label text-muted-foreground transition-colors group-hover:text-foreground group-aria-pressed:text-foreground">
                   {name}
                 </span>
-                <span className="re-chart-card-figure">
+                <span className="re-chart-card-figure max-sm:flex-col">
                   <span className="re-chart-card-value text-section">
-                    {say(value)}
+                    {value === null ? "None" : say(value)}
                   </span>
-                  <span
-                    className="re-chart-delta"
-                    data-trend={trend}
-                    data-tone={tone}
-                  >
-                    {trend !== "flat" && (
-                      <span className="re-chart-hidden">
-                        {trend === "up" ? "Up" : "Down"}{" "}
-                      </span>
-                    )}
-                    {text}
-                  </span>
+                  {delta && (
+                    <span
+                      className="re-chart-delta max-sm:self-start"
+                      data-trend={delta.trend}
+                      data-tone={delta.tone}
+                    >
+                      {delta.trend !== "flat" && (
+                        <span className="re-chart-hidden">
+                          {delta.trend === "up" ? "Up" : "Down"}{" "}
+                        </span>
+                      )}
+                      {delta.value}
+                    </span>
+                  )}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-4.5 -bottom-px h-0.5 rounded-full bg-foreground opacity-0 transition-opacity group-aria-pressed:opacity-100"
+                  className="absolute inset-x-4.5 -bottom-px h-0.5 rounded-full bg-foreground opacity-0 transition-opacity group-aria-pressed:opacity-100 motion-reduce:transition-none"
                 />
               </button>
             );
@@ -239,7 +252,7 @@ export function Example() {
       <div className="grid gap-4 sm:grid-cols-2">
         {(["source", "product"] as const).map((kind) => {
           const rows = list(kind);
-          const most = Math.max(...rows.map((row) => row.value), 1);
+          const most = Math.max(...rows.map((row) => row.value ?? 0), 1);
           return (
             <ChartCard key={kind} title={`${measure} by ${kind}`}>
               <ul className="-mx-2 m-0 grid list-none gap-1 p-0">
@@ -247,7 +260,7 @@ export function Example() {
                   <li
                     key={row.name}
                     className={cn(
-                      "relative flex h-9 items-center gap-3 rounded-control px-2 text-label transition-opacity",
+                      "relative flex h-9 items-center gap-3 rounded-control px-2 text-label transition-opacity motion-reduce:transition-none",
                       filter[kind] && filter[kind] !== row.name && "opacity-45",
                     )}
                   >
@@ -264,28 +277,28 @@ export function Example() {
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-y-0.5 left-0 rounded-control transition-all duration-300 motion-reduce:transition-none"
                         style={{
-                          width: `${(row.value / most) * 100}%`,
+                          width: `${((row.value ?? 0) / most) * 100}%`,
                           background:
                             "color-mix(in oklab, var(--re-chart-blue) 12%, transparent)",
                         }}
                       />
                     )}
-                    <span className="pointer-events-none relative flex-1 truncate">
+                    <span className="pointer-events-none relative flex-auto shrink-0">
                       {row.name}
                     </span>
                     {kind === "product" && (
-                      <Chart
-                        className="max-w-28"
-                        chart={sparkline({
-                          label: `${row.name}, ${measure.toLowerCase()}`,
-                          labels: dates.slice(-count),
-                          values: row.days,
-                          format,
-                        })}
-                      />
+                      // The row is one button, so its trend is a picture on it.
+                      <span className="w-28 min-w-0" inert>
+                        <Chart
+                          chart={sparkline({
+                            label: `${row.name}, ${measure.toLowerCase()}`,
+                            values: row.days,
+                          })}
+                        />
+                      </span>
                     )}
                     <span className="pointer-events-none relative min-w-16 text-right tabular-nums">
-                      {format(row.value)}
+                      {row.value === null ? "None" : format(row.value)}
                     </span>
                   </li>
                 ))}

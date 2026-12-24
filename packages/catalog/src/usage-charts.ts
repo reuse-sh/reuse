@@ -323,7 +323,7 @@ export function Overview() {
       </ChartGroup>
       <ChartCard title="API latency" value="156" unit="ms at worst">
         <Chart chart={latency} />
-        <ChartLegend rows items={[{ name: "Reads", value: "74 ms", note: "−4%", tone: "good" }, { name: "Writes", value: "118 ms", note: "+9%", tone: "bad" }]} />
+        <ChartLegend rows items={[{ name: "Reads", value: "74 ms", note: "4%", trend: "down", tone: "good" }, { name: "Writes", value: "118 ms", note: "9%", trend: "up", tone: "bad" }]} />
       </ChartCard>
     </div>
   );
@@ -334,8 +334,8 @@ export function Overview() {
     <div class="re-chart-card-plot">
       <div id="latency"></div>
       <ul class="re-chart-legend" data-rows>
-        <li><span>Reads</span><small data-tone="good">−4%</small><b>74 ms</b></li>
-        <li><span>Writes</span><small data-tone="bad">+9%</small><b>118 ms</b></li>
+        <li><span>Reads</span><small data-tone="good" data-trend="down"><span class="re-chart-hidden">Down </span>4%</small><b>74 ms</b></li>
+        <li><span>Writes</span><small data-tone="bad" data-trend="up"><span class="re-chart-hidden">Up </span>9%</small><b>118 ms</b></li>
       </ul>
     </div>
   </div>
@@ -771,7 +771,7 @@ const goals = goalChart({
     { name: "Themes", value: 5, goal: 5, color: "green" },
   ],
 });
-const speed = gaugeChart({ label: "Page speed", value: 87, note: "of 100, up 6", color: "green" });
+const speed = gaugeChart({ label: "Page speed", value: 87, note: "of 100", color: "green" });
 const reply = zoneChart({
   label: "Median reply time",
   value: 42,
@@ -813,7 +813,7 @@ const goals = createChart(document.querySelector("#goals"), goalChart({
 const speed = createChart(document.querySelector("#speed"), gaugeChart({
   label: "Page speed",
   value: 87,
-  note: "of 100, up 6",
+  note: "of 100",
   color: "green",
 }));`,
     cleanup: "goals.destroy();\nspeed.destroy();",

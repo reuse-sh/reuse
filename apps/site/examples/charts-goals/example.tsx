@@ -34,7 +34,7 @@ const goals = goalChart({
 const score = gaugeChart({
   label: "Page speed",
   value: 87,
-  note: "of 100, up 6",
+  note: "of 100",
   color: "green",
 });
 
@@ -74,12 +74,7 @@ export function Example() {
         </ChartCard>
       </ChartCase>
       <ChartCase name="Goals" use="Two to six goals, each with its own target">
-        <ChartCard
-          color="teal"
-          title="This quarter"
-          value="1"
-          unit="of 3 goals met"
-        >
+        <ChartCard color="teal" title="This quarter">
           <Chart chart={goals} />
         </ChartCard>
       </ChartCase>

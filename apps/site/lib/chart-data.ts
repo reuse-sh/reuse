@@ -63,6 +63,7 @@ const shortDollars = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-/** Money on an axis, such as $1.5K. */
-export const shortMoney = (value: number) => shortDollars.format(value);
+/** Money on an axis, such as $1.5k. */
+export const shortMoney = (value: number) =>
+  shortDollars.format(value).replace("K", "k");
 export const percent = (value: number) => `${Math.round(value)}%`;

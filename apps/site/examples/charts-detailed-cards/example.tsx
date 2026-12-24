@@ -82,9 +82,6 @@ const creditsChart = shareChart({
   whole: 2000,
 });
 
-const daysGone = 23;
-const pace = Math.round(used / daysGone);
-const byEnd = Math.round((used / daysGone) * 31);
 const read = [62, 74, 88, null, null, null, null];
 const readChart = barChart({
   label: "Read",
@@ -141,19 +138,22 @@ export function Example() {
             {
               name: "Online store",
               value: wholeMoney(online),
-              note: "+4.5%",
+              note: "4.5%",
+              trend: "up",
               tone: "good",
             },
             {
               name: "Marketplace",
               value: wholeMoney(market),
-              note: "−2.8%",
+              note: "2.8%",
+              trend: "down",
               tone: "bad",
             },
             {
               name: "Partners",
               value: wholeMoney(sold - online - market),
-              note: "+3.2%",
+              note: "3.2%",
+              trend: "up",
               tone: "good",
             },
           ]}
@@ -181,13 +181,7 @@ export function Example() {
         color="violet"
         title="Credits"
         value={amount(used)}
-        unit="used"
-        note={
-          <>
-            Agents use <b>{pace} credits a day</b>. At that pace the month ends
-            with <b>{amount(2000 - byEnd)}</b> of 2,000 left.
-          </>
-        }
+        unit="of 2,000 used"
       >
         <Chart chart={creditsChart} legend="inline" />
       </ChartCard>

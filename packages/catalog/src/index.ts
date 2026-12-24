@@ -1501,7 +1501,7 @@ export const libraries: Library[] = [
       ],
       [
         "ChartCard, ChartGroup, ChartLegend",
-        "The React card with a title, one number and its change, laid out as stack, side or edge, several cards on one surface, and rows of names and values. Each is plain markup with re-chart classes on other stacks.",
+        "The React card with a title, one number and its change, laid out as stack, side or edge, several cards on one surface, and rows of names, values and changes. Each is plain markup with re-chart classes on other stacks.",
       ],
       [
         "--re-chart-*",

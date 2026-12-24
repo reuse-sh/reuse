@@ -22,7 +22,6 @@ const response = series(49, (index) =>
       (deploys.includes(index) ? 0.9 : 0),
 );
 const answered = response.filter((value) => value !== null);
-const onTarget = answered.filter((value) => value <= 3.3).length;
 const responseChart = lineChart({
   label: "First response",
   labels: times(0, 49, 30),
@@ -93,7 +92,6 @@ export function Example() {
         value={(answered.at(-1) ?? 0).toFixed(1)}
         unit="min"
         delta={{ value: "0.3", trend: "down", tone: "good" }}
-        note={`On target ${percent((onTarget / answered.length) * 100)} of the day, slower after each deploy`}
       >
         <Chart chart={responseChart} />
       </ChartCard>
@@ -108,7 +106,6 @@ export function Example() {
           trend: "up",
           tone: "bad",
         }}
-        note={`Above the usual ${usual}`}
       >
         <Chart chart={queueChart} />
       </ChartCard>
@@ -118,7 +115,6 @@ export function Example() {
         title="Solved by AI"
         value={percent(sum(solved) / solved.length)}
         delta={{ value: "6 points", trend: "up" }}
-        note={`${solved.filter((value) => value >= 80).length} of 7 days on target`}
       >
         <Chart chart={solvedChart} />
       </ChartCard>
@@ -127,7 +123,6 @@ export function Example() {
         color="pink"
         title="Support replies"
         value={String(sum(replies))}
-        note={`${Math.round(sum(replies) / 7)} a day on average`}
       >
         <Chart chart={repliesChart} />
       </ChartCard>
@@ -137,7 +132,7 @@ export function Example() {
         title="Code review"
         value={String(credits[6])}
         unit="credits"
-        note="82 more than last week"
+        delta={{ value: "82", trend: "up" }}
       >
         <Chart chart={creditsChart} />
       </ChartCard>
