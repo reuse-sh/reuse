@@ -17,11 +17,6 @@ export function Analytics() {
         strategy="afterInteractive"
       />
       <Script
-        src="https://cloud.umami.is/script.js"
-        data-website-id="6f4fda54-25e2-4b29-adab-cb9bbbfd51fb"
-        strategy="afterInteractive"
-      />
-      <Script
         id="openpanel"
         strategy="afterInteractive"
         dangerouslySetInnerHTML={{

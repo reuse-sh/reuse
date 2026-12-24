@@ -30,12 +30,19 @@ function freePort(): Promise<string> {
 
 process.env.REUSE_TEST_PORT ??= await freePort();
 const site = `http://127.0.0.1:${process.env.REUSE_TEST_PORT}`;
+// Without a GPU, WebKit's OpenGL painting runs in software and drops frames. Its CPU painting is
+// steadier.
+process.env.WEBKIT_SKIA_ENABLE_CPU_RENDERING = "1";
+// Chromium and Firefox package tests mostly wait, so each CPU takes one. WebKit paints on the CPU
+// and the site tests load whole pages, so those take two.
+const workers = cpus();
+const half = Math.max(1, Math.floor(workers / 2));
 const phone = { width: 390, height: 844 };
 const laptop = { width: 1440, height: 900 };
 
 export default defineConfig({
   fullyParallel: true,
-  workers: Math.max(1, Math.floor(cpus() / 2)),
+  workers,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "github" : "list",
   use: { ...devices["Desktop Chrome"], viewport: { width: 1000, height: 700 } },
@@ -48,6 +55,7 @@ export default defineConfig({
     {
       // Native grid lanes ship in WebKit only, so the gallery is also checked there.
       name: "webkit",
+      workers: half,
       testDir: "tests/browser",
       testMatch: "gallery.spec.ts",
       grepInvert: /@touch|@desktop/,
@@ -64,6 +72,7 @@ export default defineConfig({
     },
     {
       name: "webkit-touch",
+      workers: half,
       testDir: "tests/browser",
       grep: /@touch/,
       use: { ...devices["iPhone 13"], viewport: phone, screen: phone },
@@ -76,6 +85,7 @@ export default defineConfig({
     },
     {
       name: "webkit-desktop",
+      workers: half,
       testDir: "tests/browser",
       grep: /@desktop/,
       use: { ...devices["Desktop Safari"], viewport: laptop },
@@ -86,11 +96,18 @@ export default defineConfig({
       grep: /@desktop/,
       use: { ...devices["Desktop Firefox"], viewport: laptop },
     },
-    { name: "site", testDir: "tests/site", use: { baseURL: site } },
+    {
+      name: "site",
+      workers: half,
+      testDir: "tests/site",
+      use: { baseURL: site },
+    },
   ],
-  webServer: {
-    command: "pnpm --filter @reuse-sh/site start",
-    url: site,
-    env: { REUSE_PORT: process.env.REUSE_TEST_PORT },
-  },
+  webServer: process.env.REUSE_NO_SITE
+    ? undefined
+    : {
+        command: "pnpm --filter @reuse-sh/site start",
+        url: site,
+        env: { REUSE_PORT: process.env.REUSE_TEST_PORT },
+      },
 });

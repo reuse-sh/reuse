@@ -13,15 +13,12 @@ permissions:
 
 jobs:
   plan:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       action: ${{ steps.plan.outputs.action }}
     steps:
-      - uses: useblacksmith/checkout@v1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
+      - uses: actions/checkout@v7
       - id: plan
         run: node scripts/release-plan.mjs >> "$GITHUB_OUTPUT"
 
@@ -30,23 +27,21 @@ jobs:
     if: needs.plan.outputs.action == 'publish'
     uses: ./.github/workflows/check.yml
     with:
-      browser-test-path: tests/browser
-      check-script: check:standard
-
-  check-package-timing:
-    needs: plan
-    if: needs.plan.outputs.action == 'publish'
-    uses: ./.github/workflows/check.yml
-    with:
-      browser-test-path: tests/browser
-      check-script: check:timing
+      suite: packages
 
   check-site:
     needs: plan
     if: needs.plan.outputs.action == 'publish'
     uses: ./.github/workflows/check.yml
     with:
-      browser-test-path: tests/site
+      suite: site
+
+  check-timing:
+    needs: plan
+    if: needs.plan.outputs.action == 'publish'
+    uses: ./.github/workflows/check.yml
+    with:
+      suite: timing
 
   release:
     needs: [plan, check-packages]

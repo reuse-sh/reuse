@@ -1,5 +1,11 @@
 # @reuse-sh/carousel
 
+## 0.2.5
+
+### Patch Changes
+
+- 98db892: A mouse press on a slide, a sideways drag and a release restyle only that slide instead of every slide, so strips and galleries with hundreds of items respond faster.
+
 ## 0.2.4
 
 ### Patch Changes

@@ -116,9 +116,17 @@
   .re-lightbox-frame {
   cursor: zoom-out;
 }
+/* A pressed zoomed photo holds the pointer capture on the viewport, whose cursor then shows. */
 .re-lightbox[data-zoomed="true"]
-  :is(.re-lightbox-viewport:active, .re-lightbox-viewport:active *) {
+  :is(
+    .re-lightbox-viewport,
+    .re-lightbox-slide:active,
+    .re-lightbox-slide:active *
+  ) {
   cursor: grab;
+}
+.re-lightbox[data-zoomed="true"] .re-lightbox-slide:not(:active) {
+  cursor: auto;
 }
 .re-lightbox[data-zoomed="true"][data-panning="true"]
   :is(.re-lightbox-viewport, .re-lightbox-viewport *) {

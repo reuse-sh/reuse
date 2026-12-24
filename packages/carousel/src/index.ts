@@ -345,7 +345,6 @@ export function createCarousel(
   const hadClass = viewport.classList.contains("re-carousel");
   const previousOverflow = viewport.style.overflowX;
   const previousSnap = viewport.style.scrollSnapType;
-  const previousUserSelect = viewport.style.userSelect;
   const previousCursor = viewport.style.cursor;
   const ownedSlides = new Set<HTMLElement>();
   const slideStyles = new Map<
@@ -402,10 +401,12 @@ export function createCarousel(
   let snapMode: "mandatory" | "proximity" | "none" = "mandatory";
   let snapport = 0;
   let dragReady = false;
+  const heldStyles: (() => void)[] = [];
   let refreshFrame = 0;
   let refreshQueued = false;
   let pointer: {
     id: number;
+    pressed: HTMLElement;
     x: number;
     position: number;
     moved: boolean;
@@ -563,10 +564,22 @@ export function createCarousel(
   function updateCursor() {
     viewport.style.cursor =
       enabled && dragReady && options.drag !== false && max > 0 && !destroyed
-        ? pointer
-          ? "grabbing"
-          : "grab"
+        ? "grab"
         : previousCursor;
+  }
+
+  // The cursor and the text selection are inherited, so on the viewport they restyle every slide.
+  function holdStyle(
+    { style }: HTMLElement,
+    name: "cursor" | "userSelect",
+    value: string,
+  ) {
+    const previous = style[name];
+    if (previous === value) return;
+    style[name] = value;
+    heldStyles.push(() => {
+      style[name] = previous;
+    });
   }
 
   function wrap(offset: number) {
@@ -854,67 +867,48 @@ export function createCarousel(
       : nearest;
   }
 
-  function indexAhead(direction: 1 | -1) {
-    const current = position();
+  function nearestAhead(
+    from: number,
+    direction: 1 | -1,
+    accepts: (index: number, distance: number) => boolean,
+  ) {
     let best = -1;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    targets.forEach((_target, index) => {
-      if (!snaps(index)) return;
-      const base = targetAt(index, current);
-      for (const candidate of span
-        ? [base - span, base, base + span]
-        : [base]) {
-        const distance = (candidate - current) * direction;
-        if (distance > 1 && distance < bestDistance) {
-          best = index;
-          bestDistance = distance;
-        }
-      }
-    });
-    return best < 0 ? nearestIndex() : best;
-  }
-
-  function firstStop(from: number, to: number, direction: 1 | -1) {
-    let first = -1;
     let nearest = Number.POSITIVE_INFINITY;
     targets.forEach((_target, index) => {
-      if (!stops[index] || !snaps(index)) return;
+      if (!snaps(index)) return;
       const base = targetAt(index, from);
       for (const candidate of span
         ? [base - span, base, base + span]
         : [base]) {
         const distance = (candidate - from) * direction;
-        if (
-          distance > 1 &&
-          distance < nearest &&
-          (candidate - to) * direction < 0.5
-        ) {
-          first = index;
+        if (distance > 1 && distance < nearest && accepts(index, distance)) {
+          best = index;
           nearest = distance;
         }
       }
     });
-    return first;
+    return best;
   }
 
-  function dragVelocity(
-    samples: { time: number; position: number }[],
-    now: number,
-  ) {
-    const last = samples.at(-1);
-    if (!last || now - last.time > 80) return 0;
-    const first = samples.find((sample) => sample.time >= last.time - 100);
-    if (!first || last.time - first.time < 1) return 0;
-    return (last.position - first.position) / (last.time - first.time);
+  function indexAhead(direction: 1 | -1) {
+    const best = nearestAhead(position(), direction, () => true);
+    return best < 0 ? nearestIndex() : best;
   }
 
-  function releaseVelocity(
-    samples: { time: number; position: number }[],
-    now: number,
-  ) {
-    const recent = samples.filter(
-      (sample) => sample.time >= now - RELEASE_SAMPLE_WINDOW,
+  function firstStop(from: number, to: number, direction: 1 | -1) {
+    return nearestAhead(
+      from,
+      direction,
+      (index, distance) =>
+        stops[index] && distance < (to - from) * direction + 0.5,
     );
+  }
+
+  function meanVelocity(
+    samples: { time: number; position: number }[],
+    since: number,
+  ) {
+    const recent = samples.filter((sample) => sample.time >= since);
     const first = recent[0];
     const last = recent.at(-1);
     if (!first || !last || last.time - first.time < 1) return 0;
@@ -1552,14 +1546,18 @@ export function createCarousel(
 
   function endDrag(snap: boolean, time = window.performance.now()) {
     if (!pointer) return;
-    const { id, moved, caught, samples } = pointer;
-    const velocity = moved && snap ? dragVelocity(samples, time) : 0;
-    const speed = moved && snap ? releaseVelocity(samples, time) : 0;
+    const { id, pressed, moved, caught } = pointer;
+    const samples = moved && snap ? pointer.samples : [];
+    const last = samples.at(-1);
+    const velocity =
+      last && time - last.time <= 80
+        ? meanVelocity(samples, last.time - 100)
+        : 0;
+    const speed = meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW);
     pointer = null;
     viewport.removeAttribute("data-re-dragging");
-    if (viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id);
-    viewport.style.userSelect = previousUserSelect;
-    updateCursor();
+    if (pressed.hasPointerCapture?.(id)) pressed.releasePointerCapture(id);
+    for (const restore of heldStyles.splice(0)) restore();
     suppressClick = (moved || caught) && snap;
     internalHold("pointer", false);
     const current = position() + stretch;
@@ -1756,8 +1754,7 @@ export function createCarousel(
       else viewport.setAttribute("tabindex", initialTabIndex);
       viewport.style.overflowX = previousOverflow;
       viewport.style.scrollSnapType = previousSnap;
-      viewport.style.userSelect = previousUserSelect;
-      viewport.style.cursor = previousCursor;
+      updateCursor();
     },
   };
 
@@ -1836,11 +1833,15 @@ export function createCarousel(
         pointer.position = position() + (rtl ? -delta : delta);
       }
       pointer.moved = true;
-      capture(viewport, pointer.id);
+      // Chromium and Firefox show the cursor of the element that holds the capture.
+      capture(pointer.pressed, pointer.id);
       viewport.style.scrollSnapType = "none";
-      viewport.style.userSelect = "none";
       viewport.setAttribute("data-re-dragging", "");
     }
+    // The pressed slide stays under the mouse until the strip is pulled past an end.
+    const held = stretch ? viewport : pointer.pressed;
+    holdStyle(held, "cursor", "grabbing");
+    holdStyle(held, "userSelect", "none");
     input.preventDefault();
     const goal = pointer.position + (rtl ? delta : -delta);
     const edge = clamp(goal, max);
@@ -1866,15 +1867,16 @@ export function createCarousel(
       return;
     dragReady = true;
     listen(window, "pointermove", moveDrag);
-    listen(window, "pointerup", (event) => {
-      if ((event as PointerEvent).pointerId === pointer?.id)
-        endDrag(true, event.timeStamp);
-    });
+    // A pressed slide that leaves the page loses the capture at the document.
+    for (const type of ["pointerup", "lostpointercapture"])
+      listen(window, type, (event) => {
+        if ((event as PointerEvent).pointerId === pointer?.id)
+          endDrag(true, event.timeStamp);
+      });
     listen(window, "pointercancel", (event) => {
       if ((event as PointerEvent).pointerId === pointer?.id) endDrag(false);
     });
     listen(window, "blur", () => endDrag(false));
-    listen(viewport, "lostpointercapture", () => endDrag(true));
     listen(viewport, "dragstart", (event) => {
       if (pointer) event.preventDefault();
     });
@@ -2059,15 +2061,19 @@ export function createCarousel(
       (spring !== null || window.performance.now() - lastScroll < 100);
     interrupt(false);
     suppressClick = false;
+    const pressed = slides.find((slide) => slide.contains(target)) ?? viewport;
+    // A slide with a cursor of its own keeps it until the drag starts.
+    if (window.getComputedStyle(pressed).cursor === "grab")
+      holdStyle(pressed, "cursor", "grabbing");
     pointer = {
       id: input.pointerId,
+      pressed,
       x: input.clientX,
       position: position() + (stretch && undoRubberBand(stretch)),
       moved: false,
       caught,
       samples: [],
     };
-    updateCursor();
     internalHold("pointer", true);
   });
   // Touch pointers are captured by the element they pressed, so their release reaches the viewport.
