@@ -1,5 +1,11 @@
 # @reuse-sh/carousel
 
+## 0.2.6
+
+### Patch Changes
+
+- a2a372f: A slide dragged with the mouse no longer stays hovered for the whole drag, so its hover image, video or zoom goes away as the drag starts. The same fix covers paging and the thumbnail strip in the lightbox.
+
 ## 0.2.5
 
 ### Patch Changes
