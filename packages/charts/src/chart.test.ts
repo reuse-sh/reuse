@@ -99,6 +99,11 @@ const move = (root: Element, clientX: number, pointerType = "mouse") => {
   Object.defineProperty(event, "pointerType", { value: pointerType });
   root.dispatchEvent(event);
 };
+const leave = (root: Element) => {
+  const event = new MouseEvent("pointerleave");
+  Object.defineProperty(event, "pointerType", { value: "mouse" });
+  root.dispatchEvent(event);
+};
 const path = (root: Element) =>
   root.querySelector(".re-chart-marks g path[stroke]")?.getAttribute("d");
 const tip = (root: Element) => root.querySelector(".re-chart-tip");
@@ -968,7 +973,8 @@ describe("a chart that moves with the clock", () => {
     resize(300, 160, roots[2]);
     expect(roots[0].getAttribute("aria-valuetext")).toContain("B 1,600");
     expect(roots[2].getAttribute("aria-valuetext")).toContain("C 2,200");
-    expect(tip(roots[1])?.textContent).toContain("C2,200");
+    // Between two points of its own a chart says what its line says there.
+    expect(tip(roots[1])?.textContent).toMatch(/B2,000A2,000C2,000$/);
     for (const chart of [a, b, c]) chart.destroy();
   });
 
@@ -1097,20 +1103,130 @@ describe("a chart that moves with the clock", () => {
     chart.destroy();
   });
 
-  it("names the whole axis while a point is read", () => {
+  const cross = (root: Element) =>
+    Number(
+      root
+        .querySelector(".re-chart-cross")
+        ?.getAttribute("d")
+        ?.match(/M([\d.]+)/)?.[1],
+    );
+
+  it("goes on under the mouse, which reads the line between its points as well", () => {
     const root = host();
-    // The newest value stands on the line of 200.
-    const chart = createChart(root, live([100, 150, 200]));
+    const onRead = vi.fn();
+    // One value a second and about 25 px between two of them.
+    const values = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
+    const chart = createChart(root, live(values), { onRead });
     resize(300);
-    const names = () =>
-      Array.from(
-        root.querySelectorAll('text[text-anchor="end"]'),
-        (text) => text.textContent,
-      );
-    expect(names()).not.toContain("200");
-    chart.read(0);
-    expect(names()).toContain("200");
+    const said = new Set<string | null | undefined>();
+    for (let x = 100; x <= 150; x += 1) {
+      move(root, x);
+      expect(cross(root)).toBeCloseTo(x, 0);
+      said.add(tip(root)?.querySelector("b")?.textContent);
+    }
+    expect(said.size).toBeGreaterThan(40);
+    // The caller still hears of points, and of each one once.
+    expect(onRead.mock.calls.length).toBeLessThan(5);
+    const first = path(root);
+    const before = Number(
+      tip(root)?.querySelector("b")?.textContent?.replace(",", ""),
+    );
+    run(1000);
+    expect(path(root)).not.toBe(first);
+    expect(cross(root)).toBeCloseTo(150, 0);
+    const after = Number(
+      tip(root)?.querySelector("b")?.textContent?.replace(",", ""),
+    );
+    expect(after - before).toBeGreaterThan(90);
+    expect(after - before).toBeLessThan(110);
+    // New data shows at once, and the marker of the present stays.
+    chart.update(live([...values, 1200]));
+    run(20);
+    expect(root.querySelector(".re-chart-live")?.textContent).toContain(
+      "1,200",
+    );
+    expect(cross(root)).toBeCloseTo(150, 0);
+    leave(root);
+    expect(tip(root)).toBeNull();
+    expect(frames).toHaveLength(1);
     chart.destroy();
+    expect(frames).toHaveLength(0);
+  });
+
+  it("says nothing between two points that no line joins", () => {
+    const root = host();
+    const chart = createChart(root, live([5, 5, 5, 5, 5, 5], { gap: 0.5 }));
+    resize(300);
+    const said = new Set<string | null | undefined>();
+    for (let x = 160; x <= 230; x += 1) {
+      move(root, x);
+      said.add(tip(root)?.querySelector("b")?.textContent);
+    }
+    expect([...said].sort()).toEqual(["5", "No data"]);
+    chart.destroy();
+  });
+
+  it("stands still again for a key, and for reduced motion", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    move(root, 200);
+    expect(frames).toHaveLength(1);
+    press(root, "ArrowLeft");
+    expect(frames).toHaveLength(0);
+    chart.update(live([1, 5, 3, 9]));
+    expect(root.getAttribute("aria-valuemax")).toBe("2");
+    move(root, 210);
+    expect(root.getAttribute("aria-valuemax")).toBe("3");
+    expect(frames).toHaveLength(1);
+    chart.destroy();
+    reduced = true;
+    const calm = host();
+    const still = createChart(calm, live([1, 5, 3]));
+    resize(300);
+    move(calm, 230);
+    const held = path(calm);
+    still.update(live([1, 5, 3, 9]));
+    now += 3000;
+    expect(path(calm)).toBe(held);
+    move(calm, 233);
+    expect(cross(calm)).toBeCloseTo(233, 0);
+    still.destroy();
+  });
+
+  it("keeps a group on one moment while the mouse reads one of its charts", () => {
+    const feed = (label: string, late: number, count = 12) =>
+      liveChart({
+        label,
+        times: Array.from({ length: count }, (_, index) => index * 1000 + late),
+        values: Array.from(
+          { length: count },
+          (_, index) => index * 1000 + late,
+        ),
+        seconds: 10,
+      });
+    const [one, two] = [host(), host()];
+    const a = createChart(one, feed("A", 0), { group: "flow" });
+    const b = createChart(two, feed("B", 400), { group: "flow" });
+    resize(300);
+    move(one, 120);
+    for (let second = 0; second < 5; second += 1) {
+      run(1000);
+      a.update(feed("A", 0, 13 + second));
+      b.update(feed("B", 400, 13 + second));
+      const [first, other] = Array.from(
+        tip(one)?.querySelectorAll("b") ?? [],
+        (value) => Number(value.textContent?.replace(",", "")),
+      );
+      // The value of both feeds is their time, so one moment is one value.
+      expect(Math.abs(first - other)).toBeLessThan(2);
+      expect(cross(two)).toBeGreaterThan(0);
+    }
+    expect(tip(two)).toBeNull();
+    leave(one);
+    expect(two.querySelector(".re-chart-cross")).toBeNull();
+    a.destroy();
+    b.destroy();
   });
 
   it("leaves a focused slider quiet after Escape", () => {

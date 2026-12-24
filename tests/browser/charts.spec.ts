@@ -532,7 +532,7 @@ test("four cards in a group never leave one alone in a row", async ({
   }
 });
 
-test("a live chart moves while it is watched, waits while it is read and rests off screen @desktop", async ({
+test("a live chart moves while it is watched, also under the mouse, waits for a key and rests off screen @desktop", async ({
   page,
 }) => {
   await draw(
@@ -572,12 +572,27 @@ window.push = () => { count += 1; window.chart.update(feed()); };`,
   if (!area) throw new Error("The chart has no box.");
   await page.mouse.move(area.x + 100, area.y + 60);
   await expect(chart.locator(".re-chart-tip")).toBeVisible();
+  const cross = () =>
+    chart
+      .locator(".re-chart-cross")
+      .evaluate((line) =>
+        Number(line.getAttribute("d")?.match(/M([\d.]+)/)?.[1]),
+      );
+  // Two points are about 20 px apart, and the line stands at every pixel between them.
+  for (let step = 0; step <= 25; step += 1) {
+    await page.mouse.move(area.x + 100 + step, area.y + 60);
+    expect(Math.abs((await cross()) - 100 - step)).toBeLessThan(0.6);
+  }
+  await expect.poll(changes).toBeGreaterThan(5);
+  expect(Math.abs((await cross()) - 125)).toBeLessThan(0.6);
+
+  await chart.press("ArrowLeft");
   const said = await chart.getAttribute("aria-valuetext");
   await page.evaluate("push()");
   expect(await changes()).toBe(0);
   await expect(chart).toHaveAttribute("aria-valuetext", said ?? "");
   await page.mouse.move(5, 5);
-  await expect(chart).toHaveAttribute("aria-valuetext", /Requests 120$/);
+  await expect(chart.locator(".re-chart-live")).toHaveText("120");
   await expect.poll(changes).toBeGreaterThan(5);
 
   await page.evaluate("scrollTo(0, 1400)");

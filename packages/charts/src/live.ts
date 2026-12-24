@@ -141,6 +141,29 @@ export function liveChart(options: LiveOptions): Chart {
   const hasData = series.some((entry) => lastIndex(entry.values) >= 0);
   const newest = times[times.length - 1] ?? 0;
 
+  /** What a line says at a time: between two points as it is drawn, and after the last one while it holds. */
+  function valueAt(
+    of: (index: number) => number | null | undefined,
+    index: number,
+    time = times[index],
+  ) {
+    let next = index;
+    while (times[next] < time) next += 1;
+    const from = of(next - 1);
+    const to = of(next);
+    const start = times[next - 1];
+    if (time !== times[index] && isNumber(from)) {
+      if (next === times.length && time - start <= gap) return from;
+      const pause = times[next] - start;
+      if (isNumber(to) && pause <= gap)
+        return from + ((to - from) * (time - start)) / pause;
+    }
+    // Off the line only a point right under the pointer is read.
+    return Math.abs(times[index] - time) <= span / 100
+      ? (of(index) ?? null)
+      : null;
+  }
+
   function play(
     given: Moment | undefined,
     now: number,
@@ -397,15 +420,13 @@ export function liveChart(options: LiveOptions): Chart {
         );
     };
     // The value at the head and the goal stand on the axis, so a label under them steps back.
-    /** The labels under the value, which come back when it leaves for a reading. */
-    const covered: Mark[] = [];
-    const addName = (at: number, mark: Mark, opacity: number) => {
-      const free = pilled(at);
-      add(mark, Math.min(opacity, free));
-      if (free < 1 && opacity > 0.5) covered.push(mark);
-    };
-    const pilled = (at: number) =>
-      head === undefined ? 1 : (Math.abs(at - head) - 13) / 6;
+    const addName = (at: number, mark: Mark, opacity: number) =>
+      add(
+        mark,
+        head === undefined
+          ? opacity
+          : Math.min(opacity, (Math.abs(at - head) - 13) / 6),
+      );
     const away = (at: number) => (goal ? Math.abs(at - y(goal.value)) : 100);
     for (const [value, opacity] of ticks) {
       const at = y(value);
@@ -497,7 +518,7 @@ export function liveChart(options: LiveOptions): Chart {
       Math.min(times.length - 1, placeOf(times, start)),
     );
     const seen = times.slice(first, Math.max(to, first + 1));
-    const spot = (index: number) => Math.min(end, Math.max(0, x(times[index])));
+    const spot = (time: number) => Math.min(end, Math.max(0, x(time)));
     return {
       ...next,
       heads,
@@ -510,24 +531,28 @@ export function liveChart(options: LiveOptions): Chart {
         first,
         end,
         find: (at) => first + nearest(seen.map(x), at),
-        at: (index) => [spot(index), top],
-        live: (index) => [
-          ...covered,
-          hairline(spot(index), top - 4, bottom),
-          ...series.flatMap(({ values, color }, order) => {
-            const value = values[index];
-            if (value === null) return [];
-            const away = shifts[order].get(times[index]) ?? 0;
-            return [dot(spot(index), y(value + away), color)];
-          }),
-          axisPill(
-            [spot(index)],
-            [clock(times[index])],
-            0,
-            bottom,
-            width,
-            grid,
+        at: (index, time = times[index]) => [spot(time), top],
+        // From the first point or the left end to the present.
+        time: (at) =>
+          Math.min(
+            edge,
+            Math.max(start, times[0], edge - (1 - at / end) * view),
           ),
+        live: (index, time = times[index]) => [
+          ...live,
+          hairline(spot(time), top - 4, bottom),
+          ...series.flatMap(({ values, color }, order) => {
+            const value = valueAt(
+              (index) =>
+                isNumber(values[index])
+                  ? values[index] + (shifts[order].get(times[index]) ?? 0)
+                  : null,
+              index,
+              time,
+            );
+            return value === null ? [] : [dot(spot(time), y(value), color)];
+          }),
+          axisPill([spot(time)], [clock(time)], 0, bottom, width, grid),
         ],
       },
     };
@@ -543,21 +568,29 @@ export function liveChart(options: LiveOptions): Chart {
       const value = values[values.length - 1] ?? null;
       return { name, color, value: row(name, value, own).value };
     }),
-    read(index) {
-      const brief = series.map(({ name, color, values }) =>
-        row(name, values[index], own, color),
-      );
+    read(index, time = times[index]) {
+      const brief = series.map(({ name, color, values }) => {
+        const value = valueAt((at) => values[at], index, time);
+        // What is counted in whole numbers has no half between two points.
+        const isWhole = !values.some((each) => (each ?? 0) % 1);
+        return row(
+          name,
+          value !== null && isWhole ? Math.round(value) : value,
+          own,
+          color,
+        );
+      });
       const target = goal
         ? [row(goal.label ?? own.words.target, goal.value, own)]
         : [];
-      return { title: clock(times[index]), rows: [...brief, ...target], brief };
+      return { title: clock(time), rows: [...brief, ...target], brief };
     },
     play,
     time: (index) => times[index],
     seek(time) {
       const index = nearest(times, time);
-      // Two feeds of one pace are at most half a pause apart, and a little more when one is late.
-      return Math.abs(times[index] - time) <= pause * 0.75 ? index : -1;
+      // Further from every point there is no line to read.
+      return Math.abs(times[index] - time) <= gap / 2 ? index : -1;
     },
     view: [
       span,

@@ -249,6 +249,8 @@ function liveWorld(): World {
     });
   let read: number | null = null;
   let said = "";
+  /** A key, and the chart beside it that has no clock, hold the time. The mouse on the chart itself does not. */
+  let holds = false;
   const live = createChart(root, feed(), {
     group: "live",
     onRead: (index) => {
@@ -266,8 +268,6 @@ function liveWorld(): World {
     Object.defineProperty(event, "pointerType", { value: "mouse" });
     target.dispatchEvent(event);
   };
-  const isMoving = () =>
-    [...frames.values()].length > 0 && !isGone && read === null;
   return {
     steps: {
       "a value comes": () => {
@@ -291,9 +291,23 @@ function liveWorld(): World {
         isSeen = !isSeen;
         see(isSeen);
       },
-      "mouse on it": () => point("pointermove", root),
+      "mouse on it": () => {
+        holds = false;
+        point("pointermove", root);
+      },
+      "a key": () => {
+        holds = true;
+        said = "";
+        root.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+        );
+      },
       "mouse leaves": () => point("pointerleave", root),
-      "mouse on the other": () => point("pointermove", beside, 4),
+      "mouse on the other": () => {
+        holds = true;
+        said = "";
+        point("pointermove", beside, 4);
+      },
       "mouse leaves the other": () => point("pointerleave", beside),
       destroy: () => {
         isGone = true;
@@ -301,19 +315,25 @@ function liveWorld(): World {
       },
     },
     checks: {
-      "it moves in view, and holds while read, out of view or gone": () => {
-        if (frames.size > 1) return false;
-        if (isGone || read !== null || !isSeen) return frames.size === 0;
-        return paused || isMoving();
-      },
-      "a reading keeps its value whatever comes": () => {
+      "it moves in view, also under the mouse, and holds for a key, out of view or gone":
+        () => {
+          if (frames.size > 1) return false;
+          if (isGone || !isSeen || (read !== null && holds))
+            return frames.size === 0;
+          return paused || frames.size === 1;
+        },
+      "a held reading keeps its value whatever comes": () => {
         if (read === null || isGone) return true;
         const text = root.getAttribute("aria-valuetext") ?? "";
-        if (!said) said = text;
+        if (!said || !holds) said = text;
         return (
           said === text && root.getAttribute("aria-valuenow") === `${read}`
         );
       },
+      "one crosshair stands while it is read, and none after": () =>
+        isGone ||
+        root.querySelectorAll(".re-chart-cross").length ===
+          (read === null ? 0 : 1),
       "after a reading it has the newest value": () =>
         isGone ||
         paused ||
@@ -329,6 +349,7 @@ function liveWorld(): World {
         isSeen,
         isGone,
         read,
+        holds,
         frames.size,
         root.getAttribute("aria-valuetext"),
         root.innerHTML,

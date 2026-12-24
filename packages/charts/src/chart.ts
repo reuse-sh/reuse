@@ -25,11 +25,13 @@ export interface Scene {
   /** Drawn over the data while nothing is read, such as the marker of the current hour. */
   rest?: readonly Mark[];
   /** Drawn over the data while the point at index is read. */
-  live?: (index: number) => readonly Mark[];
+  live?: (index: number, time?: number) => readonly Mark[];
   /** The point under x and y, or -1. */
   find?: (x: number, y: number) => number;
   /** Where the tooltip for a point is anchored. */
-  at?: (index: number) => readonly [x: number, y: number];
+  at?: (index: number, time?: number) => readonly [x: number, y: number];
+  /** The time at x, for a chart that is read between its points as well. */
+  time?: (x: number) => number;
   /** Right edge of the plot, where values or names stand beside it. */
   end?: number;
   /** How the data quiets while a point is read: everything after it, everything else, or not at all. */
@@ -60,7 +62,8 @@ export interface Chart {
   text?: string;
   /** The name of the item a point belongs to, which lights its row in a legend. */
   name?: (index: number) => string | undefined;
-  read: (index: number) => Reading;
+  /** What a point says, or the time near it. */
+  read: (index: number, time?: number) => Reading;
   draw: (width: number, height: number, id: string) => Scene;
   /** For a chart that moves with the clock: the drawing at a time, or at once where it belongs when calm. */
   play?: (
@@ -119,15 +122,19 @@ const OWNED =
 /** A chart as the others in its group see it. */
 interface Member {
   root: Element;
-  follow: (index: number | null, time?: number) => void;
+  follow: (...read: ReadPoint) => void;
   /** What this chart adds to the tooltip of another one. */
   rows: (index: number, time?: number) => readonly ReadingRow[];
   /** Another chart of the group changed what it says. */
   refresh: () => void;
-  /** The point the group reads now, as its leader named it, and its time. */
+  /** The point the group reads now, as its leader named it, its time, and whether time stands still for it. */
   reading: () => ReadPoint;
 }
-type ReadPoint = readonly [index: number | null, time?: number];
+type ReadPoint = readonly [
+  index: number | null,
+  time?: number,
+  isHeld?: boolean,
+];
 const groups = new Map<string, Set<Member>>();
 const sizes = new WeakMap<Element, (width: number, height: number) => void>();
 let observer: ResizeObserver | undefined;
@@ -249,14 +256,18 @@ export function createChart(
   /** The height the page gives beyond the chart's own, or 0. */
   let spare = 0;
   let active: number | null = null;
+  /** The time being read, when a pointer stands between two points. */
+  let when: number | undefined;
+  /** Time stands still for a reading by key or call. Under a pointer it goes on. */
+  let isHeld = false;
   /** Whether the reading started here and not in another chart of the group. */
   let leads = false;
   let focused: string | null = null;
   let held: string | null = null;
   let frame = 0;
   let tip: HTMLDivElement | undefined;
-  /** The point the tooltip tells about now. */
-  let told: number | null = null;
+  /** What the tooltip says now. */
+  let told: string | undefined;
   /** The widest and tallest tooltip of the chart by estimate, counted when the first one opens. */
   let reserve: { wide: number; tall: number } | undefined;
   /** The side of the point the open tooltip is on: before it, after it, or not chosen yet. */
@@ -266,6 +277,8 @@ export function createChart(
   let glide: Animation | undefined;
   /** Where the mouse reads from. A key, a finger and a call read from the point itself. */
   let mouse: readonly [x: number, y: number] | null = null;
+  /** Where a mouse or a finger is on the chart, which finds its place again when the chart moves. */
+  let spot: readonly [x: number, y: number] | null = null;
   let touching: AbortController | undefined;
   let isKeyed = false;
   /** Where the keyboard reader stands, also between readings. */
@@ -296,7 +309,7 @@ export function createChart(
   }
 
   const liveMarks = () =>
-    (active === null ? scene?.rest : scene?.live?.(active)) ?? [];
+    (active === null ? scene?.rest : scene?.live?.(active, when)) ?? [];
 
   function paintLive(marks = liveMarks()) {
     if (!scene) return;
@@ -308,7 +321,7 @@ export function createChart(
     if (active !== null && scene.quiet === "after")
       root.style.setProperty(
         "--re-chart-at",
-        `${scene.at?.(active)[0] ?? 0}px`,
+        `${scene.at?.(active, when)[0] ?? 0}px`,
       );
     paintFocus();
   }
@@ -350,7 +363,9 @@ export function createChart(
       scene = next.scene;
       fit();
       paintLayers([scene.grid, scene.marks]);
-      patch(layers[2], liveMarks());
+      if (active === null || isHeld) patch(layers[2], liveMarks());
+      else if (leads && spot) aim();
+      else self.follow(...heard);
       if (scene.first !== first) describe();
     }
     roll();
@@ -364,7 +379,7 @@ export function createChart(
 
   function roll() {
     if (halt || !isSeen || !moment) return;
-    if (isDestroyed || active !== null || current.loading) return;
+    if (isDestroyed || isHeld || current.loading) return;
     if (moment.rests && drawn === current) return;
     const next = () => {
       const frame = view.requestAnimationFrame((now) => {
@@ -413,8 +428,8 @@ export function createChart(
         return;
       }
       stop();
-      // Time stands still while a point is read, also when the page gives another width.
-      play(active === null ? view.performance.now() : drawnAt);
+      // Time that stands still does so also when the page gives another width.
+      play(isHeld ? drawnAt : view.performance.now());
       paintLive();
       return;
     }
@@ -493,7 +508,7 @@ export function createChart(
     const isQuiet =
       current.play &&
       readable &&
-      active === null &&
+      !isHeld &&
       document.activeElement === root &&
       root.hasAttribute("aria-valuetext");
     for (const [name, value] of Object.entries(values)) {
@@ -532,8 +547,8 @@ export function createChart(
   }
 
   /** What the tooltip says: this chart in full, and the others of its group beside it. */
-  function tell(index: number): Reading {
-    const own = current.read(index);
+  function tell(index: number, time?: number): Reading {
+    const own = current.read(index, time);
     const members = peers ? groups.get(peers) : undefined;
     if (!members || members.size < 2) return own;
     const rows = Array.from(members)
@@ -545,7 +560,9 @@ export function createChart(
           : -1,
       )
       .flatMap((member) =>
-        member === self ? own.rows : member.rows(index, current.time?.(index)),
+        member === self
+          ? own.rows
+          : member.rows(index, time ?? current.time?.(index)),
       );
     // One color for all tells nothing apart.
     const isPlain =
@@ -579,8 +596,7 @@ export function createChart(
     };
   }
 
-  function fillTip(tip: HTMLElement, index: number) {
-    const { title, rows } = tell(index);
+  function fillTip(tip: HTMLElement, { title, rows }: Reading) {
     const heading = document.createElement("p");
     heading.textContent = title;
     tip.replaceChildren(
@@ -618,16 +634,18 @@ export function createChart(
       tip.setAttribute("popover", "manual");
       root.append(tip);
       if (tip.isConnected) tip.showPopover?.();
-      told = null;
+      told = undefined;
       stood = null;
       side = 0;
+      if (current.play) reserve = undefined;
     }
     reserve ??= measureTips();
-    if (told !== index) {
-      fillTip(tip, index);
+    const reading = tell(index, when);
+    if (told !== spoken(reading)) {
+      fillTip(tip, reading);
       // One width for every point, so the text does not shift while the pointer moves.
       tip.style.minWidth = `${Math.min(reserve.wide, Math.max(0, edge - 8))}px`;
-      told = index;
+      told = spoken(reading);
     }
     const seen = tip.getBoundingClientRect();
     const own = { width: tip.offsetWidth, height: tip.offsetHeight };
@@ -639,7 +657,7 @@ export function createChart(
     const { wide } = reserve;
     const tall = Math.max(own.height, reserve.tall);
     const scale = box.width / width || 1;
-    const [x, y] = scene.at(index);
+    const [x, y] = scene.at(index, when);
     const isAlong = scene.quiet === "after" || scene.row === undefined;
     // A chart without an axis is a strip, such as a sparkline, and its number stands above it.
     const isLow = box.height < 60 || (isAlong && scene.end === undefined);
@@ -653,7 +671,10 @@ export function createChart(
         ? Math.min(last, mouse[0])
         : mouse[0];
     // The pointer stands up to half a step away from its point, which stays free as well.
-    const beside = current.count > 1 ? scene.at(index ? index - 1 : 1)[0] : x;
+    const beside =
+      current.count > 1 && when === undefined
+        ? scene.at(index ? index - 1 : 1)[0]
+        : x;
     const reach = 14 + Math.min(40, (Math.abs(x - beside) * scale) / 2);
     const gap = mouse ? reach : 14;
     const before = side;
@@ -709,7 +730,7 @@ export function createChart(
   }
 
   /** Reads a point here only, without telling the group. */
-  function show(index: number | null, withTip: boolean) {
+  function show(index: number | null, withTip: boolean, time?: number) {
     const next =
       index === null ||
       current.loading ||
@@ -717,7 +738,11 @@ export function createChart(
       index >= current.count
         ? null
         : index;
-    if (next === null) hideTip();
+    when = time;
+    if (next === null) {
+      isHeld = false;
+      hideTip();
+    }
     if (next !== active) {
       active = next;
       paintLive();
@@ -725,12 +750,11 @@ export function createChart(
       options.onRead?.(active);
       // The listener may have read another point or destroyed the chart.
       if (active !== next) return;
-    }
-    if (next !== null) {
-      stop();
-      if (withTip) showTip(next);
-      else hideTip();
-    } else if (waiting) {
+    } else if (next !== null && current.play) paintLive();
+    if (next !== null && withTip) showTip(next);
+    else hideTip();
+    if (isHeld) stop();
+    else if (waiting) {
       const chart = waiting;
       waiting = undefined;
       update(chart);
@@ -739,18 +763,27 @@ export function createChart(
 
   const peers = options.group;
   /** The point here that another chart of the group means. */
-  const mate = (index: number, time?: number) =>
-    time === undefined || !current.seek ? index : current.seek(time);
+  const mate = (index: number, time?: number) => {
+    if (time === undefined || !current.seek) return index;
+    // The data that waits for the end of a held reading may know this time already.
+    if (waiting && time > (current.time?.(current.count - 1) ?? time))
+      return -1;
+    const own = current.seek(time);
+    // A point just out of view still holds the line that comes into it.
+    return own >= 0 && own + 1 === scene?.first ? own + 1 : own;
+  };
   let heard: ReadPoint = [null];
   const self: Member = {
     root,
-    follow(index, time) {
+    follow(index, time, held = false) {
       if (isDestroyed) return;
-      heard = [index, time];
+      heard = [index, time, held];
       leads = false;
       if (index !== null) catchUp();
-      const follow = () =>
-        show(index === null ? null : mate(index, time), false);
+      const follow = () => {
+        isHeld = held;
+        show(index === null ? null : mate(index, time), false, time);
+      };
       follow();
       // Without the point the reading ends, and data that waited for that may hold it.
       if (active === null) follow();
@@ -759,7 +792,7 @@ export function createChart(
       const index = mate(given, time);
       if (!scene || current.loading || index < (scene.first ?? 0)) return [];
       if (index >= current.count) return [];
-      const { brief, rows } = current.read(index);
+      const { brief, rows } = current.read(index, time);
       return brief ?? rows;
     },
     refresh: retell,
@@ -783,8 +816,9 @@ export function createChart(
 
   /** Says the open tooltip again, after this chart or another of its group changed. */
   function retell() {
-    told = null;
-    reserve = undefined;
+    told = undefined;
+    // The tooltip of a moving chart is told again at every value, and would change its width each time.
+    if (!current.play) reserve = undefined;
     if (tip && active !== null) showTip(active);
   }
 
@@ -792,16 +826,25 @@ export function createChart(
     for (const peer of others()) peer.refresh();
   }
 
-  function set(index: number | null, keyed = false) {
+  function set(index: number | null, keyed = false, time?: number) {
     catchUp();
     isKeyed = keyed && index !== null;
-    if (keyed) mouse = null;
+    if (keyed) mouse = spot = null;
+    isHeld = !spot || !current.play || reduced.matches;
     leads = true;
     if (keyed) place = index;
-    show(index, true);
+    show(index, true, time);
     leads = active !== null;
-    heard = [active, current.time?.(active ?? -1)];
+    heard = [active, when ?? current.time?.(active ?? -1), isHeld];
     for (const peer of others()) peer.follow(...heard);
+  }
+
+  /** Reads what is under the pointer. */
+  function aim() {
+    if (!scene?.find || !spot) return;
+    const index = scene.find(...spot);
+    if (index < 0) drop();
+    else set(index, false, scene.time?.(spot[0]));
   }
 
   function end() {
@@ -827,10 +870,10 @@ export function createChart(
     if (!scene?.find || current.loading) return;
     const box = root.getBoundingClientRect();
     const scale = box.width / width || 1;
-    const index = scene.find(
+    spot = [
       (event.clientX - box.left) / scale,
       (event.clientY - box.top) / scale,
-    );
+    ];
     if (event.pointerType !== "mouse" && !touching) {
       touching = new AbortController();
       document.addEventListener(
@@ -843,8 +886,7 @@ export function createChart(
     }
     mouse =
       event.pointerType === "mouse" ? [event.clientX, event.clientY] : null;
-    if (index < 0) drop();
-    else set(index);
+    aim();
   }
 
   const on = <Type extends keyof HTMLElementEventMap>(
@@ -982,9 +1024,9 @@ export function createChart(
   function update(next: Chart) {
     if (isDestroyed) return;
     waiting = undefined;
-    // Points of a live chart leave at one end and come at the other, so while one is read all stay.
+    // Points of a live chart leave at one end and come at the other, so while one is held all stay.
     if (current.play && next.play && !next.loading)
-      if (active !== null) {
+      if (isHeld) {
         waiting = next;
         return;
       } else place = null;
@@ -1011,7 +1053,7 @@ export function createChart(
     update,
     read(index) {
       if (isDestroyed) return;
-      mouse = null;
+      mouse = spot = null;
       if (index === null) drop();
       else set(index);
     },

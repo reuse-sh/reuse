@@ -17,7 +17,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **Never invent a value.** A missing value is a gap, never a zero. A part too small to see is drawn as a dot, and a goal looks met only when it is met.
 - **Keep the place without data.** An empty chart keeps its height and axis and says there is no data. A loading chart keeps its last drawing, dimmed.
 - **Travel to new values.** New data moves the marks from where they are in 320 ms, also from the middle of an earlier move. With reduced motion it swaps at once.
-- **Move only while it is watched.** A live chart draws no frame off screen, in a hidden tab, when paused or while it is read. New values wait for the reading to end. With reduced motion it steps once a second.
+- **Move only while it is watched.** A live chart draws no frame off screen, in a hidden tab or when paused. Under a pointer it goes on, and a key holds it still. With reduced motion it steps once a second.
 - **Read a page together.** Charts that share a group show the same point at once, and one tooltip lists the values of all of them.
 - **Follow the page.** Fonts come from the page. Colors are CSS variables with a light and a dark set, and system colors take over in high contrast.
 - **Restore the markup.** Destroy ends the reading, removes the drawing and listeners, and gives the element back the content and attributes it had.

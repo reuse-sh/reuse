@@ -1421,7 +1421,7 @@ export const libraries: Library[] = [
       ],
       [
         "Move only while it is watched",
-        "A live chart draws no frame off screen, in a hidden tab, when paused or while it is read. New values wait for the reading to end. With reduced motion it steps once a second.",
+        "A live chart draws no frame off screen, in a hidden tab or when paused. Under a pointer it goes on, and a key holds it still. With reduced motion it steps once a second.",
         "packages/charts/src/chart.test.ts",
       ],
       [
