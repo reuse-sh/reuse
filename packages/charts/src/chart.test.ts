@@ -978,6 +978,28 @@ describe("a chart that moves with the clock", () => {
     for (const chart of [a, b, c]) chart.destroy();
   });
 
+  it("gives a point its own color when it says the same as the one before", () => {
+    const root = host();
+    const chart = createChart(
+      root,
+      lineChart({
+        label: "Time",
+        labels: ["14:03", "14:03"],
+        values: [99.6, 100.4],
+        goal: { value: 100, split: true },
+        format: (value) => `${Math.round(value)} ms`,
+      }),
+    );
+    resize(300);
+    const swatch = () => tip(root)?.querySelector("i")?.style.background;
+    move(root, 0);
+    const first = swatch();
+    move(root, 299);
+    expect(first).toBeTruthy();
+    expect(swatch()).not.toBe(first);
+    chart.destroy();
+  });
+
   it("follows its group to a point that came while it was read", () => {
     const feed = (label: string, ...times: number[]) =>
       liveChart({ label, times, values: times, seconds: 30 });
@@ -1164,6 +1186,57 @@ describe("a chart that moves with the clock", () => {
     }
     expect([...said].sort()).toEqual(["5", "No data"]);
     chart.destroy();
+  });
+
+  it("keeps the mouse on the line when the feed is cut or the chart is moved, and off an empty plot", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 2, 3, 4, 5]));
+    resize(300);
+    move(root, 250);
+    chart.update(
+      liveChart({
+        label: "Requests",
+        times: [3, 4, 5].map((index) => 1_800_000_000_000 + index * 1000),
+        values: [4, 5, 6],
+        seconds: 10,
+      }),
+    );
+    expect(tip(root)).not.toBeNull();
+    expect(cross(root)).toBeCloseTo(250, 0);
+    vi.mocked(root.getBoundingClientRect).mockReturnValue(
+      new DOMRect(50, 0, 300, 160),
+    );
+    run(100);
+    expect(cross(root)).toBeCloseTo(200, 0);
+    move(root, 100);
+    expect(cross(root)).toBeCloseTo(50, 0);
+    expect(tip(root)?.textContent).toContain("No data");
+    chart.destroy();
+  });
+
+  it("marks a chart of the group once its value has come", () => {
+    const feed = (label: string, count: number, more = {}) =>
+      liveChart({
+        label,
+        times: Array.from({ length: count }, (_, index) => index * 1000),
+        values: Array.from({ length: count }, (_, index) => index),
+        seconds: 30,
+        gap: 1,
+        ...more,
+      });
+    const [one, two] = [host(), host()];
+    const a = createChart(one, feed("A", 10, { paused: true }), {
+      group: "slow",
+    });
+    const b = createChart(two, feed("B", 5), { group: "slow" });
+    resize(300);
+    move(one, 270);
+    expect(two.querySelector(".re-chart-cross")).toBeNull();
+    b.update(feed("B", 10));
+    run(100);
+    expect(two.querySelector(".re-chart-cross")).not.toBeNull();
+    a.destroy();
+    b.destroy();
   });
 
   it("stands still again for a key, and for reduced motion", () => {

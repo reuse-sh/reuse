@@ -277,7 +277,7 @@ export function createChart(
   let glide: Animation | undefined;
   /** Where the mouse reads from. A key, a finger and a call read from the point itself. */
   let mouse: readonly [x: number, y: number] | null = null;
-  /** Where a mouse or a finger is on the chart, which finds its place again when the chart moves. */
+  /** Where a mouse or a finger is in the window, which finds its place again when the chart moves. */
   let spot: readonly [x: number, y: number] | null = null;
   let touching: AbortController | undefined;
   let isKeyed = false;
@@ -363,9 +363,11 @@ export function createChart(
       scene = next.scene;
       fit();
       paintLayers([scene.grid, scene.marks]);
+      // Also when this chart had no point there until now.
+      if (isSeen && heard[0] !== null && !isHeld)
+        if (leads && spot) aim();
+        else self.follow(...heard);
       if (active === null || isHeld) patch(layers[2], liveMarks());
-      else if (leads && spot) aim();
-      else self.follow(...heard);
       if (scene.first !== first) describe();
     }
     roll();
@@ -641,11 +643,12 @@ export function createChart(
     }
     reserve ??= measureTips();
     const reading = tell(index, when);
-    if (told !== spoken(reading)) {
+    const text = JSON.stringify(reading);
+    if (told !== text) {
       fillTip(tip, reading);
       // One width for every point, so the text does not shift while the pointer moves.
       tip.style.minWidth = `${Math.min(reserve.wide, Math.max(0, edge - 8))}px`;
-      told = spoken(reading);
+      told = text;
     }
     const seen = tip.getBoundingClientRect();
     const own = { width: tip.offsetWidth, height: tip.offsetHeight };
@@ -833,6 +836,8 @@ export function createChart(
     isHeld = !spot || !current.play || reduced.matches;
     leads = true;
     if (keyed) place = index;
+    // The chart may move on inside show, and must not take up the reading that ends here.
+    if (index === null) heard = [null];
     show(index, true, time);
     leads = active !== null;
     heard = [active, when ?? current.time?.(active ?? -1), isHeld];
@@ -842,9 +847,12 @@ export function createChart(
   /** Reads what is under the pointer. */
   function aim() {
     if (!scene?.find || !spot) return;
-    const index = scene.find(...spot);
+    const box = root.getBoundingClientRect();
+    const scale = box.width / width || 1;
+    const x = (spot[0] - box.left) / scale;
+    const index = scene.find(x, (spot[1] - box.top) / scale);
     if (index < 0) drop();
-    else set(index, false, scene.time?.(spot[0]));
+    else set(index, false, scene.time?.(x));
   }
 
   function end() {
@@ -868,12 +876,6 @@ export function createChart(
   function point(event: PointerEvent) {
     catchUp();
     if (!scene?.find || current.loading) return;
-    const box = root.getBoundingClientRect();
-    const scale = box.width / width || 1;
-    spot = [
-      (event.clientX - box.left) / scale,
-      (event.clientY - box.top) / scale,
-    ];
     if (event.pointerType !== "mouse" && !touching) {
       touching = new AbortController();
       document.addEventListener(
@@ -884,8 +886,8 @@ export function createChart(
         { signal: touching.signal, capture: true },
       );
     }
-    mouse =
-      event.pointerType === "mouse" ? [event.clientX, event.clientY] : null;
+    spot = [event.clientX, event.clientY];
+    mouse = event.pointerType === "mouse" ? spot : null;
     aim();
   }
 
@@ -1029,7 +1031,12 @@ export function createChart(
       if (isHeld) {
         waiting = next;
         return;
-      } else place = null;
+      } else {
+        place = null;
+        // The pointer finds its point again among those that are left.
+        if (active !== null)
+          active = Math.min(active, Math.max(0, next.count - 1));
+      }
     next = next.after?.(current) ?? next;
     const before = chartHeight(current, width || guess);
     const own = chartHeight(next, width || guess);

@@ -140,6 +140,10 @@ export function liveChart(options: LiveOptions): Chart {
   const isFilled = (options.fill ?? true) && !options.fit && Boolean(single);
   const hasData = series.some((entry) => lastIndex(entry.values) >= 0);
   const newest = times[times.length - 1] ?? 0;
+  /** By series, whether it is counted in whole numbers, which have no half between two points. */
+  const whole = series.map(
+    ({ values }) => !values.some((value) => (value ?? 0) % 1),
+  );
 
   /** What a line says at a time: between two points as it is drawn, and after the last one while it holds. */
   function valueAt(
@@ -532,12 +536,8 @@ export function liveChart(options: LiveOptions): Chart {
         end,
         find: (at) => first + nearest(seen.map(x), at),
         at: (index, time = times[index]) => [spot(time), top],
-        // From the first point or the left end to the present.
         time: (at) =>
-          Math.min(
-            edge,
-            Math.max(start, times[0], edge - (1 - at / end) * view),
-          ),
+          Math.min(edge, Math.max(start, edge - (1 - at / end) * view)),
         live: (index, time = times[index]) => [
           ...live,
           hairline(spot(time), top - 4, bottom),
@@ -569,13 +569,11 @@ export function liveChart(options: LiveOptions): Chart {
       return { name, color, value: row(name, value, own).value };
     }),
     read(index, time = times[index]) {
-      const brief = series.map(({ name, color, values }) => {
+      const brief = series.map(({ name, color, values }, order) => {
         const value = valueAt((at) => values[at], index, time);
-        // What is counted in whole numbers has no half between two points.
-        const isWhole = !values.some((each) => (each ?? 0) % 1);
         return row(
           name,
-          value !== null && isWhole ? Math.round(value) : value,
+          value !== null && whole[order] ? Math.round(value) : value,
           own,
           color,
         );
