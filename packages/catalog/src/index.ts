@@ -1,5 +1,6 @@
 import type { UsagePlatform } from "./usage-types.js";
 
+export { type ChartChoice, chartChoices } from "./chart-choices.js";
 export { type GestureRow, lightboxGestures } from "./gestures.js";
 export { lightboxShareSlot } from "./share.js";
 /** A name and its explanation: an API entry or a principle. */
@@ -72,6 +73,8 @@ const avatarsDescription =
   "Photos and initials with badges and groups, cut out cleanly on any background.";
 const justifiedDescription =
   "Rows of pictures that keep their proportions and fill the width edge to edge.";
+const chartsDescription =
+  "Clean charts for cards, tables and dashboards, each with one clear job and one shared look.";
 const stageDescription =
   "A scripted cursor that plays your real components in a live, looping product demo.";
 const masonryDescription =
@@ -1364,6 +1367,292 @@ export const libraries: Library[] = [
         path: "api",
         title: "API",
         lead: "The module exports easingGradient and easingStops for gradients, and createFadeEdge for scrollers.",
+      },
+    ],
+  },
+  {
+    slug: "charts",
+    name: "Charts",
+    description: chartsDescription,
+    packageName: "@reuse-sh/charts",
+    principles: [
+      [
+        "Give each chart one job",
+        "Every chart answers one question, such as where a value is heading or what a total is made of. The guide names the question first and the chart second, and says when to pick another.",
+      ],
+      [
+        "Draw one family",
+        "One line, one bar, one dotted grid and one palette run through every chart, so any two can sit side by side. Color marks what the reader should tell apart, and grey carries the rest.",
+      ],
+      [
+        "Draw at the real size",
+        "A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, and long names end in an ellipsis.",
+        "packages/charts/src/charts.test.ts",
+      ],
+      [
+        "Read the nearest point",
+        "The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back. The tooltip keeps up with the pointer, holds one width and changes sides only when it runs out of room.",
+        "tests/browser/charts.spec.ts",
+      ],
+      [
+        "Read the same by key and touch",
+        "Each chart is one tab stop. Arrows move by a point, Page Up and Page Down by a tenth, Home and End to the ends, and Escape stops reading. A tap reads a point, and a vertical swipe scrolls the page.",
+        "tests/browser/charts.spec.ts",
+      ],
+      [
+        "Say what it shows",
+        "A screen reader hears the chart's label, then the name and values of each point as it moves. A chart with no points to read, such as a score, says its value.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Never invent a value",
+        "A missing value is a gap, never a zero. A part too small to see is drawn as a dot, and a goal looks met only when it is met.",
+        "packages/charts/src/charts.test.ts",
+      ],
+      [
+        "Keep the place without data",
+        "An empty chart keeps its height and axis and says there is no data. A loading chart keeps its last drawing, dimmed.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Travel to new values",
+        "New data moves the marks from where they are in 320 ms, also from the middle of an earlier move. With reduced motion it swaps at once.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Move only while it is watched",
+        "A live chart draws no frame off screen, in a hidden tab or when paused. Under a pointer it goes on, and a key holds it still. With reduced motion it steps once a second.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Read a page together",
+        "Charts that share a group show the same point at once, and one tooltip lists the values of all of them.",
+        "packages/charts/src/chart.test.ts",
+      ],
+      [
+        "Follow the page",
+        "Fonts come from the page. Colors are CSS variables with a light and a dark set, and system colors take over in high contrast.",
+      ],
+      [
+        "Restore the markup",
+        "Destroy ends the reading, removes the drawing and listeners, and gives the element back the content and attributes it had.",
+        "packages/charts/src/chart.test.ts",
+      ],
+    ],
+    api: [
+      [
+        "createChart(root, chart, { group?, legend?, onRead?, id? })",
+        "Draws a chart into root and keeps it at the root's size. group links charts that read the same point, legend is a list to fill, and onRead receives the index being read or null.",
+      ],
+      [
+        "update(chart), read(index), focus(name), destroy()",
+        "Draw new data in place, read a point from code, light one series or part by name, or remove the chart. Null ends a reading or a focus.",
+      ],
+      [
+        "lineChart({ label, labels, values | series, fill?, step?, fit?, now?, range?, band?, goal?, events?, peak?, previous? })",
+        "A value over time. now turns what follows into a forecast, range draws its likely spread, and goal with split colors the line above and below it. fit starts the axis at the data instead of zero, and previous draws the period before.",
+      ],
+      [
+        "liveChart({ label, times, values | series, seconds?, gap?, fill?, fit?, goal?, paused?, clock? })",
+        "A value as it happens. times holds the milliseconds of each point, seconds is how much of them is in view, and gap is the silence in seconds that breaks the line, five usual pauses by default. Hand over a new chart for every value.",
+      ],
+      [
+        "barChart({ label, labels, values | series, form?, highlight?, goal?, track?, unit? })",
+        "Amounts by day, week or category. Several series stack. form is bar, pin, stroke or dot, and highlight names the bar in full color.",
+      ],
+      [
+        "areaChart({ label, labels, series, limit?, forecast? })",
+        "A total over time and its parts, with a limit and where the total is heading.",
+      ],
+      [
+        "rangeChart({ label, labels, ranges }), rankChart({ label, labels, series })",
+        "The lowest and highest value of each interval, and who leads period by period.",
+      ],
+      [
+        "flowChart, shareChart, donutChart({ label, items })",
+        'What a total is made of: branches with names, one line, or a ring with the total inside. shareChart takes whole for a quota and form: "tick".',
+      ],
+      [
+        "goalChart({ label, items }), compareChart({ label, items, max? })",
+        "Several goals that fill step by step, and rows compared by length, each with an optional mark.",
+      ],
+      [
+        "gaugeChart({ label, value, max?, note? }), zoneChart({ label, value, zones, from? })",
+        "One score on a dial, and where one value lands between good and bad.",
+      ],
+      [
+        "calendarChart({ label, from, values, form?, weekStart? }), statusChart({ label, labels, states })",
+        "Which days were busy, and whether a service held up.",
+      ],
+      [
+        "funnelChart({ label, steps, form? })",
+        "How many people reach each step. form is river for a wide card or stairs for long names.",
+      ],
+      [
+        "scatterChart, swarmChart, radarChart",
+        "Two values per item, every value in a group, and a profile over five to eight measures.",
+      ],
+      [
+        "sparkline({ label, values, labels?, form?, edge? })",
+        "A trend the size of a word, as a line, bars or cells. edge runs the line to both sides, for the bottom of a card.",
+      ],
+      [
+        "height, format, axis, color, empty, loading, words",
+        "Options every chart takes: its height in pixels, how values read in the tooltip and on the axis, its color, the text without data, the loading state, and its words to translate.",
+      ],
+      [
+        "renderChart(chart, { width?, id? }), renderLegend(items)",
+        "The drawing or the legend rows as an HTML string, for a server or an email.",
+      ],
+      [
+        "Chart",
+        "The React component around the same controller. It takes a chart, group, onRead and focus, and legend as inline or rows. width tells the server how wide the page will draw it.",
+      ],
+      [
+        "ChartCard, ChartGroup, ChartLegend",
+        "The React card with a title, one number and its change, laid out as stack, side or edge, several cards on one surface, and rows of names, values and changes. Each is plain markup with re-chart classes on other stacks.",
+      ],
+      [
+        "--re-chart-*",
+        'Colors as CSS variables: blue, amber, teal, violet, pink, green, orange, red, accent, quiet, surface, ink, muted, track and edge. data-re-theme="dark" on an ancestor sets the dark ones.',
+      ],
+    ],
+    notes: [
+      "Start from the question the reader has, then pick the chart from the Choosing a chart guide.",
+      "Create the chart data outside the render function or in useMemo, so a parent that renders often does not redraw it.",
+      "Put the answer in the card's number and keep the card to a title, that number and the chart. Add a note only when it says what neither shows.",
+      "Give a series a color by what it means and keep it across charts. Use quiet for context and for what is left over.",
+      "Set --re-chart-surface to the color behind the chart when it is not on a ChartCard, because pale tints are mixed with it.",
+      "Pass null for a missing value and 0 only for a real zero.",
+      "Keep the last few hundred points of a live feed and drop the rest. Beside a live chart put a pause button, because it moves on its own.",
+      "Do not put more than four lines or six parts in one chart. Group the rest into one quiet series.",
+    ],
+    pages: [
+      { path: "", title: "Overview", lead: chartsDescription },
+      {
+        path: "getting-started",
+        title: "Getting started",
+        lead: "Install the package, import the stylesheet once, then describe the chart and give it an element.",
+      },
+      {
+        title: "Guides",
+        pages: [
+          {
+            path: "guides/choosing",
+            title: "Choosing a chart",
+            lead: "Start from the question your reader has. Each row names the chart that answers it and when another one does it better.",
+          },
+          {
+            path: "guides/themes",
+            title: "Colors and themes",
+            lead: "The colors are CSS variables. Switch the set with one attribute, or give a part of the page its own.",
+          },
+        ],
+      },
+      {
+        title: "Cards",
+        pages: [
+          {
+            path: "examples/number-cards",
+            title: "Number cards",
+            lead: "One number, what it means, and the chart behind it. In a narrow place the chart moves under the number.",
+            build: "cards with one number and the chart behind it",
+          },
+          {
+            path: "examples/detailed-cards",
+            title: "Detailed cards",
+            lead: "Cards that carry more than a number: a range with its extremes, a line with its sources, a sentence with its breakdown.",
+            build: "cards that combine a figure, a chart and rows",
+          },
+          {
+            path: "examples/usage",
+            title: "Usage dashboard",
+            lead: "Linked trends on top, spending below by day or as a running total against a limit. Reading one trend reads them all.",
+            build: "a usage page with linked trends and spending by workload",
+          },
+          {
+            path: "examples/dashboard",
+            title: "Dashboard with filters",
+            lead: "A period, a comparison and two filters drive every number on the page. Pick a measure to draw it, or a row to filter by it.",
+            build: "a dashboard with a period, a comparison and filters",
+          },
+          {
+            path: "examples/table",
+            title: "Charts in a table",
+            lead: "Trends the size of a word. A line for direction, bars for amounts and cells for how busy each day was.",
+            build: "a table with a small trend in each row",
+          },
+        ],
+      },
+      {
+        title: "Charts",
+        pages: [
+          {
+            path: "examples/trends",
+            title: "Trends",
+            lead: "How a value changes over time, from thirty days of one number to five articles trading places.",
+            build: "charts of how values change over time",
+          },
+          {
+            path: "examples/live",
+            title: "Live",
+            lead: "A line that moves with the clock while values keep coming. Point at it and it holds still until you leave.",
+            build: "a chart that moves as values come in",
+          },
+          {
+            path: "examples/forecasts",
+            title: "Forecasts and limits",
+            lead: "Where a value is heading, whether it meets its goal, and when it crosses a limit.",
+            build: "a chart with a forecast, a goal or a limit",
+          },
+          {
+            path: "examples/stacks",
+            title: "Parts over time",
+            lead: "A total that changes together with the parts it is made of.",
+            build: "a chart of a total and its parts over time",
+          },
+          {
+            path: "examples/breakdown",
+            title: "Breakdown",
+            lead: "What one total is made of, and where it goes.",
+            build: "a chart of what a total is made of",
+          },
+          {
+            path: "examples/goals",
+            title: "Goals and scores",
+            lead: "How far along something is, how much of a limit is left, and whether a value is good.",
+            build: "goals, quotas and scores",
+          },
+          {
+            path: "examples/calendar",
+            title: "Calendar and status",
+            lead: "What happened on which day, over weeks and months.",
+            build: "an activity calendar or a status history",
+          },
+          {
+            path: "examples/funnel",
+            title: "Funnel",
+            lead: "How many people reach each step, and where they leave.",
+            build: "a funnel from first visit to payment",
+          },
+          {
+            path: "examples/spread",
+            title: "Spread and profile",
+            lead: "Many items at once: whether two values move together, how far they spread, and what shape they make.",
+            build: "a chart that compares many items",
+          },
+          {
+            path: "examples/states",
+            title: "Empty, loading and gaps",
+            lead: "What a chart shows before it has data, while it waits, and when a day is missing.",
+            build: "charts with empty and loading states",
+          },
+        ],
+      },
+      {
+        path: "api",
+        title: "API",
+        lead: "Each function describes one chart. createChart draws it in any page, and the React package adds Chart and the cards.",
       },
     ],
   },

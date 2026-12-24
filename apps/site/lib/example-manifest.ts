@@ -12,5 +12,6 @@ export function recipeId(slug: string, path: string) {
     return "annotations-data-format";
   if (slug === "easing-gradients" && path === "guides/easing-curves")
     return "gradients-easing-curves";
+  if (slug === "charts" && path === "guides/themes") return "charts-themes";
   return null;
 }

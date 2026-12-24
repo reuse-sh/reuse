@@ -1,0 +1,673 @@
+:root {
+  --re-chart-blue: #397be9;
+  --re-chart-amber: #c98600;
+  --re-chart-teal: #079a94;
+  --re-chart-violet: #7449c4;
+  --re-chart-pink: #df5795;
+  --re-chart-green: #259f56;
+  --re-chart-orange: #e66e20;
+  --re-chart-red: #db423c;
+  --re-chart-surface: #ffffff;
+  --re-chart-ink: #1a1a1b;
+  --re-chart-muted: #6b6b6e;
+  --re-chart-quiet: #8f8f8c;
+  --re-chart-rest: #b8b8b4;
+  --re-chart-track: #ececea;
+  --re-chart-edge: #e8e8e5;
+  --re-chart-line: #dcdcd9;
+  --re-chart-grid: #cfcfcb;
+  --re-chart-cross: #a9a9a6;
+  --re-chart-good: #0f7a3f;
+  --re-chart-bad: #c23527;
+  --re-chart-tip: #232325;
+}
+[data-re-theme="dark"] {
+  --re-chart-blue: #659dfb;
+  --re-chart-amber: #f1ba4b;
+  --re-chart-teal: #55d1ca;
+  --re-chart-violet: #c4b0fb;
+  --re-chart-pink: #f589b6;
+  --re-chart-green: #62d286;
+  --re-chart-orange: #fe9652;
+  --re-chart-red: #f5746d;
+  --re-chart-surface: #1b1b1c;
+  --re-chart-ink: #f3f3f4;
+  --re-chart-muted: #9c9ca1;
+  --re-chart-quiet: #77777d;
+  --re-chart-rest: #4b4b50;
+  --re-chart-track: #2b2b2e;
+  --re-chart-edge: #2c2c2f;
+  --re-chart-line: #3a3a3d;
+  --re-chart-grid: #46464a;
+  --re-chart-cross: #6a6a70;
+  --re-chart-good: #6ed893;
+  --re-chart-bad: #ff8d80;
+  --re-chart-tip: #333336;
+}
+
+/* The plot */
+
+.re-chart {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--re-chart-height, 160px);
+  border-radius: 4px;
+  color: var(--re-chart-ink);
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A table scrolls sideways, also when the finger lands on a chart in it. */
+:is(td, th) .re-chart {
+  touch-action: auto;
+}
+/* A chart lower than a fingertip is still easy to hit. */
+.re-chart::before {
+  position: absolute;
+  inset: min(0px, (var(--re-chart-height, 160px) - 24px) / 2) 0;
+  content: "";
+}
+.re-chart:focus-visible {
+  outline: 2px solid var(--re-chart-blue);
+  outline-offset: 4px;
+}
+.re-chart-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  direction: ltr;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Browsers cut a masked drawing at its box, so the box reaches past the dots on both edges. */
+.re-chart-marks {
+  box-sizing: content-box;
+  margin-inline: -8px;
+  padding-inline: 8px;
+}
+.re-chart > .re-chart-message {
+  position: absolute;
+  inset: 0 0 26px;
+  display: grid;
+  place-content: center;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+  padding: 2px 10px;
+  background: var(--re-chart-surface);
+  color: var(--re-chart-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
+}
+.re-chart > .re-chart-message[data-center] {
+  inset: 0;
+}
+.re-chart > .re-chart-message[hidden] {
+  display: none;
+}
+
+.re-chart-text {
+  fill: var(--re-chart-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.re-chart-text-strong {
+  fill: var(--re-chart-ink);
+}
+.re-chart-text-pill {
+  fill: var(--re-chart-surface);
+}
+.re-chart-text-value {
+  fill: var(--re-chart-ink);
+  font-size: 12.5px;
+}
+.re-chart-text-title {
+  fill: var(--re-chart-ink);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.re-chart-text-hero {
+  fill: var(--re-chart-ink);
+  font-size: 42px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+/* Text on the data keeps a clear edge. The pill has its own ground. */
+.re-chart-live .re-chart-text:not(.re-chart-text-pill) {
+  paint-order: stroke;
+  stroke: var(--re-chart-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.re-chart-grid-line,
+.re-chart-web,
+.re-chart-base,
+.re-chart-goal,
+.re-chart-limit,
+.re-chart-cross,
+.re-chart-divide {
+  fill: none;
+  stroke: var(--re-chart-grid);
+}
+.re-chart-grid-line {
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+.re-chart-base,
+.re-chart-web {
+  stroke: var(--re-chart-line);
+}
+.re-chart-divide {
+  stroke: var(--re-chart-edge);
+}
+.re-chart-goal {
+  stroke: var(--re-chart-muted);
+  stroke-dasharray: 3 3;
+}
+.re-chart-limit {
+  stroke: var(--re-chart-muted);
+}
+.re-chart-cross {
+  stroke: var(--re-chart-cross);
+}
+.re-chart-dot {
+  stroke: var(--re-chart-surface);
+  stroke-width: 2;
+}
+.re-chart-dot-thin {
+  stroke: var(--re-chart-surface);
+  stroke-width: 1.5;
+}
+.re-chart-pill {
+  fill: var(--re-chart-ink);
+}
+/* The last value of a feed that went silent. */
+.re-chart-pill-quiet {
+  fill: var(--re-chart-muted);
+}
+.re-chart-ahead {
+  stroke-dasharray: 1 4;
+}
+.re-chart-dash {
+  stroke-dasharray: 3 3;
+}
+.re-chart-dots {
+  fill: none;
+  stroke: var(--re-chart-track);
+  stroke-linecap: round;
+}
+.re-chart-ring,
+.re-chart-picked {
+  stroke: var(--re-chart-ink);
+  stroke-width: 1.5;
+}
+.re-chart-ring {
+  fill: none;
+}
+.re-chart-column {
+  fill: var(--re-chart-ink);
+  fill-opacity: 0.045;
+}
+
+/* Reading quiets the data around the point */
+
+.re-chart-marks,
+.re-chart-marks [data-name] {
+  transition: opacity 0.12s;
+}
+.re-chart[data-quiet="others"] .re-chart-marks {
+  opacity: 0.35;
+}
+.re-chart[data-quiet="after"] .re-chart-marks {
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(var(--re-chart-at) + 8px),
+    rgb(0 0 0 / 0.35) calc(var(--re-chart-at) + 8px)
+  );
+}
+.re-chart[data-focus] .re-chart-marks [data-name]:not([data-lit]) {
+  opacity: 0.2;
+}
+.re-chart[data-loading] .re-chart-layer {
+  opacity: 0.4;
+  animation: re-chart-wait 1.6s ease-in-out infinite alternate;
+}
+@keyframes re-chart-wait {
+  to {
+    opacity: 0.18;
+  }
+}
+
+/* The tooltip */
+
+.re-chart-tip {
+  /* A swatch in the ink of the page would vanish on the dark ground. */
+  --re-chart-ink: #f5f5f5;
+  position: fixed;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 124px;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 10px;
+  overflow: visible;
+  background: var(--re-chart-tip);
+  color: #f5f5f5;
+  font-size: 12.5px;
+  line-height: 19px;
+  text-align: start;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+.re-chart-tip p {
+  margin: 0;
+  color: #b9b9bd;
+}
+.re-chart-tip div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.re-chart-tip i {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+}
+/* Long names keep the tooltip short enough for a phone. */
+.re-chart-tip span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.re-chart-tip b {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The legend: a line of names, or rows with values */
+
+.re-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--re-chart-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.re-chart-legend:empty {
+  display: none;
+}
+.re-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  transition: opacity 0.12s;
+}
+.re-chart-legend i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+}
+.re-chart-legend span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.re-chart-legend b {
+  color: var(--re-chart-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.re-chart-legend small {
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+/* A line of names is a key to the colors. The values are in the tooltip. */
+.re-chart-legend:not([data-rows]) :is(small, b) {
+  display: none;
+}
+.re-chart-legend:not([data-rows]) li:not(:has(span)) {
+  margin-inline: -5px;
+}
+.re-chart-legend[data-focus] li[data-name]:not([data-lit]) {
+  opacity: 0.45;
+}
+.re-chart-legend[data-rows] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 0;
+  font-size: 13px;
+}
+.re-chart-legend[data-rows]:empty {
+  display: none;
+}
+.re-chart-legend[data-rows] li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--re-chart-edge);
+}
+.re-chart-legend[data-rows] li:last-child {
+  padding-bottom: 0;
+}
+.re-chart-legend[data-rows] i {
+  margin-inline-end: 15px;
+}
+.re-chart-legend[data-rows] span {
+  grid-column: 2;
+  color: var(--re-chart-ink);
+}
+.re-chart-legend[data-rows] li > span:first-child {
+  grid-column: 1 / 3;
+}
+.re-chart-legend[data-rows] small {
+  grid-column: 3;
+  padding-inline-start: 18px;
+  text-align: end;
+}
+.re-chart-legend[data-rows] small[data-trend] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+}
+.re-chart-legend[data-rows] b {
+  grid-column: 4;
+  min-width: 54px;
+  padding-inline-start: 18px;
+  font-weight: 400;
+  text-align: end;
+}
+
+/* The card: a title, a figure, and a chart */
+
+.re-chart-card {
+  --re-chart-pad-x: 20px;
+  --re-chart-pad-y: 18px;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--re-chart-pad-y) var(--re-chart-pad-x);
+  border-radius: 16px;
+  background: var(--re-chart-surface);
+  box-shadow: 0 0 0 1px var(--re-chart-edge);
+  color: var(--re-chart-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+.re-chart-card :is(p, h2, h3, h4) {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+.re-chart-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.re-chart-card-icon {
+  flex: none;
+  display: grid;
+  color: var(--re-chart-accent, var(--re-chart-blue));
+}
+.re-chart-card-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.re-chart-card .re-chart-card-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--re-chart-muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-chart-card .re-chart-card-context {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--re-chart-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-chart-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.re-chart-card-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  margin-top: 2px;
+}
+.re-chart-card-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 26px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 34px;
+}
+.re-chart-card-unit {
+  color: var(--re-chart-muted);
+}
+.re-chart-delta {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  color: var(--re-chart-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+  white-space: nowrap;
+}
+/* The trending-up and trending-down icons of Lucide. */
+.re-chart-delta::before,
+.re-chart-legend small[data-trend]::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 7h6v6M22 7l-8.5 8.5-5-5L2 17'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+:is(.re-chart-delta, .re-chart-legend small)[data-trend="down"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 17h6v-6M22 17l-8.5-8.5-5 5L2 7'/%3E%3C/svg%3E");
+}
+.re-chart-delta[data-trend="flat"]::before {
+  display: none;
+}
+.re-chart-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:is(.re-chart-delta, .re-chart-legend small)[data-tone="good"] {
+  color: var(--re-chart-good);
+}
+:is(.re-chart-delta, .re-chart-legend small)[data-tone="bad"] {
+  color: var(--re-chart-bad);
+}
+.re-chart-card .re-chart-card-note {
+  color: var(--re-chart-muted);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.re-chart-card-note b {
+  color: var(--re-chart-ink);
+  font-weight: 500;
+}
+.re-chart-card-plot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 16px;
+}
+.re-chart-card-plot > .re-chart[data-grows] {
+  flex: 1 0 auto;
+}
+
+/* The figure on the left, the chart on the right, while there is room for both */
+
+/* 360px inside is a card of 400px with its padding. */
+@container (min-width: 360px) {
+  .re-chart-card-body[data-layout="side"] {
+    display: grid;
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+    gap: 0 20px;
+    align-items: start;
+  }
+  .re-chart-card-body[data-layout="side"] > .re-chart-card-plot {
+    align-self: stretch;
+    justify-content: flex-end;
+    margin-top: 10px;
+  }
+}
+
+/* The chart lies on the bottom of the card, from edge to edge */
+
+.re-chart-card-body[data-layout="edge"] > .re-chart-card-plot {
+  justify-content: flex-end;
+  margin: 14px calc(-1 * var(--re-chart-pad-x)) calc(-1 * var(--re-chart-pad-y));
+  border-radius: 0 0 16px 16px;
+  overflow: clip;
+}
+.re-chart-card-body[data-layout="edge"] .re-chart {
+  border-radius: 0 0 15px 15px;
+}
+.re-chart-card-body[data-layout="edge"] .re-chart:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Several cards on one surface, split by hairlines */
+
+.re-chart-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+  gap: 1px;
+  overflow: clip;
+  border-radius: 16px;
+  background: var(--re-chart-surface);
+  box-shadow: 0 0 0 1px var(--re-chart-edge);
+}
+/* Four cards stand in one row or in two pairs, never three and one. */
+.re-chart-group:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(25% - 1px, min((656px - 100%) * 999, 50% - 1px)), 1fr)
+    );
+}
+.re-chart-group:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(33.33% - 1px, min((492px - 100%) * 999, 100%)), 1fr)
+    );
+}
+.re-chart-group > .re-chart-card {
+  --re-chart-pad-x: 18px;
+  --re-chart-pad-y: 16px;
+  border-radius: 0;
+}
+.re-chart-group .re-chart-card-value {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 30px;
+}
+.re-chart-group .re-chart-card-plot {
+  margin-top: 10px;
+}
+/* The group cuts its own corners, and the cards inside meet at straight ones. */
+.re-chart-group .re-chart-card-body[data-layout="edge"] > .re-chart-card-plot,
+.re-chart-group .re-chart-card-body[data-layout="edge"] .re-chart {
+  border-radius: 0;
+}
+
+@media (max-width: 480px) {
+  .re-chart-card {
+    --re-chart-pad-x: 16px;
+    --re-chart-pad-y: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-chart-marks,
+  .re-chart-marks [data-name],
+  .re-chart-legend li {
+    transition: none;
+  }
+  .re-chart[data-loading] .re-chart-layer {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  :root,
+  [data-re-theme="dark"] {
+    --re-chart-surface: Canvas;
+    --re-chart-ink: CanvasText;
+    --re-chart-muted: CanvasText;
+    --re-chart-quiet: GrayText;
+    --re-chart-rest: GrayText;
+    --re-chart-track: color-mix(in srgb, CanvasText 22%, Canvas);
+    --re-chart-line: GrayText;
+    --re-chart-grid: GrayText;
+    --re-chart-cross: CanvasText;
+  }
+  .re-chart-legend i,
+  .re-chart-tip i {
+    forced-color-adjust: none;
+  }
+  .re-chart-delta::before,
+  .re-chart-legend small[data-trend]::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  .re-chart-card,
+  .re-chart-group,
+  .re-chart-tip {
+    border: 1px solid CanvasText;
+  }
+}

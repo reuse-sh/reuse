@@ -4,6 +4,7 @@ import BlendIcon from "@hugeicons/core-free-icons/BlendIcon";
 import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CarouselHorizontal02Icon from "@hugeicons/core-free-icons/CarouselHorizontal02Icon";
+import ChartHistogramIcon from "@hugeicons/core-free-icons/ChartHistogramIcon";
 import ClipboardCopyIcon from "@hugeicons/core-free-icons/ClipboardCopyIcon";
 import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
 import ComputerTerminal01Icon from "@hugeicons/core-free-icons/ComputerTerminal01Icon";
@@ -23,6 +24,8 @@ import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import Layout07Icon from "@hugeicons/core-free-icons/Layout07Icon";
 import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
 import Loading03Icon from "@hugeicons/core-free-icons/Loading03Icon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import Presentation01Icon from "@hugeicons/core-free-icons/Presentation01Icon";
 import ReactIcon from "@hugeicons/core-free-icons/ReactIcon";
 import Share08Icon from "@hugeicons/core-free-icons/Share08Icon";
@@ -43,6 +46,7 @@ export const iconData = {
   "floating-tooltip": InformationCircleIcon,
   "moving-highlight": CursorInWindowIcon,
   "hold-to-confirm": Tick02Icon,
+  charts: ChartHistogramIcon,
   avatars: UserGroupIcon,
   "easing-gradients": BlendIcon,
   "copy-button": ClipboardCopyIcon,
@@ -66,6 +70,8 @@ export const iconData = {
   add: Add01Icon,
   send: ArrowUp02Icon,
   link: Link01Icon,
+  pause: PauseIcon,
+  play: PlayIcon,
 };
 
 export type IconName = keyof typeof iconData | ArrowName;

@@ -24,6 +24,7 @@ try {
     "shadows",
     "gallery",
     "stage",
+    "charts",
   ]) {
     const manifest = JSON.parse(
       await readFile(join(root, "packages", name, "package.json"), "utf8"),
