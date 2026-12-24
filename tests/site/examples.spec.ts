@@ -71,6 +71,34 @@ test("framework menu has one moving background after repeated selection and clos
   }
 });
 
+for (const [width, trigger] of [
+  [1280, `${chooser} > summary`],
+  [390, '[data-slot="docs-disclosure"] > summary'],
+] as const) {
+  test(`choosing a framework by key keeps focus on its trigger at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/carousel");
+    const menu = page.locator(".re-framework:visible");
+    // The second React is the current one, which changes nothing on the page.
+    for (const name of ["HTML + JavaScript", "React", "React"]) {
+      if (width < 1000) await page.locator(trigger).press("Enter");
+      await menu.locator("summary").press("Enter");
+      await menu.getByRole("link", { name, exact: true }).press("Enter");
+      await expect(page.locator(".re-framework[open]")).toHaveCount(0);
+      await expect(page.locator(trigger)).toBeFocused();
+      await expect(page.locator(trigger)).not.toHaveCSS(
+        "outline-style",
+        "none",
+      );
+      await expect(page).toHaveURL(
+        name === "React" ? /carousel$/ : /framework=html$/,
+      );
+    }
+  });
+}
+
 for (const [name, path, selector, open] of [
   ["Libraries", "/", 'role=button[name="Libraries"]', ".library-menu"],
   ["Framework", "/carousel", `${chooser} summary`, `${chooser}[open]`],

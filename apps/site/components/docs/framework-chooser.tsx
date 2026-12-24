@@ -82,6 +82,7 @@ function Menu({ framework, pathname }: ChooserProps) {
                 '[data-slot="docs-disclosure"]',
               );
               if (mobile) mobile.open = false;
+              (mobile ?? root.current)?.querySelector("summary")?.focus();
             }}
           >
             <Icon
@@ -100,11 +101,5 @@ function Menu({ framework, pathname }: ChooserProps) {
 }
 export function FrameworkChooser({ pathname }: { pathname: string }) {
   const framework = useFramework();
-  return (
-    <Menu
-      key={`${framework}:${pathname}`}
-      framework={framework}
-      pathname={pathname}
-    />
-  );
+  return <Menu key={pathname} framework={framework} pathname={pathname} />;
 }
