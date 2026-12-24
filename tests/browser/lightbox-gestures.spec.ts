@@ -679,6 +679,44 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     expect((await state(page)).index).toBe(0);
   });
 
+  test("a sideways swipe with a 10px hitch up at its start pages", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 5, from.y);
+    await page.mouse.move(from.x - 6, from.y - 10);
+    await page.mouse.move(from.x - 280, from.y - 60, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    expect((await state(page)).isClosing).toBe(false);
+  });
+
+  test("a drag held through goTo does not close the new photo", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 7, from.y);
+    await page.evaluate(() =>
+      (
+        window as unknown as { lightbox: { goTo(index: number): void } }
+      ).lightbox.goTo(1),
+    );
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    await page.waitForTimeout(600);
+    await page.mouse.move(from.x - 7, from.y + 160, { steps: 8 });
+    await page.mouse.up();
+    expect((await state(page)).isClosing).toBe(false);
+    expect((await state(page)).isOpen).toBe(true);
+  });
+
   test("a drag that has paged 60px sideways keeps paging when it turns down", async ({
     page,
   }) => {

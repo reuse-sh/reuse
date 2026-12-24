@@ -2901,6 +2901,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session !== s || state.index === index || state.isClosing) return;
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
+    // A press held through a change of photo cannot turn into a dismissal of the new one.
+    if (s.gesture) s.gesture.paged = true;
     s.backdrop.style.opacity = "";
     const old = s.loaded.get(state.index);
     if (old) {
@@ -4045,7 +4047,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             (!gesture.axis ||
               (gesture.axis === "x" &&
                 !gesture.paged &&
-                vertical > 1.5 * horizontal)) &&
+                vertical > 2 * horizontal)) &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
             (gesture.touch || gesture.axis
               ? Math.hypot(dx, dy) >= 10
