@@ -17,7 +17,7 @@
     "test:browser": "playwright test",
     "check": "pnpm check:static && pnpm build && pnpm test:browser --grep-invert @timing && pnpm check:timing",
     "check:static": "pnpm lint && pnpm type-check && pnpm test",
-    "check:timing": "pnpm test:browser --grep @timing --workers=1",
+    "check:timing": "pnpm test:browser --grep @timing --workers=1 --project=chromium-desktop --project=site",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "release": "turbo run build --cache=local:w && changeset publish"

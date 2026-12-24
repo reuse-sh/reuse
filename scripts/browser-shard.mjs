@@ -1,4 +1,4 @@
-// Runs one shard of the browser tests in CI: node scripts/browser-shard.mjs webkit 1/5
+// Runs one shard of the browser tests in CI: node scripts/browser-shard.mjs webkit-desktop 1/4
 // Playwright's own --shard hands out runs of neighbouring tests, so one shard gets the slow files.
 // Every Nth test spreads each file over the shards instead.
 import { spawnSync } from "node:child_process";
@@ -7,13 +7,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Workers fit a runner with 4 CPUs. Chromium and Firefox tests mostly wait. WebKit paints on the
-// CPU, and two at once drop the frames that the motion tests read.
 const suites = {
-  chromium: { projects: /^(packages|chromium-.+)$/, workers: 4 },
-  firefox: { projects: /^firefox-.+$/, workers: 4 },
-  webkit: { projects: /^webkit(-.+)?$/, workers: 1 },
-  site: { projects: /^site$/, workers: 2 },
+  chromium: /^(packages|chromium-.+)$/,
+  firefox: /^firefox-.+$/,
+  webkit: /^webkit(-touch)?$/,
+  "webkit-desktop": /^webkit-desktop$/,
+  site: /^site$/,
 };
 
 const [name, shard] = process.argv.slice(2);
@@ -41,9 +40,7 @@ function list(...args) {
 
 function suiteOf(test) {
   const project = test.slice(3, test.indexOf("]"));
-  const suite = Object.keys(suites).find((key) =>
-    suites[key].projects.test(project),
-  );
+  const suite = Object.keys(suites).find((key) => suites[key].test(project));
   if (!suite) throw new Error(`No CI suite runs the project ${project}.`);
   return suite;
 }
@@ -59,10 +56,7 @@ try {
   const found = list(`--test-list=${file}`).length;
   if (tests.length === 0 || found !== tests.length)
     throw new Error(`Playwright found ${found} of ${tests.length} tests.`);
-  const { status } = playwright(
-    [`--test-list=${file}`, `--workers=${suites[name].workers}`],
-    "inherit",
-  );
+  const { status } = playwright([`--test-list=${file}`], "inherit");
   process.exitCode = status ?? 1;
 } finally {
   rmSync(directory, { recursive: true });

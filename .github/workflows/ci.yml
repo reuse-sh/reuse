@@ -7,15 +7,10 @@ permissions:
   contents: read
 
 jobs:
-  check-packages:
+  check:
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/check.yml
     with:
-      suite: packages
-  check-site:
-    uses: ./.github/workflows/check.yml
-    with:
-      suite: site
-  check-timing:
-    uses: ./.github/workflows/check.yml
-    with:
-      suite: timing
+      vercel-cache: true

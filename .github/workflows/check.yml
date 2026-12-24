@@ -30,29 +30,27 @@ jobs:
 
   packages:
     if: inputs.suite == 'all' || inputs.suite == 'packages'
-    name: ${{ matrix.browser }} ${{ matrix.shard }}
+    name: ${{ matrix.suite }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, shard: 1/2 }
-          - { browser: chromium, shard: 2/2 }
-          - { browser: firefox, shard: 1/1 }
-          - { browser: webkit, shard: 1/5 }
-          - { browser: webkit, shard: 2/5 }
-          - { browser: webkit, shard: 3/5 }
-          - { browser: webkit, shard: 4/5 }
-          - { browser: webkit, shard: 5/5 }
+          - { suite: chromium, shard: 1/2 }
+          - { suite: chromium, shard: 2/2 }
+          - { suite: firefox, shard: 1/1 }
+          - { suite: webkit, shard: 1/1 }
+          - { suite: webkit-desktop, shard: 1/4 }
+          - { suite: webkit-desktop, shard: 2/4 }
+          - { suite: webkit-desktop, shard: 3/4 }
+          - { suite: webkit-desktop, shard: 4/4 }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          pnpm exec playwright install ${{ matrix.browser == 'webkit' && '--with-deps' || '--only-shell' }} ${{ matrix.browser }}
+      - run: pnpm exec playwright install ${{ startsWith(matrix.suite, 'webkit') && '--with-deps webkit' || format('--only-shell {0}', matrix.suite) }}
       - run: pnpm build --filter='./packages/*'
-      - run: node scripts/browser-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}
+      - run: node scripts/browser-shard.mjs ${{ matrix.suite }} ${{ matrix.shard }}
 
   site:
     if: inputs.suite == 'all' || inputs.suite == 'site'
