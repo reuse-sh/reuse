@@ -7,10 +7,56 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/check.yml
-    with:
-      vercel-cache: true
+  shard:
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
+      options: --ipc=host
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      TURBO_CACHE: local:rw
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: |
+          chown "$(id -u):$(id -g)" /github/home
+          nproc
+          pnpm exec playwright test --list --grep-invert @timing | grep "›" | awk 'NR%8==${{ matrix.shard }}' > list.txt
+          PLAYWRIGHT_JSON_OUTPUT_NAME=report.json pnpm exec playwright test --test-list list.txt --reporter=json,github,list
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: report-${{ matrix.runner }}-${{ matrix.shard }}
+          path: report.json
+  timing:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-resolute
+      options: --ipc=host
+    timeout-minutes: 30
+    env:
+      TURBO_CACHE: local:rw
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: |
+          chown "$(id -u):$(id -g)" /github/home
+          lscpu | grep "Model name"
+          pnpm exec playwright test --grep @timing --workers=1 --repeat-each=5 --reporter=list,github
