@@ -805,22 +805,214 @@ test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
       expect(await held()).toBe("grabbing");
       expect(await cursorAt(page, x - 12, 100)).toBe("grabbing");
       await page.mouse.up();
-      expect(await held()).not.toBe("grabbing");
+      await expect.poll(held).not.toBe("grabbing");
     });
 
-  test("a drag ends when its slide leaves the page", async ({ page }) => {
+  for (const [name, attributes, options] of [
+    ["a strip", "", {}],
+    ["a right-to-left strip", 'dir="rtl"', {}],
+    ["a loop", "", { loop: true }],
+  ] as const)
+    test(`a drag of ${name} hovers no slide and nothing in it until the release`, async ({
+      page,
+    }) => {
+      const slides = Array.from(
+        { length: 8 },
+        (_, index) =>
+          `<div data-carousel-slide style="flex:0 0 280px;height:200px"><a href="#${index}" style="display:block;height:200px">Slide ${index}</a></div>`,
+      ).join("");
+      await setup(
+        page,
+        `<div id="strip" ${attributes} style="width:600px;--re-carousel-gap:20px">${slides}</div>`,
+        options,
+      );
+      await page.evaluate(() => {
+        const heard: string[] = [];
+        Object.assign(window, { heard });
+        for (const element of document.querySelectorAll("#strip *"))
+          for (const type of [
+            "pointerenter",
+            "pointerleave",
+            "mouseenter",
+            "mouseleave",
+          ])
+            element.addEventListener(type, () =>
+              heard.push(`${type} ${element.localName}`),
+            );
+      });
+      const heard = () =>
+        page.evaluate(() =>
+          (window as unknown as { heard: string[] }).heard.splice(0).sort(),
+        );
+      const hovered = page.locator(
+        "#strip:hover > [data-carousel-slide]:hover",
+      );
+      const box = await page.locator("#strip").boundingBox();
+      if (!box) throw new Error("No strip");
+      const x = box.x + 200;
+      await page.mouse.move(x, 100);
+      await expect(hovered).toHaveCount(1);
+      await page.mouse.down();
+      await page.waitForTimeout(100);
+      await expect(hovered).toHaveCount(1);
+      await heard();
+      await page.mouse.move(x - 4, 100);
+      await page.mouse.move(x - 8, 100);
+      await expect(hovered).toHaveCount(0);
+      expect(await heard()).toEqual([
+        "mouseleave a",
+        "mouseleave div",
+        "pointerleave a",
+        "pointerleave div",
+      ]);
+      for (const [left, top] of [
+        [x - 100, 100],
+        [x - 100, 500],
+        [x - 100, 100],
+        [x + 280, 100],
+        [x - 180, 100],
+      ]) {
+        await page.mouse.move(left, top, { steps: 8 });
+        await page.waitForTimeout(100);
+        await expect(page.locator("#strip")).toHaveAttribute(
+          "data-re-dragging",
+        );
+        await expect(hovered).toHaveCount(0);
+      }
+      expect(await heard()).toEqual([]);
+      await page.mouse.move(x, 100, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(700);
+      await page.mouse.move(x + 1, 100);
+      await expect(hovered).toHaveCount(1);
+      expect(await heard()).toEqual(
+        expect.arrayContaining([
+          "mouseenter a",
+          "mouseenter div",
+          "pointerenter a",
+          "pointerenter div",
+        ]),
+      );
+    });
+
+  test("slides that leave during a drag take their width with them", async ({
+    page,
+  }) => {
     await setup(page, words(8));
-    await page.mouse.move(100, 100);
+    await page.mouse.move(550, 100);
     await page.mouse.down();
-    await page.mouse.move(60, 100, { steps: 4 });
+    await page.mouse.move(510, 100, { steps: 4 });
     const strip = page.locator("#strip");
     await expect(strip).toHaveAttribute("data-re-dragging");
-    await page.evaluate(() =>
-      document.querySelector("[data-carousel-slide]")?.remove(),
-    );
-    await page.mouse.move(50, 100);
-    await expect(strip).not.toHaveAttribute("data-re-dragging");
+    await page.evaluate(() => {
+      // The second slide is the pressed one.
+      const slides = [...document.querySelectorAll("[data-carousel-slide]")];
+      for (const slide of [slides[1], ...slides.slice(4)]) slide.remove();
+    });
+    // Three slides of 280px and two gaps of 20px in a strip of 600px.
+    await expect
+      .poll(() => strip.evaluate((element) => element.scrollWidth))
+      .toBe(880);
+    await expect(strip).toHaveAttribute("data-re-dragging");
+    await page.mouse.move(20, 100, { steps: 6 });
     await page.mouse.up();
+    await expect
+      .poll(() => strip.evaluate((element) => element.scrollLeft))
+      .toBe(280);
+    await expect
+      .poll(() => strip.evaluate((element) => element.children.length))
+      .toBe(3);
+  });
+
+  for (const ended of ["by the release", "by goTo"])
+    test(`a drag that ends ${ended} outside the strip clicks nothing on the page and leaves the slides as they were`, async ({
+      page,
+    }) => {
+      await setup(
+        page,
+        `<style>#strip > * { margin-inline: 10px }</style>${words(8)}`,
+      );
+      const read = () =>
+        page.evaluate(() => {
+          const strip = document.getElementById("strip") as HTMLElement;
+          return {
+            width: strip.scrollWidth,
+            children: strip.children.length,
+            style: (strip.children[1] as HTMLElement).style.cssText,
+          };
+        });
+      await page.evaluate(() => {
+        const clicked: string[] = [];
+        Object.assign(window, { clicked });
+        window.addEventListener("click", (event) =>
+          clicked.push((event.target as Element).localName),
+        );
+        const slide = document.querySelectorAll<HTMLElement>("#strip > *")[1];
+        slide.style.setProperty("cursor", "help", "important");
+        slide.style.setProperty("user-select", "text", "important");
+      });
+      await page.mouse.move(400, 100);
+      const before = await read();
+      await page.mouse.down();
+      await page.mouse.move(300, 500, { steps: 8 });
+      expect((await read()).width).toBe(before.width);
+      if (ended === "by goTo")
+        await page.evaluate(() =>
+          (window as unknown as { carousel: Strip }).carousel.goTo(
+            0,
+            "instant",
+          ),
+        );
+      await page.mouse.up();
+      await expect.poll(async () => (await read()).children).toBe(8);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { clicked: string[] }).clicked,
+        ),
+      ).toEqual([]);
+      await page.evaluate(() =>
+        (window as unknown as { carousel: Strip }).carousel.goTo(0, "instant"),
+      );
+      await expect.poll(read).toEqual(before);
+    });
+
+  test("a window that loses focus during a drag leaves nothing over the slides", async ({
+    page,
+  }) => {
+    await setup(page, words(8));
+    await page.mouse.move(400, 100);
+    await page.mouse.down();
+    await page.mouse.move(350, 100, { steps: 4 });
+    const strip = page.locator("#strip");
+    await expect(strip).toHaveAttribute("data-re-dragging");
+    // The release goes to another window, so the page never hears it.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(strip).not.toHaveAttribute("data-re-dragging");
+    expect(await strip.evaluate((element) => element.children.length)).toBe(8);
+    await expect(page.locator("[data-re-held]")).toHaveCount(0);
+  });
+
+  // Firefox under Playwright sends no release from outside the window, so its first drag never ends.
+  test("a drag after one released outside the window selects no text", async ({
+    page,
+  }) => {
+    await setup(page, words(8));
+    for (const y of [10, 28]) {
+      await page.evaluate(() => {
+        getSelection()?.removeAllRanges();
+        (window as unknown as { carousel: Strip }).carousel.goTo(0, "instant");
+      });
+      await page.mouse.move(40, y);
+      await page.mouse.down();
+      for (let step = 1; step <= 40; step++)
+        await page.mouse.move(40 - 2 * step, y);
+      // Text under the first pixels, before the press becomes a drag, may be selected.
+      expect(
+        await page.evaluate(() => String(getSelection()).length),
+      ).toBeLessThan(3);
+      await page.mouse.up();
+      await page.waitForTimeout(600);
+    }
   });
 
   test("a drag past the first slide selects no text, and a double click still selects a word", async ({
