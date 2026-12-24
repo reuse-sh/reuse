@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mount, photo, pull, swipe, synthesizeTouches, tap } from "./harness";
+import {
+  mount,
+  photo,
+  pull,
+  swipe,
+  synthesizeTouches,
+  tap,
+  traceStyleRecalcs,
+} from "./harness";
 
 type Lightbox = {
   close(): Promise<void>;
@@ -648,6 +656,42 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     await page.mouse.up();
     await expect.poll(async () => (await state(page)).index).toBe(1);
     expect((await state(page)).isOpen).toBe(true);
+  });
+});
+
+test.describe("lightbox under a held mouse", { tag: "@desktop" }, () => {
+  test("a press, a swipe and a release restyle a few elements among 300 photos", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Styles are traced in Chromium.");
+    await open(page, { count: 300 });
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.waitForTimeout(400);
+    const swiped = await traceStyleRecalcs(page);
+    await swipe(page, from, { x: from.x - 300, y: from.y }, { speed: 2 });
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    await page.waitForTimeout(500);
+    const paging = await swiped.stop();
+    expect(paging.length).toBeGreaterThan(5);
+    expect(Math.max(...paging)).toBeLessThan(100);
+
+    await page.evaluate(() =>
+      (
+        window as unknown as { lightbox: { zoomTo(scale: number): void } }
+      ).lightbox.zoomTo(2),
+    );
+    await page.mouse.move(from.x, from.y);
+    await page.waitForTimeout(600);
+    const pressed = await traceStyleRecalcs(page);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    const pressing = await pressed.stop();
+    await page.mouse.up();
+    expect(pressing.length).toBeGreaterThan(0);
+    expect(Math.max(...pressing)).toBeLessThan(100);
   });
 });
 
