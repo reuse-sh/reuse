@@ -50,7 +50,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: |
           sudo rm -f /var/lib/man-db/auto-update
-          pnpm exec playwright install ${{ matrix.browser == 'webkit' && '--with-deps' || '--only-shell' }} ${{ matrix.browser }} | ts '%H:%M:%.S'
+          pnpm exec playwright install ${{ matrix.browser == 'webkit' && '--with-deps' || '--only-shell' }} ${{ matrix.browser }}
       - run: pnpm build --filter='./packages/*'
       - run: node scripts/browser-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}
 
