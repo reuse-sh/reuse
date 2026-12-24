@@ -1,11 +1,11 @@
 export const CHART_COLORS = [
   "blue",
-  "amber",
+  "orange",
   "teal",
   "violet",
   "pink",
   "green",
-  "orange",
+  "amber",
   "red",
 ] as const;
 

@@ -990,10 +990,12 @@ function charts(): Scene {
   const line = (values: number[]) =>
     lineChart({
       label: "Sales",
-      labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      ticks: ["M", "T", "W", "T", "F", "S", "S"],
+      labels:
+        values === week
+          ? ["M", "T", "W", "T", "F", "S", "S"]
+          : ["1", "5", "10", "15", "20", "25", "30"],
       values,
-      height: 78,
+      height: 88,
       color: "blue",
     });
   const week = [320, 410, 380, 520, 610, 450, 700];

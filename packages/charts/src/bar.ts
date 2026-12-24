@@ -17,6 +17,7 @@ import {
   circle,
   columns,
   frame,
+  goalLine,
   isNumber,
   known,
   label,
@@ -123,7 +124,11 @@ export function barChart(options: BarOptions): Chart {
       const thick =
         form === "stroke"
           ? Math.min(1.5, cell * 0.6)
-          : Math.max(1, Math.min(14, cell * 0.62, Math.max(1, cell - 1.5)));
+          : Math.max(
+              1,
+              // Several colors in one column weigh more, so a stack is slimmer.
+              Math.min(single ? 14 : 8, cell * 0.62, Math.max(1, cell - 1.5)),
+            );
       const grid: Mark[] = [];
       if (track !== undefined && form === "bar")
         xs.forEach((x) => {
@@ -141,20 +146,21 @@ export function barChart(options: BarOptions): Chart {
       // Dots: one dot is a round amount, so a column is counted, not measured.
       const size = Math.min(9, Math.max(4, cell));
       const fits = Math.max(1, Math.floor((zero - top) / size));
+      const least = Math.max(high, 1e-9) / fits;
+      const round = niceTicks(0, least, 1)[1] ?? 1;
       const unit =
         isNumber(options.unit) && options.unit > 0
-          ? Math.max(options.unit, high / fits)
-          : (niceTicks(0, Math.max(high, 1e-9) / fits, 1)[1] ?? 1);
+          ? options.unit * Math.ceil(least / options.unit - 1e-9)
+          : // Half a person is no unit.
+            round > 1 && !Number.isInteger(round)
+            ? round * 2
+            : round;
 
       if (goal) {
         // Dots stand on their own scale, and the goal has to stand on the same one.
         const at =
           form === "dot" ? zero - (goal.value / unit) * size : y(goal.value);
-        grid.push(["path", { d: `M0 ${at}H${end}`, class: "re-chart-goal" }]);
-        if (width >= 160)
-          grid.push(
-            label(width, at + 4, own.tick(goal.value), "end", "strong"),
-          );
+        grid.push(...goalLine(at, end, width, own.tick(goal.value)));
       }
       grid.push(
         ...axisLabels(
@@ -285,7 +291,7 @@ export function barChart(options: BarOptions): Chart {
         at: (index) => [xs[index], top],
         live: (index) => [
           ["g", {}, column(index, true)],
-          axisPill(xs[index], bottom, names[index], width),
+          axisPill(xs[index], bottom, names[index], width, grid),
         ],
       };
     },

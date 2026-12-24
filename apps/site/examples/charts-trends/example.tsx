@@ -1,7 +1,18 @@
 "use client";
 import { barChart, lineChart, rankChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
-import { days, months, percent, seeded, series } from "@/lib/chart-data";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
+import {
+  amount,
+  days,
+  months,
+  peakOf,
+  percent,
+  seeded,
+  series,
+  sum,
+} from "@/lib/chart-data";
 
 const walk = (seed: number, count: number, from: number, step: number) => {
   const next = seeded(seed);
@@ -11,57 +22,70 @@ const walk = (seed: number, count: number, from: number, step: number) => {
     return Math.round(value);
   });
 };
+const drift = (seed: number, from: number, to: number, swing: number) => {
+  const next = seeded(seed);
+  return series(23, (index) =>
+    Math.round(from + ((to - from) * index) / 22 + (next() - 0.5) * swing),
+  );
+};
 
+const month = days("2026-11-24", 30);
+const visits = walk(99, 30, 520, 150);
 const visitors = lineChart({
   label: "Visitors",
-  labels: days("2026-11-24", 30),
-  values: walk(12, 30, 820, 260),
+  labels: month,
+  values: visits,
   peak: true,
+  format: amount,
 });
 
-const dotted = barChart({
+const people = walk(4, 30, 24, 16);
+const signUps = barChart({
   label: "Sign-ups",
-  labels: days("2026-11-24", 30),
-  values: walk(4, 30, 24, 16),
+  labels: month,
+  values: people,
   form: "dot",
+  unit: 3,
   color: "teal",
   highlight: "none",
 });
 
-const strokes = barChart({
+const calls = walk(71, 84, 300, 130);
+const requests = barChart({
   label: "Requests",
   labels: days("2026-10-01", 84),
-  values: walk(71, 84, 300, 130),
+  values: calls,
   form: "stroke",
   color: "violet",
   highlight: "none",
 });
 
+const search = drift(8, 330, 470, 70);
+const direct = drift(21, 260, 275, 60);
+const email = drift(33, 90, 120, 50);
 const channels = lineChart({
   label: "Visits by channel",
   labels: days("2026-12-01", 23),
   series: [
-    { name: "Search", values: walk(8, 23, 420, 90) },
-    { name: "Direct", values: walk(21, 23, 260, 60) },
-    { name: "Email", values: walk(33, 23, 90, 50) },
+    { name: "Search", values: search },
+    { name: "Direct", values: direct },
+    { name: "Email", values: email },
   ],
 });
 
+const team = series(12, (index) => 92 - index * 0.7);
+const free = series(12, (index) => 81 - index * 3 + (index % 2) * 2);
 const plans = lineChart({
   label: "Retention by plan",
   labels: months,
   series: [
-    { name: "Team", values: series(12, (i) => 92 - i * 0.7), color: "blue" },
+    { name: "Team", values: team, color: "blue" },
     {
-      name: "Other plans",
-      values: series(12, (i) => 88 - i * 2.1 + (i % 3)),
+      name: "Personal",
+      values: series(12, (index) => 88 - index * 2.1 + (index % 3)),
       color: "quiet",
     },
-    {
-      name: "Free",
-      values: series(12, (i) => 81 - i * 3 + (i % 2) * 2),
-      color: "quiet",
-    },
+    { name: "Free", values: free, color: "var(--re-chart-rest)" },
   ],
   fit: true,
   format: percent,
@@ -76,57 +100,102 @@ const pages = rankChart({
     { name: "Billing", values: [40, 52, 66, 82, 91], color: "blue" },
     { name: "Templates", values: [71, 60, 58, 49, 44] },
     { name: "Shortcuts", values: [62, 66, 70, 64, 60] },
-    { name: "Exports", values: [30, 31, 45, 55, 63], color: "amber" },
+    { name: "Exports", values: [30, 31, 45, 55, 63], color: "orange" },
   ],
 });
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
-      <ChartCard
+    <div className="re-example grid w-full min-w-0 gap-x-4 gap-y-6 sm:grid-cols-2">
+      <ChartCase
         className="sm:col-span-2"
-        title="Visitors"
-        context="30 days"
-        note="One value that changes over time"
+        name="Line"
+        use="One value over time, with its best day named"
       >
-        <Chart chart={visitors} />
-      </ChartCard>
-      <ChartCard
-        title="Sign-ups"
-        context="One dot, a few people"
-        note="Amounts of people or things"
+        <ChartCard
+          icon={<ChartIcon name="pulse" />}
+          title="Visitors"
+          context="30 days"
+          value={amount(sum(visits))}
+          note={`Best day: ${month[peakOf(visits)]}`}
+        >
+          <Chart chart={visitors} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Bars as dots"
+        use="People or things, which are counted rather than measured"
       >
-        <Chart chart={dotted} />
-      </ChartCard>
-      <ChartCard
-        title="Requests"
-        context="12 weeks"
-        note="More points than bars have room for"
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          color="teal"
+          title="Sign-ups"
+          context="1 dot is 3 people"
+          value={amount(sum(people))}
+          unit="in 30 days"
+          note={`Busiest on ${month[peakOf(people)]}, with ${Math.max(...people)}`}
+        >
+          <Chart chart={signUps} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Bars as strokes"
+        use="Forty amounts or more, where bars would run together"
       >
-        <Chart chart={strokes} />
-      </ChartCard>
-      <ChartCard
+        <ChartCard
+          icon={<ChartIcon name="code" />}
+          color="violet"
+          title="API requests"
+          context="12 weeks"
+          value={amount(sum(calls))}
+          note={`${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times as many a week as in October`}
+        >
+          <Chart chart={requests} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
         className="sm:col-span-2"
-        title="Visits by channel"
-        context="December"
-        note="Two to four series to compare"
+        name="Several lines"
+        use="Two to four values to compare over time"
       >
-        <Chart chart={channels} legend="inline" />
-      </ChartCard>
-      <ChartCard
-        title="Retention by plan"
-        context="2026"
-        note="One series against quiet context"
+        <ChartCard
+          icon={<ChartIcon name="bars" />}
+          title="Visits by channel"
+          context="December"
+          value={amount(sum([...search, ...direct, ...email]))}
+          note={`Search grew by ${percent((sum(search.slice(-7)) / sum(search.slice(0, 7)) - 1) * 100)}, direct visits held steady`}
+        >
+          <Chart chart={channels} legend="inline" />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="One line against the rest"
+        use="One value to follow, with the others in grey for scale"
       >
-        <Chart chart={plans} legend="inline" />
-      </ChartCard>
-      <ChartCard
-        title="Most read articles"
-        context="5 months"
-        note="Places, when the order is the story"
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          title="Retention by plan"
+          context="2026"
+          value={percent(team[11])}
+          unit="of teams stay"
+          note={`${Math.round(team[11] - free[11])} points more than on the free plan`}
+        >
+          <Chart chart={plans} legend="inline" />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Places"
+        use="Who leads and who overtook whom, when the size of the gap is not the point"
       >
-        <Chart chart={pages} />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="book" />}
+          title="Most read articles"
+          context="5 months"
+          note="Billing took the lead in November"
+        >
+          <Chart chart={pages} />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

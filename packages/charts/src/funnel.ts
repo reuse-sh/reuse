@@ -8,6 +8,7 @@ import {
   isNumber,
   label,
   line,
+  type Point,
   shape,
   textWidth,
 } from "./scale.js";
@@ -15,7 +16,7 @@ import {
 export interface FunnelOptions extends ChartOptions {
   /** The steps in order, each with how many got there. */
   steps: readonly { name: string; value: number }[];
-  /** river reads left to right and suits a wide card, stairs reads down and keeps long names. */
+  /** river reads left to right, and turns to stairs where a name would be cut. stairs reads down. */
   form?: "river" | "stairs";
 }
 
@@ -56,13 +57,16 @@ export function funnelChart(options: FunnelOptions): Chart {
       ],
     }),
     draw(width, height) {
-      if (form === "stairs") {
+      const longest = Math.max(
+        ...steps.map((item) => textWidth(item.name, 12)),
+      );
+      if (form === "stairs" || longest > width / count - 14) {
         const step = height / count;
-        const tall = Math.min(30, step * 0.7);
-        const left = Math.min(
-          width * 0.44,
-          Math.max(...steps.map((item) => textWidth(item.name, 12))) + 16,
-        );
+        // In a narrow card a name stands over its bar instead of beside it.
+        const isOver = longest + 16 > width * 0.38 && step >= 34;
+        const lift = isOver ? 17 : 0;
+        const tall = Math.min(30, isOver ? step - 27 : step * 0.7);
+        const left = isOver ? 0 : Math.min(width * 0.44, longest + 16);
         const said = steps.map((item, index) =>
           item.isMissing
             ? own.words.none
@@ -70,13 +74,17 @@ export function funnelChart(options: FunnelOptions): Chart {
               ? percent(item.value, first)
               : own.format(item.value),
         );
-        const right = Math.max(...said.map((text) => textWidth(text, 12))) + 14;
+        const right = isOver
+          ? 0
+          : Math.max(...said.map((text) => textWidth(text, 12))) + 14;
         const long = Math.max(10, width - left - right);
         const middle = left + long / 2;
         const wide = steps.map((item) =>
           item.value > 0 ? Math.max(4, (item.value / most) * long) : 0,
         );
-        const y = (index: number) => index * step;
+        const y = (index: number) => index * step + lift;
+        const text = (index: number) =>
+          isOver ? index * step + 11 : y(index) + tall / 2 + 4;
         const block = (index: number, full: boolean) =>
           bar(
             middle - wide[index] / 2,
@@ -87,7 +95,7 @@ export function funnelChart(options: FunnelOptions): Chart {
           );
         return {
           grid: steps.flatMap((item, index) => [
-            ...(index < count - 1
+            ...(index < count - 1 && !isOver
               ? [
                   shape(
                     `M${middle - wide[index] / 2 + 4} ${y(index) + tall}H${middle + wide[index] / 2 - 4}L${middle + Math.max(0, wide[index + 1] / 2 - 4)} ${y(index + 1)}H${middle - Math.max(0, wide[index + 1] / 2 - 4)}Z`,
@@ -98,12 +106,16 @@ export function funnelChart(options: FunnelOptions): Chart {
               : []),
             label(
               0,
-              y(index) + tall / 2 + 4,
-              fitText(item.name, left - 12, 12),
+              text(index),
+              fitText(
+                item.name,
+                isOver ? width - textWidth(said[index], 12) - 12 : left - 12,
+                12,
+              ),
               "start",
               "value",
             ),
-            label(width, y(index) + tall / 2 + 4, said[index], "end"),
+            label(width, text(index), said[index], "end"),
           ]),
           marks: steps.map((_, index) => block(index, false)),
           quiet: "others",
@@ -120,37 +132,29 @@ export function funnelChart(options: FunnelOptions): Chart {
       const half = steps.map(
         (item) => (item.value / most) * ((height - top) / 2 - 2),
       );
-      const edge = (side: 1 | -1, scale: number) => {
-        let d = `M0 ${middle + side * half[0] * scale}`;
-        steps.forEach((_, index) => {
-          const y = middle + side * half[index] * scale;
-          const flat = index * cell + cell * (index === count - 1 ? 1 : 0.62);
-          d += `H${flat}`;
-          const next = half[index + 1];
-          if (next !== undefined) {
-            const to = middle + side * next * scale;
-            const end = (index + 1) * cell;
-            d += `C${(flat + end) / 2} ${y} ${(flat + end) / 2} ${to} ${end} ${to}`;
-          }
+      /** One side of the river, flat at each step and curved between, or the same side on the way back. */
+      const edge = (side: 1 | -1, scale: number, isBack = false) => {
+        const spots = half.flatMap((tall, index): Point[] => {
+          const y = middle + side * tall * scale;
+          const from = index * cell;
+          return [
+            [from, y],
+            [from + cell * (index === count - 1 ? 1 : 0.62), y],
+          ];
         });
-        return d;
-      };
-      const back = (scale: number) => {
-        let d = `V${middle + half[count - 1] * scale}`;
-        for (let index = count - 1; index >= 0; index -= 1) {
-          const y = middle + half[index] * scale;
-          d += index === count - 1 ? `H${index * cell}` : `H${index * cell}`;
-          if (index > 0) {
-            const to = middle + half[index - 1] * scale;
-            const flat = (index - 1) * cell + cell * 0.62;
-            const start = index * cell;
-            d += `C${(flat + start) / 2} ${y} ${(flat + start) / 2} ${to} ${flat} ${to}`;
-          }
-        }
-        return `${d}Z`;
+        if (isBack) spots.reverse();
+        return spots
+          .map(([x, y], at) => {
+            if (at === 0) return `${isBack ? "L" : "M"}${x} ${y}`;
+            if (at % 2) return `H${x}`;
+            const [before, from] = spots[at - 1];
+            const turn = (before + x) / 2;
+            return `C${turn} ${from} ${turn} ${y} ${x} ${y}`;
+          })
+          .join("");
       };
       const band = (scale: number) =>
-        most > 0 ? edge(-1, scale) + back(scale) : "";
+        `${edge(-1, scale)}${edge(1, scale, true)}Z`;
       return {
         grid: steps.flatMap((item, index): Mark[] => [
           ...(index

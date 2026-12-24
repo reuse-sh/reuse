@@ -118,6 +118,7 @@ export function flowChart(options: PartsOptions): Chart {
             : [],
         ];
       };
+      const above = (height - stem) / 2 - 8;
       return {
         grid: items.flatMap((item, index) => {
           const y = boxes[index].to + thick[index] / 2 + 4;
@@ -130,6 +131,10 @@ export function flowChart(options: PartsOptions): Chart {
               "strong",
             ),
             label(width, y, values[index], "end"),
+            // The amount that splits stands over its stem.
+            ...(index === 0 && above >= 12
+              ? [label(0, above, own.format(sum), "start", "strong")]
+              : []),
           ];
         }),
         marks: items.map((_, index) => branch(index, false)),
@@ -141,19 +146,13 @@ export function flowChart(options: PartsOptions): Chart {
               (box) =>
                 y >= box.slot - gap / 2 && y < box.slot + box.tall + gap / 2,
             );
-          // How far along its curve a branch is at x, which has no direct formula.
-          let near = 0;
-          let far = 1;
-          for (let turn = 0; turn < 12; turn += 1) {
-            const at = (near + far) / 2;
-            const across =
-              6 * (1 - at) ** 3 +
-              3 * middle * at * (1 - at) +
-              (end - 6) * at ** 3;
-            if (across < x) near = at;
-            else far = at;
-          }
-          const part = near * near * (3 - 2 * near);
+          // How far along its curve a branch is at x: one step of Newton's method lands within a pixel.
+          const near = Math.max(0, x / end);
+          const at =
+            near -
+            (near * (0.5 - 1.5 * near + near * near)) /
+              (1.5 - 3 * near + 3 * near * near);
+          const part = at * at * (3 - 2 * at);
           let best = -1;
           let distance = 12;
           boxes.forEach(({ from, to }, index) => {

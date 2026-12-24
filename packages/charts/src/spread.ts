@@ -32,6 +32,8 @@ export interface ScatterOptions extends ChartOptions {
   xName: string;
   yName: string;
   sizeName?: string;
+  /** Starts the axis of y near its lowest value instead of zero. */
+  fit?: boolean;
   /** Formats x. format and axis are for y. */
   formatX?: (value: number) => string;
 }
@@ -91,7 +93,10 @@ export function scatterChart(options: ScatterOptions): Chart {
         : [0, 1];
       const plot = frame(width, height, {
         ticks: hasData
-          ? niceTicks(Math.min(0, ...ys), Math.max(...ys))
+          ? niceTicks(
+              Math.min(options.fit ? Infinity : 0, ...ys),
+              Math.max(...ys),
+            )
           : [0, 1],
         format: own.tick,
         top: 12,

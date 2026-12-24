@@ -1,6 +1,8 @@
 "use client";
 import { funnelChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
 
 const checkout = funnelChart({
   label: "Visitors",
@@ -27,21 +29,35 @@ const trial = funnelChart({
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4">
-      <ChartCard
-        title="From visit to payment"
-        context="December"
-        note="Three to five steps with short names, in a wide card"
+    <div className="re-example grid w-full min-w-0 gap-6">
+      <ChartCase
+        name="River"
+        use="Three to five steps with short names, in a wide card. It turns to stairs where a name would be cut."
       >
-        <Chart chart={checkout} />
-      </ChartCard>
-      <ChartCard
-        title="From sign-up to subscription"
-        context="December"
-        note="Longer names, or a narrow card"
-      >
-        <Chart chart={trial} />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="coin" />}
+          title="Visit to payment"
+          context="December"
+          value="9.7%"
+          unit="paid"
+          note="More than half leave before they see the prices"
+        >
+          <Chart chart={checkout} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase name="Stairs" use="Longer names, more steps, or a narrow card">
+        <ChartCard
+          icon={<ChartIcon name="zap" />}
+          color="teal"
+          title="Sign-up to subscription"
+          context="December"
+          value="13%"
+          unit="subscribed"
+          note="Most people stop before they invite a teammate"
+        >
+          <Chart chart={trial} />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

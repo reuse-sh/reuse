@@ -5,16 +5,16 @@ import { base, type ChartOptions, chart, percent, row } from "./options.js";
 import { bar, circle, columns, isNumber, label, textWidth } from "./scale.js";
 
 const DAY = 86_400_000;
-const monthName = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  timeZone: "UTC",
-});
-const dayName = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
+const names = (options: Intl.DateTimeFormatOptions) => {
+  const text = new Intl.DateTimeFormat("en-US", {
+    ...options,
+    timeZone: "UTC",
+  });
+  return (date: Date) => text.format(date);
+};
+const monthName = names({ month: "short" });
+const weekdayName = names({ weekday: "short" });
+const dayName = names({ weekday: "short", month: "short", day: "numeric" });
 
 export interface CalendarOptions extends ChartOptions {
   /** The first day, as "2026-01-05". Days are plain dates, so no time zone can shift them. */
@@ -28,6 +28,7 @@ export interface CalendarOptions extends ChartOptions {
   /** Names for months and days, to translate them. */
   month?: (date: Date) => string;
   day?: (date: Date) => string;
+  weekday?: (date: Date) => string;
 }
 
 /** The four steps of a calendar, split so that each holds about a quarter of the active days. */
@@ -59,12 +60,23 @@ export function calendarChart(options: CalendarOptions): Chart {
     "var(--re-chart-track)",
     ...[28, 52, 76, 100].map((share) => soft(own.color, share)),
   ];
-  const monthText = options.month ?? ((date: Date) => monthName.format(date));
-  const dayText = options.day ?? ((date: Date) => dayName.format(date));
+  const {
+    month: monthText = monthName,
+    day: dayText = dayName,
+    weekday: weekdayText = weekdayName,
+  } = options;
+  // Every other day is named, beside its row. 2026-01-04 is a Sunday.
+  const rows = [0, 2, 4].map((at) =>
+    weekdayText(new Date(Date.UTC(2026, 0, 4 + weekStart + at))),
+  );
+  const beside =
+    Math.ceil(Math.max(...rows.map((name) => textWidth(name)))) + 8;
   const layout = (width: number) => {
+    const left = width < 160 ? 0 : beside;
     // Narrow plots keep the newest weeks at a readable size instead of shrinking a year.
-    const count = Math.max(1, Math.min(weeks, Math.floor(width / 10)));
-    return { count, cell: Math.min(16, width / count), skip: weeks - count };
+    const count = Math.max(1, Math.min(weeks, Math.floor((width - left) / 10)));
+    const cell = Math.min(16, (width - left) / count);
+    return { left, count, cell, skip: weeks - count };
   };
   return chart(options, values.some(isNumber), {
     height: (width) => Math.ceil(layout(width).cell * 7) + 20,
@@ -89,14 +101,18 @@ export function calendarChart(options: CalendarOptions): Chart {
       ],
     }),
     draw(width) {
-      const { cell, skip, count } = layout(width);
+      const { left, cell, skip, count } = layout(width);
+      const end = left + count * cell;
       const spot = (index: number) => {
         const at = index + lead;
-        return [(Math.floor(at / 7) - skip) * cell, (at % 7) * cell] as const;
+        return [
+          left + (Math.floor(at / 7) - skip) * cell,
+          (at % 7) * cell,
+        ] as const;
       };
       const mark = (index: number): Mark | null => {
         const [x, y] = spot(index);
-        if (x < 0) return null;
+        if (x < left) return null;
         const step = level(values[index]);
         const missing = isNumber(values[index]) ? {} : { "fill-opacity": 0.45 };
         if (form === "dot")
@@ -121,14 +137,23 @@ export function calendarChart(options: CalendarOptions): Chart {
           },
         ];
       };
-      const months: Mark[] = [];
+      const first = Math.max(0, skip * 7 - lead);
+      const months: Mark[] = left
+        ? rows.map((name, index) =>
+            label(0, (index * 2 + 0.5) * cell + 3, name),
+          )
+        : [];
       let edge = -Infinity;
       dates.forEach((date, index) => {
-        if (date.getUTCDate() !== 1) return;
+        // A calendar that starts inside a month, or lost its first weeks, says where it starts.
+        const isInside = date.getUTCDate() !== 1;
+        if (isInside && index !== first) return;
         const [x] = spot(index);
-        const name = monthText(date);
+        const name = isInside
+          ? `${monthText(date)} ${date.getUTCDate()}`
+          : monthText(date);
         const wide = textWidth(name);
-        if (x < edge || x < 0 || x + wide > count * cell) return;
+        if (x < edge || x < left || x + wide > end) return;
         months.push(label(x, cell * 7 + 14, name));
         edge = x + wide + 10;
       });
@@ -139,20 +164,22 @@ export function calendarChart(options: CalendarOptions): Chart {
           return found ? [found] : [];
         }),
         row: 7,
-        first: Math.max(0, skip * 7 - lead),
+        first,
         find(x, y) {
-          if (x < 0 || y < 0 || y >= cell * 7 || x >= count * cell) return -1;
+          if (x < left || y < 0 || y >= cell * 7 || x >= end) return -1;
           const index =
-            (Math.floor(x / cell) + skip) * 7 + Math.floor(y / cell) - lead;
+            (Math.floor((x - left) / cell) + skip) * 7 +
+            Math.floor(y / cell) -
+            lead;
           return index >= 0 && index < values.length ? index : -1;
         },
         at(index) {
           const [x, y] = spot(index);
-          return [Math.max(0, x) + cell / 2, y];
+          return [Math.max(left, x) + cell / 2, y];
         },
         live(index) {
           const [x, y] = spot(index);
-          if (x < 0) return [];
+          if (x < left) return [];
           const gap = form === "dot" ? 0 : cell > 12 ? 3 : 2;
           return [
             [

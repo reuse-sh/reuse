@@ -311,10 +311,13 @@
 
   /* Charts */
   .f-peek-tip .pk-ch {
+    background: var(--card);
+  }
+  .f-peek-tip .pk-ch > .re-stage-scene {
     display: grid;
     align-content: start;
-    padding: 11px 12px;
-    background: var(--card);
+    box-sizing: border-box;
+    padding: 10px 12px 0;
   }
   .f-peek-tip .pk-ch-head {
     display: flex;
@@ -323,7 +326,7 @@
     color: var(--subtle-foreground);
     font-size: 11px;
   }
-  .f-peek-tip .pk-ch > b {
+  .f-peek-tip .pk-ch b {
     margin-bottom: 4px;
     font-size: 17px;
     font-weight: 500;

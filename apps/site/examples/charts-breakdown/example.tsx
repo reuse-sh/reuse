@@ -1,13 +1,16 @@
 "use client";
 import { donutChart, flowChart, shareChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
+import { amount } from "@/lib/chart-data";
 
 const outcomes = flowChart({
   label: "Conversations",
   items: [
     { name: "Solved by AI", value: 1840, color: "blue" },
     { name: "Solved by the team", value: 920, color: "teal" },
-    { name: "Waiting for a reply", value: 260, color: "amber" },
+    { name: "Waiting for a reply", value: 260, color: "orange" },
     { name: "Closed without one", value: 118, color: "quiet" },
   ],
 });
@@ -35,29 +38,48 @@ const plans = donutChart({
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
-      <ChartCard
+    <div className="re-example grid w-full min-w-0 gap-x-4 gap-y-6 sm:grid-cols-2">
+      <ChartCase
         className="sm:col-span-2"
-        title="How conversations end"
-        context="December"
-        note="One amount and the places it goes"
+        name="Flow"
+        use="One amount and the places it goes"
       >
-        <Chart chart={outcomes} />
-      </ChartCard>
-      <ChartCard
-        title="Traffic sources"
-        context="December"
-        note="Shares with their exact values"
+        <ChartCard
+          icon={<ChartIcon name="chat" />}
+          title="How conversations end"
+          context="December"
+          value="59%"
+          unit="solved by AI"
+          note="The team solved half as many"
+        >
+          <Chart chart={outcomes} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Share line"
+        use="Shares in one line, with exact values in the list"
       >
-        <Chart chart={sources} legend="rows" />
-      </ChartCard>
-      <ChartCard
-        title="Licenses by plan"
-        context="Active"
-        note="A total made of two to five parts"
-      >
-        <Chart chart={plans} legend="inline" />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="pulse" />}
+          title="Traffic sources"
+          context="December"
+          value={amount(9600)}
+          unit="visits"
+          note="More than half come from search"
+        >
+          <Chart chart={sources} legend="rows" />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase name="Ring" use="A total made of two to five parts">
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          title="Licenses by plan"
+          context="Active"
+          note="Every second license is Personal"
+        >
+          <Chart chart={plans} legend="rows" />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

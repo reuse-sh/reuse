@@ -7,6 +7,8 @@ import {
   zoneChart,
 } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
 
 const gigabytes = (value: number) => `${value} GB`;
 const storage = shareChart({
@@ -63,42 +65,77 @@ const plan = compareChart({
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
-      <ChartCard
-        title="Storage"
-        context="72 of 100 GB"
-        note="How much of a limit is used, and by what"
+    <div className="re-example grid w-full min-w-0 gap-x-4 gap-y-6 sm:grid-cols-2">
+      <ChartCase
+        name="Quota ticks"
+        use="How much of a limit is used, and by what"
       >
-        <Chart chart={storage} legend="rows" />
-      </ChartCard>
-      <ChartCard
-        title="This quarter"
-        context="3 goals"
-        note="Several goals counted in steps"
+        <ChartCard
+          icon={<ChartIcon name="bars" />}
+          title="Storage"
+          value="72"
+          unit="of 100 GB"
+          note="Media takes more than half of it"
+        >
+          <Chart chart={storage} legend="rows" />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase name="Goals" use="Two to six goals, each with its own target">
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          color="teal"
+          title="This quarter"
+          value="1"
+          unit="of 3 goals met"
+          note="Six more help articles close the next one"
+        >
+          <Chart chart={goals} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase name="Dial" use="One score out of a known maximum">
+        <ChartCard
+          icon={<ChartIcon name="pulse" />}
+          color="green"
+          title="Page speed"
+          context="Phone"
+          note="Three points short of the best grade"
+        >
+          <Chart chart={score} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Zones"
+        use="Whether a value is good, fine or bad, when each has agreed limits"
       >
-        <Chart chart={goals} />
-      </ChartCard>
-      <ChartCard title="Page speed" note="One score out of a hundred">
-        <Chart chart={score} />
-      </ChartCard>
-      <ChartCard
-        title="Reply time"
-        context="Median"
-        value="42"
-        unit="min"
-        delta={{ value: "5 min", trend: "down", tone: "good" }}
-        note="Whether a value is good, fine or bad"
-      >
-        <Chart chart={answer} />
-      </ChartCard>
-      <ChartCard
+        <ChartCard
+          icon={<ChartIcon name="clock" />}
+          color="orange"
+          title="Reply time"
+          context="Median"
+          value="42"
+          unit="min"
+          delta={{ value: "5 min", trend: "down", tone: "good" }}
+          note="12 minutes away from fast"
+        >
+          <Chart chart={answer} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
         className="sm:col-span-2"
-        title="Sales by plan"
-        context="The mark is last month"
-        note="Rows to rank, each beside its past or its plan"
+        name="Rows"
+        use="Names to rank, each beside its past or its plan"
       >
-        <Chart chart={plan} />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="coin" />}
+          title="Licenses sold"
+          context="The mark is last month"
+          value="1,204"
+          delta={{ value: "7%", trend: "up" }}
+          note="Agency grew by half, Business lost 49"
+        >
+          <Chart chart={plan} />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

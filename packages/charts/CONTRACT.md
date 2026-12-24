@@ -18,7 +18,7 @@ It returns { update(chart), read(index | null), focus(name | null), destroy() }.
 
 ## Options every chart takes
 
-label is required and is read out before the values. height is in pixels. format is for values in the tooltip and on the marks, axis for the axis, compact by default. color is one of blue, amber, teal, violet, pink, green, orange, red, accent, quiet, or any CSS color. empty is the text without data. loading dims the chart and stops reading. words replaces the few English words a chart adds.
+label is required and is read out before the values. height is in pixels. format is for values in the tooltip and on the marks, axis for the axis, compact by default. color is one of blue, orange, teal, violet, pink, green, amber, red, accent, quiet, or any CSS color. empty is the text without data. loading dims the chart and stops reading. words replaces the few English words a chart adds.
 
 ## Values
 
@@ -29,6 +29,9 @@ label is required and is read out before the values. height is in pixels. format
 - The axis starts at zero unless fit is set. rangeChart starts near its lowest value, because its bars show a swing and not an amount. Its steps are 1, 2, 2.5 or 5 times a power of ten.
 - In a stack the tooltip names the parts above zero and the total.
 - statusChart draws bars no closer than 3 px. Where periods outnumber them, a bar shows the worst of its periods.
+- In the dot form of barChart one dot is a round amount, and a whole one once it is above one. unit sets it, and grows by whole multiples when a column would not fit.
+- A line split by a goal reads in the color of its side, green at the goal or above it and red below.
+- scatterChart starts both axes at zero unless fit is set, which lets y start near its lowest value.
 - Shares are rounded, except that a part above zero reads <1% and a part below the whole reads 99% at most.
 - A series without a color takes the first six colors in order and then quiet.
 - radarChart draws two series and rankChart names the first two when none has a color.
@@ -37,8 +40,10 @@ label is required and is read out before the values. height is in pixels. format
 
 - root gets the class re-chart, three svg layers (grid, marks, live) and a message. The first drawing waits for a width above zero, so a chart in a hidden tab draws when it is shown. Until then root keeps its own content.
 - One CSS pixel is one unit. A change of width redraws at once. A root taller than the chart's height gives a taller plot to charts with an axis, sparklines and the river funnel.
+- calendarChart names every other weekday beside its rows from 160 px of width. When the first day drawn is inside a month, also because its oldest weeks do not fit, the first label is that date.
+- The river form of funnelChart turns into stairs where a name would be cut, and in a narrow card the names of the stairs stand over the bars.
 - update travels from the marks on screen to the new ones over 320 ms, ease-out. A mark whose shape differs, such as a line with another number of points, swaps at once, and so does everything under prefers-reduced-motion: reduce. The same drawing again starts no travel.
-- Under 160 px of width the value axis is left out. Axis labels never touch: the first stays, then the last, then as many as fit.
+- Under 160 px of width the value axis is left out. Axis labels never touch and stand at even steps from the first. Up to fourteen points, and clock times, keep one step, so the last point may go unnamed. A longer axis names its first and last point and about three between them, and a name that repeats stands once, at its start. The label of the point being read covers the ones it would cut.
 
 ## Reading
 

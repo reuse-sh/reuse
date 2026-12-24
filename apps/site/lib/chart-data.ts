@@ -30,12 +30,20 @@ export const times = (from: number, count: number, step = 60) =>
   });
 
 export const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const longDays =
+  "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" ");
 export const weekLetters = week.map((day) => day[0]);
 export const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(
   " ",
 );
 export const sum = (values: readonly (number | null)[]) =>
   values.reduce<number>((total, value) => total + (value ?? 0), 0);
+
+/** Where the largest value is. */
+export const peakOf = (values: readonly number[]) =>
+  values.indexOf(Math.max(...values));
+
+export const amount = (value: number) => value.toLocaleString("en-US");
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -46,6 +54,7 @@ const wholeDollars = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 0,
 });
-export const money = (value: number) => dollars.format(value);
-export const wholeMoney = (value: number) => wholeDollars.format(value);
+export const money = (value: number) => dollars.format(value).replace("-", "−");
+export const wholeMoney = (value: number) =>
+  wholeDollars.format(value).replace("-", "−");
 export const percent = (value: number) => `${Math.round(value)}%`;

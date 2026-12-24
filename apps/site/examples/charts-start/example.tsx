@@ -63,14 +63,15 @@ const goalsChart = goalChart({
 });
 
 const noise = seeded(12);
-const closed = series(357, (index) =>
-  noise() < (index % 7 > 4 ? 0.25 : 0.72)
-    ? Math.ceil(noise() ** 2 * (4 + index / 34))
+// July 1 is a Wednesday, so days 3 and 4 of each seven are the weekend.
+const closed = series(176, (index) =>
+  noise() < ([3, 4].includes(index % 7) ? 0.25 : 0.72)
+    ? Math.ceil(noise() ** 2 * (5 + index / 22))
     : 0,
 );
 const closedChart = calendarChart({
   label: "Issues closed",
-  from: "2026-01-01",
+  from: "2026-07-01",
   values: closed,
 });
 
@@ -96,9 +97,9 @@ export function Example() {
         color="amber"
         title="Sales today"
         context="Per half hour"
-        value={wholeMoney(sales[23])}
+        value={wholeMoney(sum(sales.slice(0, 24)))}
         delta={{ value: "12%", trend: "up" }}
-        note={`Peaked at ${wholeMoney(peak)} at ${clock[sales.indexOf(peak)]}`}
+        note={`Best half hour: ${clock[sales.indexOf(peak)]}, with ${wholeMoney(peak)}`}
       >
         <Chart chart={salesChart} />
       </ChartCard>
@@ -158,7 +159,7 @@ export function Example() {
         color="green"
         title="Issues closed"
         value={String(sum(closed))}
-        unit="this year"
+        unit="since July"
       >
         <Chart chart={closedChart} legend="inline" />
       </ChartCard>

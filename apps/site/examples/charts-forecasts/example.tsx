@@ -1,6 +1,8 @@
 "use client";
 import { areaChart, lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
 import { days, months, seeded, series, wholeMoney } from "@/lib/chart-data";
 
 const revenue = [
@@ -23,7 +25,7 @@ const fan = lineChart({
   now,
   range: { low: spread(-1), high: spread(1) },
   format: (value) => `$${Math.round(value)}k`,
-  axis: (value) => `$${value}k`,
+  axis: (value) => (value ? `$${value}k` : "$0"),
   height: 200,
 });
 
@@ -39,43 +41,73 @@ const split = lineChart({
   fit: true,
 });
 
+const december = days("2026-12-01", 31);
+const allowed = 3600;
+const byNewYear = 3930;
+const spent = 90 + 19 * 128;
+// The forecast is a straight line from today to the end of the month.
+const passes = 19 + Math.ceil((11 * (allowed - spent)) / (byNewYear - spent));
 const budget = areaChart({
   label: "Ad spending so far",
-  labels: days("2026-12-01", 31),
+  labels: december,
   values: series(31, (index) => (index > 19 ? null : 90 + index * 128)),
-  limit: { value: 3600, label: "Budget" },
-  forecast: 3930,
+  limit: { value: allowed, label: "Budget" },
+  forecast: byNewYear,
   color: "orange",
   format: wholeMoney,
 });
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
-      <ChartCard
+    <div className="re-example grid w-full min-w-0 gap-x-4 gap-y-6 sm:grid-cols-2">
+      <ChartCase
         className="sm:col-span-2"
-        title="Revenue"
-        context="Forecast to April"
-        value="$56k"
-        unit="in December"
-        note="$68k by April, give or take $10k"
+        name="Line with a forecast"
+        use="Where a value is heading, and how far that may be off"
       >
-        <Chart chart={fan} />
-      </ChartCard>
-      <ChartCard
-        title="Tickets solved"
-        context="30 days"
-        note={`${balance.filter((value) => value >= 100).length} of 30 days at the goal of 100`}
+        <ChartCard
+          icon={<ChartIcon name="coin" />}
+          title="Revenue"
+          context="Forecast to April"
+          value="$56k"
+          unit="in December"
+          note="$68k by April, give or take $10k"
+        >
+          <Chart chart={fan} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Line split by a goal"
+        use="Which days were above the goal and which below"
       >
-        <Chart chart={split} />
-      </ChartCard>
-      <ChartCard
-        title="Ad spending"
-        context="December"
-        note="On course to pass the budget on Dec 29"
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          color="green"
+          title="Tickets solved"
+          context="30 days"
+          value={String(balance.filter((value) => value >= 100).length)}
+          unit="of 30 days at the goal"
+          note="Below it from Dec 7 to Dec 20"
+        >
+          <Chart chart={split} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Limit"
+        use="Whether spending stays within its budget until the period ends"
       >
-        <Chart chart={budget} />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="bars" />}
+          color="orange"
+          title="Ad spending"
+          context="December"
+          value={wholeMoney(spent)}
+          unit={`of ${wholeMoney(allowed)}`}
+          note={`On course to pass the budget on ${december[passes]}`}
+        >
+          <Chart chart={budget} />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

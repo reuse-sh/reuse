@@ -144,6 +144,8 @@ export function areaChart(options: AreaOptions): Chart {
               `${limit.label ?? own.words.limit} ${own.format(limit.value)}`,
               end,
             ),
+            "start",
+            "over",
           ),
         );
       }
@@ -176,7 +178,7 @@ export function areaChart(options: AreaOptions): Chart {
               ? []
               : [dot(xs[index], y(edges[order + 1][index]), entry.color)],
           ),
-          axisPill(xs[index], bottom, names[index], width),
+          axisPill(xs[index], bottom, names[index], width, grid),
         ],
       };
     },

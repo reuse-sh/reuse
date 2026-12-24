@@ -362,7 +362,7 @@ describe("values", () => {
         { name: "Unknown", value: Number.NaN },
       ],
     });
-    expect(chart.read(0).rows[0].value).toBe("-500");
+    expect(chart.read(0).rows[0].value).toBe("−500");
     expect(chart.read(2).rows[0].value).toBe("No data");
     const [loss, gain] = attribute(
       renderChart(chart, { width: 400 }).split("re-chart-marks")[1],
@@ -523,6 +523,74 @@ describe("values", () => {
     });
   });
 
+  it("counts whole things with a dot, in multiples of the unit it is given", () => {
+    const dots = (values: number[], unit?: number) =>
+      barChart({
+        label,
+        labels: names(values),
+        values,
+        form: "dot",
+        unit,
+      })
+        .draw(120, 124, "id")
+        .marks.map(([, , content]) => content?.length);
+    // Ten dots fit. Twenty-five people at 2.5 each would fill them, but nobody is half a person.
+    expect(dots([25, 5])).toEqual([5, 1]);
+    expect(dots([25, 6], 3)).toEqual([8, 2]);
+    expect(dots([60, 12], 3)).toEqual([10, 2]);
+  });
+
+  it("turns a river into stairs where a name would be cut", () => {
+    const chart = funnelChart({
+      label,
+      steps: [
+        { name: "Visited", value: 100 },
+        { name: "Started checkout", value: 40 },
+        { name: "Paid", value: 20 },
+      ],
+    });
+    for (const width of [230, 300, 340, 700]) {
+      const { grid } = chart.draw(width, 180, "id");
+      const text = grid.map(([, , content]) => content);
+      expect(text, `at ${width}`).toContain("Started checkout");
+    }
+    expect(chart.draw(700, 180, "id").marks).toHaveLength(4);
+    expect(chart.draw(300, 180, "id").marks).toHaveLength(3);
+  });
+
+  it("reads a line split by its goal in the color of the side it is on", () => {
+    const chart = lineChart({
+      label,
+      labels: ["a", "b", "c"],
+      values: [9, 10, 11],
+      goal: { value: 10, split: true },
+    });
+    const colors = [0, 1, 2].map((index) => chart.read(index).rows[0].color);
+    expect(colors).toEqual([
+      "var(--re-chart-red)",
+      "var(--re-chart-green)",
+      "var(--re-chart-green)",
+    ]);
+  });
+
+  it("says where a calendar starts when its oldest weeks do not fit", () => {
+    const chart = calendarChart({
+      label,
+      from: "2026-01-01",
+      values: Array.from({ length: 357 }, () => 1),
+    });
+    const texts = (width: number) =>
+      chart.draw(width, 120, "id").grid.map(([, , content]) => String(content));
+    expect(texts(900).slice(0, 4)).toEqual(["Mon", "Wed", "Fri", "Jan"]);
+    const { first = 0, find, marks } = chart.draw(300, 120, "id");
+    const [, month, day] = chart.read(first).title.split(/\W+/);
+    expect(texts(300)[3]).toBe(`${month} ${day}`);
+    // The first day drawn is the one a pointer finds on it.
+    const { x, y } = marks[0][1];
+    expect(find?.(Number(x) + 2, Number(y) + 2)).toBe(first);
+    expect(find?.(5, 5)).toBe(-1);
+  });
+
   it("splits a calendar into steps that one record day cannot wash out", () => {
     const chart = calendarChart({
       label,
@@ -662,6 +730,28 @@ describe("reading", () => {
 });
 
 describe("axis labels", () => {
+  it("stand at even steps, with the days of long names counted once", () => {
+    const shown = (labels: string[], width: number, now?: number) =>
+      lineChart({ label, labels, values: labels.map(() => 1), now })
+        .draw(width, 160, "id")
+        .grid.filter(([tag, { y }]) => tag === "text" && y === 155)
+        .map(([, , text]) => String(text));
+    const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    expect(shown(months, 260)).toEqual(["Jan", "Apr", "Jul", "Oct"]);
+    expect(shown(months, 260, 11)).toEqual(["Mar", "Jun", "Sep", "Dec"]);
+    const steps = shown(
+      Array.from({ length: 30 }, (_, index) => `Nov ${index + 1}`),
+      640,
+    ).map((name) => Number(name.slice(4)));
+    expect([steps[0], steps.at(-1)]).toEqual([1, 30]);
+    const gaps = steps.slice(1).map((day, index) => day - steps[index]);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+    const quarters = ["Mon", "Tue", "Wed", "Thu"].flatMap((day) =>
+      Array.from({ length: 6 }, () => day),
+    );
+    expect(shown(quarters, 640)).toEqual(["Mon", "Tue", "Wed", "Thu"]);
+  });
+
   it("never touch, and name both ends when there is room", () => {
     const days = Array.from({ length: 31 }, (_, index) => `Dec ${index + 1}`);
     for (const width of [160, 240, 330, 640, 1200]) {

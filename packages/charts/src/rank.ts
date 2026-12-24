@@ -96,6 +96,7 @@ export function rankChart(options: RankOptions): Chart {
         });
         return ["g", { "data-name": entry.name }, [line(d, color), ...dots]];
       });
+      const axis = axisLabels(xs, names, height - 5, end + 12, count - 1);
       const tail: Mark[] = series.flatMap((entry, order) => {
         const place = places[last]?.[order];
         const seen = places.map((found) => found[order] > 0).lastIndexOf(true);
@@ -124,10 +125,7 @@ export function rankChart(options: RankOptions): Chart {
           : [];
       });
       return {
-        grid: [
-          ...tail,
-          ...axisLabels(xs, names, height - 5, end + 12, count - 1),
-        ],
+        grid: [...tail, ...axis],
         // Quiet lines go under the ones to follow.
         marks: [
           ...drawn.filter((_, order) => !series[order].lit),
@@ -138,7 +136,7 @@ export function rankChart(options: RankOptions): Chart {
         at: (index) => [xs[index], 4],
         live: (index) => [
           hairline(xs[index], 2, bottom),
-          axisPill(xs[index], bottom, names[index], width),
+          axisPill(xs[index], bottom, names[index], width, axis),
         ],
       };
     },

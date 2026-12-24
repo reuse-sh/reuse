@@ -8,6 +8,7 @@ import {
 } from "@reuse-sh/charts/react";
 import { ChartIcon } from "@/components/chart-icons";
 import {
+  amount,
   seeded,
   series,
   sum,
@@ -27,9 +28,10 @@ const latency = series(24, (index) => {
     Math.round(low + 14 + noise() * 10 + swing),
   ] as const;
 });
+const hours = times(6, 24, 30);
 const latencyChart = rangeChart({
   label: "Latency",
-  labels: times(6, 24, 30),
+  labels: hours,
   ranges: latency,
   height: 172,
   format: (value) => `${value} ms`,
@@ -81,6 +83,9 @@ const creditsChart = shareChart({
   whole: 2000,
 });
 
+const daysGone = 23;
+const pace = Math.round(used / daysGone);
+const byEnd = Math.round((used / daysGone) * 31);
 const read = [62, 74, 88, null, null, null, null];
 const readChart = barChart({
   label: "Read",
@@ -123,7 +128,7 @@ export function Example() {
         context="Today"
         value={String(worst)}
         unit="ms at worst"
-        note="Slowest at 12:30, during the import"
+        note={`Slowest at ${hours[latency.findIndex(([, high]) => high === worst)]}, during the import`}
       >
         <Chart chart={latencyChart} />
       </ChartCard>
@@ -189,11 +194,12 @@ export function Example() {
         color="violet"
         title="Credits"
         context="December"
+        value={amount(used)}
+        unit="used"
         note={
           <>
-            Agents use <b>84 credits a day</b>. At that pace{" "}
-            <b>{2000 - used}</b> of 2,000 last until <b>Dec 31</b>, one day
-            before the reset.
+            Agents use <b>{pace} credits a day</b>. At that pace the month ends
+            with <b>{amount(2000 - byEnd)}</b> of 2,000 left.
           </>
         }
       >

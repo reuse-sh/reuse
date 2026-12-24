@@ -118,6 +118,12 @@
 .re-chart-text-pill {
   fill: var(--re-chart-surface);
 }
+.re-chart-text-over {
+  paint-order: stroke;
+  stroke: var(--re-chart-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
 .re-chart-text-value {
   fill: var(--re-chart-ink);
   font-size: 12.5px;
@@ -217,12 +223,14 @@
   opacity: 0.35;
 }
 .re-chart[data-quiet="after"] .re-chart-marks {
-  mask-image: linear-gradient(
-    to right,
-    #000 var(--re-chart-at),
-    rgb(0 0 0 / 0.35) var(--re-chart-at)
-  );
-  mask-clip: no-clip;
+  /* The mask is wider than the plot, so a dot on its edge stays whole. */
+  mask:
+    linear-gradient(
+      to right,
+      #000 calc(var(--re-chart-at) + 8px),
+      rgb(0 0 0 / 0.35) calc(var(--re-chart-at) + 8px)
+    )
+    -8px 0 / calc(100% + 16px) 100% no-clip;
 }
 .re-chart[data-focus] .re-chart-marks [data-name]:not([data-lit]) {
   opacity: 0.2;
@@ -546,7 +554,6 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
   min-width: 0;
   margin-top: 16px;
 }
@@ -566,6 +573,7 @@
   }
   .re-chart-card-body[data-layout="side"] > .re-chart-card-plot {
     align-self: stretch;
+    justify-content: flex-end;
     margin-top: 10px;
   }
 }
@@ -586,6 +594,12 @@
   grid-template-columns: repeat(
       auto-fit,
       minmax(max(25% - 1px, min((656px - 100%) * 999, 50% - 1px)), 1fr)
+    );
+}
+.re-chart-group:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(33.33% - 1px, min((492px - 100%) * 999, 100%)), 1fr)
     );
 }
 .re-chart-group > .re-chart-card {

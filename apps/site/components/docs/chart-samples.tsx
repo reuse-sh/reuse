@@ -61,7 +61,9 @@ const samples: Record<string, Parameters<typeof Chart>[0]["chart"]> = {
   Calendar: calendarChart({
     label: "Issues closed",
     from: "2026-07-06",
-    values: series(171, () => (next() > 0.4 ? Math.ceil(next() * 8) : 0)),
+    values: series(171, (index) =>
+      next() > (index % 7 > 4 ? 0.8 : 0.35) ? Math.ceil(next() * 8) : 0,
+    ),
   }),
   Range: rangeChart({
     label: "Latency",
@@ -82,7 +84,7 @@ const samples: Record<string, Parameters<typeof Chart>[0]["chart"]> = {
       { name: "Installation", values: [90, 88, 80, 78] },
       { name: "Billing", values: [40, 62, 86, 91], color: "blue" },
       { name: "Templates", values: [71, 60, 49, 44] },
-      { name: "Exports", values: [30, 65, 55, 63], color: "amber" },
+      { name: "Exports", values: [30, 65, 55, 63], color: "orange" },
     ],
     height,
   }),
@@ -113,7 +115,7 @@ const samples: Record<string, Parameters<typeof Chart>[0]["chart"]> = {
     values: series(31, (index) => (index > 19 ? null : 120 + index * 120)),
     limit: { value: 3600, label: "Budget" },
     forecast: 3950,
-    color: "amber",
+    color: "orange",
     format: wholeMoney,
     height,
   }),
@@ -181,7 +183,9 @@ const samples: Record<string, Parameters<typeof Chart>[0]["chart"]> = {
       y: Math.round(46 + index * 2.4 + next() * 20),
       size: Math.round(10 + next() * 200),
     })),
-    axis: percent,
+    fit: true,
+    format: percent,
+    formatX: (value) => value.toLocaleString("en-US"),
     height: 150,
   }),
   Swarm: swarmChart({

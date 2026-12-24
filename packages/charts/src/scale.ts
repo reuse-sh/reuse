@@ -11,15 +11,15 @@ const exact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 12,
 });
+const minus = (text: string) => text.replace("-", "−").replace("K", "k");
 const isTiny = (value: number) => value !== 0 && Math.abs(value) < 0.01;
 
 export const formatNumber = (value: number) =>
-  (isTiny(value) ? tiny : plain).format(value);
+  minus((isTiny(value) ? tiny : plain).format(value));
 export const formatCompact = (value: number) =>
-  (isTiny(value) ? tiny : compact).format(value).replace("K", "k");
+  minus((isTiny(value) ? tiny : compact).format(value));
 /** A round value of an axis, with every digit that tells it from the next one. */
-export const formatTick = (value: number) =>
-  exact.format(value).replace("K", "k");
+export const formatTick = (value: number) => minus(exact.format(value));
 
 export const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -102,7 +102,7 @@ export function label(
   y: number,
   text: string,
   anchor: Anchor = "start",
-  kind?: "strong" | "value" | "title" | "hero" | "pill",
+  kind?: "strong" | "value" | "title" | "hero" | "pill" | "over",
 ): Mark {
   return [
     "text",
@@ -250,15 +250,40 @@ export const nowDot = (x: number, y: number, color: string): Mark => [
   ],
 ];
 
+/** The line of a goal, with its value where there is room for an axis. */
+export const goalLine = (
+  y: number,
+  end: number,
+  width: number,
+  text: string,
+): Mark[] => [
+  ["path", { d: `M0 ${y}H${end}`, class: "re-chart-goal" }],
+  ...(width >= 160 ? [label(width, y + 4, text, "end", "strong")] : []),
+];
+
 /** The label of the point being read, set as a pill over the axis so the eye keeps the place. */
 export function axisPill(
   x: number,
   bottom: number,
   text: string,
   end: number,
+  grid: readonly Mark[],
 ): Mark {
   const width = textWidth(text) + 14;
   const left = Math.max(0, Math.min(end - width, x - width / 2));
+  // A label half under the pill would leave a scrap, so the ground covers it whole.
+  let from = left;
+  let to = left + width;
+  for (const [tag, { x: at, y, "text-anchor": anchor }, name] of grid) {
+    if (tag !== "text" || Math.abs(Number(y) - bottom - 21) > 1) continue;
+    const wide = textWidth(String(name));
+    const start =
+      Number(at) -
+      (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
+    if (start > left + width || start + wide < left) continue;
+    from = Math.min(from, start - 1);
+    to = Math.max(to, start + wide + 1);
+  }
   return [
     "g",
     {},
@@ -266,15 +291,25 @@ export function axisPill(
       [
         "rect",
         {
+          x: from,
+          y: bottom + 8,
+          width: to - from,
+          height: 18,
+          fill: "var(--re-chart-surface)",
+        },
+      ],
+      [
+        "rect",
+        {
           x: left,
-          y: bottom + 4,
+          y: bottom + 8,
           width,
           height: 18,
           rx: 9,
           class: "re-chart-pill",
         },
       ],
-      label(left + width / 2, bottom + 17, text, "middle", "pill"),
+      label(left + width / 2, bottom + 21, text, "middle", "pill"),
     ],
   ];
 }
@@ -323,16 +358,21 @@ export function frame(
   const bottom = Math.max(top + 1, height - 26);
   const y = (value: number) =>
     bottom - foot - ((value - low) / (high - low)) * (bottom - foot - top);
-  const grid: Mark[] = ticks.map((tick) => [
-    "path",
-    {
-      d: `M0 ${Math.round(y(tick)) + 0.5}H${round(end)}`,
-      class:
-        tick === 0 || (low > 0 && tick === low && !foot)
-          ? "re-chart-base"
-          : "re-chart-grid-line",
-    },
-  ]);
+  const grid: Mark[] = ticks
+    // A line that the chart draws itself replaces the dotted one under it.
+    .filter(
+      (tick) => skip === undefined || !tick || Math.abs(y(tick) - y(skip)) >= 3,
+    )
+    .map((tick) => [
+      "path",
+      {
+        d: `M0 ${Math.round(y(tick)) + 0.5}H${round(end)}`,
+        class:
+          tick === 0 || (low > 0 && tick === low && !foot)
+            ? "re-chart-base"
+            : "re-chart-grid-line",
+      },
+    ]);
   if (gutter)
     ticks.forEach((tick, index) => {
       if (skip === undefined || Math.abs(y(tick) - y(skip)) >= 12)
@@ -342,7 +382,7 @@ export function frame(
 }
 
 /**
- * Labels under the plot: as many as fit without touching, evenly spaced, the first and last always.
+ * Labels under the plot: as many as fit without touching, evenly spaced from the first.
  */
 export function axisLabels(
   xs: readonly number[],
@@ -353,52 +393,58 @@ export function axisLabels(
 ): Mark[] {
   const count = Math.min(xs.length, names.length);
   if (count === 0) return [];
-  const widest = Math.max(
-    ...names.slice(0, count).map((name) => textWidth(name)),
+  // On a long axis a name that repeats, such as a day with four values, stands once, at its start.
+  const starts = Array.from({ length: count }, (_, index) => index).filter(
+    (index) => count <= 14 || index === 0 || names[index] !== names[index - 1],
   );
+  const { length } = starts;
+  const widest = Math.max(...starts.map((index) => textWidth(names[index])));
   // The first and last labels move inside the plot, so their neighbours need half a label more.
   const room = Math.max(widest + 14, widest * 1.5 + 8);
-  const span = xs[count - 1] - xs[0];
-  const fits = Math.max(1, Math.floor(span / room) + 1);
-  let shown: number[];
-  if (count <= fits) shown = Array.from({ length: count }, (_, index) => index);
-  else {
+  const span = xs[starts[length - 1]] - xs[0];
+  /** How many points one label takes up. */
+  const need = Math.max(1, Math.ceil((room / (span || 1)) * (length - 1)));
+  let shown = starts;
+  if (need > 1) {
     // Long axes keep a handful of labels: every step costs reading, and the pill names any point.
-    const parts = Math.max(1, Math.min(fits - 1, count > 14 ? 4 : count));
-    const step = Math.ceil((count - 1) / parts);
-    shown = [];
-    for (let index = 0; index < count - 1; index += step) shown.push(index);
-    while (
-      shown.length > 1 &&
-      xs[count - 1] - xs[shown[shown.length - 1]] < room
-    )
-      shown.pop();
-    if (count > 1) shown.push(count - 1);
+    const most = length > 14 ? 4 : length;
+    if (length <= 14 || names.every((name) => /^\d{1,2}:\d\d$/.test(name))) {
+      // Months and hours are counted by the reader, so they keep one step, from the strong label if any.
+      const step = Math.max(need, Math.ceil((length - 1) / most));
+      const anchor = length > 14 ? 0 : Math.max(0, starts.indexOf(strong ?? 0));
+      shown = starts.filter((_, index) => index % step === anchor % step);
+    } else {
+      const parts = Math.max(
+        1,
+        Math.min(most, Math.floor((length - 1) / need)),
+      );
+      shown = Array.from(
+        { length: parts + 1 },
+        (_, index) => starts[Math.round((index * (length - 1)) / parts)],
+      );
+    }
   }
-  const placed: { from: number; to: number; mark: Mark }[] = [];
+  const placed: Mark[] = [];
+  let edge = 0;
   for (const index of shown) {
     const name = fitText(names[index], end);
     const wide = textWidth(name);
     const from = Math.max(0, Math.min(end - wide, xs[index] - wide / 2));
-    // An edge label moves inward, so the one before it may have to give way.
-    while (placed.length > 1 && placed[placed.length - 1].to + 8 > from)
-      placed.pop();
-    if (placed.length === 1 && placed[0].to + 8 > from) continue;
+    if (from < edge) continue;
+    edge = from + wide + 8;
     const isFirst = from > xs[index] - wide / 2;
     const isLast = from < xs[index] - wide / 2;
-    placed.push({
-      from,
-      to: from + wide,
-      mark: label(
+    placed.push(
+      label(
         isFirst ? 0 : isLast ? end : xs[index],
         y,
         name,
         isFirst ? "start" : isLast ? "end" : "middle",
         index === strong ? "strong" : undefined,
       ),
-    });
+    );
   }
-  return placed.map(({ mark }) => mark);
+  return placed;
 }
 
 export function nearest(xs: readonly number[], x: number) {

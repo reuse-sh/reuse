@@ -18,6 +18,7 @@ import {
   dot,
   fade,
   frame,
+  goalLine,
   hairline,
   isNumber,
   known,
@@ -84,6 +85,10 @@ export function lineChart(options: LineOptions): Chart {
   const high = hasData ? Math.max(...reach) : 1;
   const filled =
     (options.fill ?? true) && !options.fit && single !== undefined && !split;
+  const colorOf = (entry: (typeof series)[number], index: number) =>
+    goal && split
+      ? paint((entry.values[index] ?? 0) >= goal.value ? "green" : "red")
+      : entry.color;
   const events = new Map(
     options.events?.map((event) => [event.at, event.label]),
   );
@@ -109,7 +114,7 @@ export function lineChart(options: LineOptions): Chart {
     read(index) {
       const isAhead = current !== undefined && index > current;
       const rows = series.map((entry) =>
-        row(entry.name, entry.values[index], own, entry.color),
+        row(entry.name, entry.values[index], own, colorOf(entry, index)),
       );
       if (highs[index] !== null)
         rows.push(row(own.words.high, highs[index], own));
@@ -160,22 +165,8 @@ export function lineChart(options: LineOptions): Chart {
           grid.push(label(6, from - to > 20 ? from - 5 : to - 5, band.label));
       }
       grid.push(...plot.grid);
-      if (goal) {
-        grid.push([
-          "path",
-          { d: `M0 ${y(goal.value)}H${end}`, class: "re-chart-goal" },
-        ]);
-        if (width >= 160)
-          grid.push(
-            label(
-              width,
-              y(goal.value) + 4,
-              own.tick(goal.value),
-              "end",
-              "strong",
-            ),
-          );
-      }
+      if (goal)
+        grid.push(...goalLine(y(goal.value), end, width, own.tick(goal.value)));
       for (const at of events.keys())
         if (xs[at] !== undefined)
           grid.push(
@@ -193,22 +184,13 @@ export function lineChart(options: LineOptions): Chart {
         marks.push([
           "defs",
           {},
-          (["above", "below"] as const).map((side) => [
+          [
+            { side: "above", from: -20, tall: y(goal.value) + 20 },
+            { side: "below", from: y(goal.value), tall: height },
+          ].map(({ side, from, tall }) => [
             "clipPath",
             { id: `${id}-${side}` },
-            [
-              [
-                "rect",
-                side === "above"
-                  ? {
-                      x: -4,
-                      y: -20,
-                      width: end + 8,
-                      height: y(goal.value) + 20,
-                    }
-                  : { x: -4, y: y(goal.value), width: end + 8, height: height },
-              ],
-            ],
+            [["rect", { x: -4, y: from, width: end + 8, height: tall }]],
           ]),
         ]);
       for (const { items, start } of runs(
@@ -352,15 +334,9 @@ export function lineChart(options: LineOptions): Chart {
           ...series.flatMap((entry, order) => {
             const spot = points[order][index];
             if (!spot) return [];
-            const color =
-              goal && split
-                ? paint(
-                    (entry.values[index] ?? 0) >= goal.value ? "green" : "red",
-                  )
-                : entry.color;
-            return [dot(spot[0], spot[1], color)];
+            return [dot(spot[0], spot[1], colorOf(entry, index))];
           }),
-          axisPill(xs[index], bottom, names[index], width),
+          axisPill(xs[index], bottom, names[index], width, grid),
         ],
       };
     },

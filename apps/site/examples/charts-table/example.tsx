@@ -44,38 +44,45 @@ const rows = [
 
 export function Example() {
   return (
-    <div className="re-example w-full min-w-0 overflow-x-auto">
-      <table className="w-full min-w-lg table-fixed text-left text-label">
-        <thead className="text-muted-foreground">
-          <tr className="border-b border-border">
-            <th className="w-1/5 py-2 font-normal">Product</th>
-            <th className="px-3 py-2 font-normal">Sales</th>
-            <th className="px-3 py-2 font-normal">Orders</th>
-            <th className="px-3 py-2 font-normal">Tickets</th>
-            <th className="w-1/6 py-2 text-right font-normal">14 days</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.name}
-              className="border-b border-border last:border-b-0"
-            >
-              <th className="py-3 font-normal">{row.name}</th>
-              <td className="px-3 py-3">
-                <Chart chart={row.sales} />
-              </td>
-              <td className="px-3 py-3">
-                <Chart chart={row.orders} />
-              </td>
-              <td className="px-3 py-3">
-                <Chart chart={row.tickets} />
-              </td>
-              <td className="py-3 text-right tabular-nums">{row.total}</td>
+    <div className="re-example w-full min-w-0 overflow-x-auto max-sm:mask-r-from-90%">
+      {/* On a phone the edge fades to show there is more, and the space after the table lets the last column clear it. */}
+      <div className="max-sm:min-w-135 max-sm:pr-7">
+        <table className="w-full table-fixed text-left text-label">
+          <thead className="text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className="w-1/5 py-2 font-normal">Product</th>
+              <th className="w-1/6 py-2 pr-3 text-right font-normal">
+                14 days
+              </th>
+              <th className="px-3 py-2 font-normal">Sales</th>
+              <th className="px-3 py-2 font-normal">Orders</th>
+              <th className="px-3 py-2 font-normal">Tickets</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.name}
+                className="border-b border-border last:border-b-0"
+              >
+                <th className="py-3 font-normal">{row.name}</th>
+                <td className="py-3 pr-3 text-right tabular-nums">
+                  {row.total}
+                </td>
+                <td className="px-3 py-3">
+                  <Chart chart={row.sales} />
+                </td>
+                <td className="px-3 py-3">
+                  <Chart chart={row.orders} />
+                </td>
+                <td className="px-3 py-3">
+                  <Chart chart={row.tickets} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -352,8 +352,7 @@ export function createChart(
   }
 
   function hideTip() {
-    if (!tip) return;
-    tip.remove();
+    tip?.remove();
     tip = undefined;
   }
 
@@ -407,9 +406,8 @@ export function createChart(
       left = point - own.width / 2;
       const above = box.top - own.height - 8;
       const below = box.bottom + 8;
-      const isShort = box.height < 60;
       const fits = below + own.height <= view.innerHeight - 8;
-      top = (isShort && fits) || above < 8 ? below : above;
+      top = (box.height < 60 && fits) || above < 8 ? below : above;
     } else if (!column) {
       left = point - own.width / 2;
       top -= own.height + 14;

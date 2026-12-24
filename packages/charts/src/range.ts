@@ -76,6 +76,7 @@ export function rangeChart(options: RangeOptions): Chart {
         const half = Math.min(end / 2, text.length * 3.4);
         return Math.max(half, Math.min(end - half, xs[index]));
       };
+      const grid = [...plot.grid, ...axisLabels(xs, names, height - 5, end)];
       const rest: Mark[] = [];
       if (hasData) {
         const top = own.format(high);
@@ -95,7 +96,7 @@ export function rangeChart(options: RangeOptions): Chart {
           );
       }
       return {
-        grid: [...plot.grid, ...axisLabels(xs, names, height - 5, end)],
+        grid,
         marks: xs.map((_, index) => ["g", {}, column(index)]),
         rest,
         quiet: "others",
@@ -106,7 +107,7 @@ export function rangeChart(options: RangeOptions): Chart {
         at: (index) => [xs[index], top],
         live: (index) => [
           ...column(index),
-          axisPill(xs[index], bottom, names[index], width),
+          axisPill(xs[index], bottom, names[index], width, grid),
         ],
       };
     },

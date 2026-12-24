@@ -1,7 +1,9 @@
 "use client";
 import { radarChart, scatterChart, swarmChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
-import { percent, seeded, series } from "@/lib/chart-data";
+import { ChartCase } from "@/components/chart-case";
+import { ChartIcon } from "@/components/chart-icons";
+import { amount, percent, seeded, series } from "@/lib/chart-data";
 
 const names =
   "Installation,Billing,Templates,Shortcuts,Exports,Webhooks,Themes,Search,Roles,Imports,Domains,Backups,Invoices,Widgets".split(
@@ -24,21 +26,28 @@ const articles = scatterChart({
       group: index % 3 ? "Guides" : "Reference",
     };
   }),
+  fit: true,
+  format: percent,
   axis: percent,
-  format: (value) => value.toLocaleString("en-US"),
+  formatX: amount,
   height: 230,
 });
 
 const team = seeded(6);
+const groups = ["Chat", "Email", "Forum"].map((name, at) => ({
+  name,
+  values: series(46, () =>
+    Math.round(6 + at * 9 + (team() + team() + team()) * (9 + at * 7)),
+  ),
+}));
+const middle = (at: number) => {
+  const sorted = [...groups[at].values].sort((a, b) => a - b);
+  return (sorted[22] + sorted[23]) / 2;
+};
 const replies = swarmChart({
   label: "Minutes to reply",
   color: "teal",
-  groups: ["Chat", "Email", "Forum"].map((name, at) => ({
-    name,
-    values: series(46, () =>
-      Math.round(6 + at * 9 + (team() + team() + team()) * (9 + at * 7)),
-    ),
-  })),
+  groups,
 });
 
 const profile = radarChart({
@@ -53,29 +62,51 @@ const profile = radarChart({
 
 export function Example() {
   return (
-    <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
-      <ChartCard
+    <div className="re-example grid w-full min-w-0 gap-x-4 gap-y-6 sm:grid-cols-2">
+      <ChartCase
         className="sm:col-span-2"
-        title="Do popular articles help?"
-        context="Helped, by views"
-        note="Whether two values move together"
+        name="Bubbles"
+        use="Whether two values move together, over ten items or more"
       >
-        <Chart chart={articles} legend="inline" />
-      </ChartCard>
-      <ChartCard
-        title="Time to reply"
-        context="Minutes"
-        note="Every value, where an average would hide some"
+        <ChartCard
+          icon={<ChartIcon name="book" />}
+          title="Do popular articles help?"
+          context="Bubble size is votes"
+          note="Every article above 3,000 views helped at least three readers in four"
+        >
+          <Chart chart={articles} legend="inline" />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Swarm"
+        use="Every value, where an average would hide some"
       >
-        <Chart chart={replies} />
-      </ChartCard>
-      <ChartCard
-        title="Agent and team"
-        context="Out of 100"
-        note="Strong and weak sides over five to eight measures"
+        <ChartCard
+          icon={<ChartIcon name="clock" />}
+          color="teal"
+          title="Time to reply"
+          context="Minutes"
+          value={String(middle(0))}
+          unit="min in chat"
+          note={`Half the emails wait over ${middle(1)}, forum posts over ${middle(2)}`}
+        >
+          <Chart chart={replies} />
+        </ChartCard>
+      </ChartCase>
+      <ChartCase
+        name="Profile"
+        use="Strong and weak sides over five to eight measures"
       >
-        <Chart chart={profile} legend="inline" />
-      </ChartCard>
+        <ChartCard
+          icon={<ChartIcon name="target" />}
+          color="violet"
+          title="Agent and team"
+          context="Out of 100"
+          note="The agent is faster, the team follows up better"
+        >
+          <Chart chart={profile} legend="inline" />
+        </ChartCard>
+      </ChartCase>
     </div>
   );
 }

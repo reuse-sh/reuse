@@ -2,13 +2,24 @@
 import { barChart, donutChart, lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import type { CSSProperties } from "react";
-import { days, seeded, series, week, weekLetters } from "@/lib/chart-data";
+import {
+  amount,
+  days,
+  seeded,
+  series,
+  sum,
+  week,
+  weekLetters,
+} from "@/lib/chart-data";
 
 const next = seeded(29);
+const visits = series(23, (index) =>
+  Math.round(300 + index * 14 + next() * 220),
+);
 const visitors = lineChart({
   label: "Visitors",
   labels: days("2026-12-01", 23),
-  values: series(23, (index) => Math.round(300 + index * 14 + next() * 220)),
+  values: visits,
 });
 const orders = barChart({
   label: "Orders",
@@ -27,7 +38,7 @@ const plans = donutChart({
 });
 const brand = {
   "--re-chart-blue": "#0f766e",
-  "--re-chart-amber": "#b45309",
+  "--re-chart-orange": "#b45309",
   "--re-chart-teal": "#7c8b2f",
   "--re-chart-surface": "#fbf8f1",
   "--re-chart-edge": "#ebe4d5",
@@ -52,7 +63,8 @@ export function Example() {
         >
           <ChartCard
             title={name}
-            value="612"
+            value={amount(sum(visits))}
+            unit="visitors"
             delta={{ value: "9%", trend: "up" }}
           >
             <Chart chart={visitors} />

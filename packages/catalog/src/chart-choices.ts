@@ -157,7 +157,7 @@ export const chartChoices: readonly {
     title: "How do they compare?",
     choices: [
       {
-        question: "Which one is larger, and than before?",
+        question: "Which is larger, and did it grow?",
         name: "Rows",
         build: "compareChart",
         use: "Use it to rank names, each beside its plan or its past.",

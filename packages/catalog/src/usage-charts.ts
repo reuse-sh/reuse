@@ -326,7 +326,7 @@ export function Overview() {
       </ChartGroup>
       <ChartCard title="API latency" context="Today" value="156" unit="ms at worst">
         <Chart chart={latency} />
-        <ChartLegend rows items={[{ name: "Reads", value: "74 ms", note: "-4%", tone: "good" }, { name: "Writes", value: "118 ms", note: "+9%", tone: "bad" }]} />
+        <ChartLegend rows items={[{ name: "Reads", value: "74 ms", note: "−4%", tone: "good" }, { name: "Writes", value: "118 ms", note: "+9%", tone: "bad" }]} />
       </ChartCard>
     </div>
   );
@@ -337,7 +337,7 @@ export function Overview() {
     <div class="re-chart-card-plot">
       <div id="latency"></div>
       <ul class="re-chart-legend" data-rows>
-        <li><span>Reads</span><small data-tone="good">-4%</small><b>74 ms</b></li>
+        <li><span>Reads</span><small data-tone="good">−4%</small><b>74 ms</b></li>
         <li><span>Writes</span><small data-tone="bad">+9%</small><b>118 ms</b></li>
       </ul>
     </div>
@@ -616,7 +616,7 @@ const balance = barChart({
     { name: "In", values: [57, 61, 64, 68], color: "green" },
     { name: "Out", values: [-44, -42, -43, -45], color: "quiet" },
   ],
-  format: (value) => \`$\${value}k\`,
+  format: (value) => \`\${value < 0 ? "−" : ""}$\${Math.abs(value)}k\`,
 });
 
 export function Stacks() {
@@ -797,11 +797,11 @@ const closed = createChart(document.querySelector("#closed"), calendarChart({
 }), { legend: document.querySelector("#closed-legend") });`,
     cleanup: "closed.destroy();",
     integration:
-      "Days are plain dates, so a visitor's time zone cannot move them. A narrow page shows the newest weeks at a readable size instead of shrinking the year. Pass weekStart: 0 for weeks that start on Sunday.",
+      "Days are plain dates, so a visitor's time zone cannot move them. A narrow page shows the newest weeks at a readable size instead of shrinking the year, and names the day they start from. Pass weekStart: 0 for weeks that start on Sunday.",
   }),
   "charts/examples/funnel": recipe("funnel", {
     usage:
-      "Every share is counted from the first step. The river suits a wide card with short names, and stairs keep long names in a narrow one.",
+      "Every share is counted from the first step. The river suits a wide card with short names. Where a name would be cut, it draws itself as stairs, which keep long names in a narrow card.",
     react: `"use client";
 
 import { funnelChart } from "@reuse-sh/charts";

@@ -18,7 +18,7 @@ const spent = series(today + 1, (index) => [
 ]);
 const workloads = [
   { name: "Widget replies", color: "blue" },
-  { name: "Email agent", color: "amber" },
+  { name: "Email agent", color: "orange" },
   { name: "Auto drafts", color: "teal" },
   { name: "Editor", color: "violet" },
 ].map((workload, order) => ({
@@ -121,7 +121,7 @@ export function Example() {
           ) : (
             <>
               The included $250 runs out around{" "}
-              <b>{labels[Math.floor(limit / pace)]}</b>
+              <b>{labels[Math.round(limit / pace) - 1]}</b>
             </>
           )
         }
