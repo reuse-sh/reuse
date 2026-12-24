@@ -27,6 +27,11 @@ const nextConfig: NextConfig = {
   // Pages live under app/[framework] so each framework prerenders and caches on its own;
   // the public URL keeps choosing it with ?framework=.
   rewrites: async () => [
+    // The preview image is the same for every framework, so it is drawn once.
+    {
+      source: "/:library/og.png",
+      destination: "/react/:library/og.png",
+    },
     {
       source: "/:path*",
       has: [{ type: "query", key: "framework", value: "html" }],
