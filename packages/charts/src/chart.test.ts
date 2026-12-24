@@ -776,6 +776,123 @@ describe("a chart that moves with the clock", () => {
     chart.destroy();
   });
 
+  it("draws what came out of view when it is back, or when it is read there", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3]));
+    resize(300);
+    isSeen(false);
+    const first = path(root);
+    chart.update(live([1, 5, 3, 7]));
+    expect(path(root)).toBe(first);
+    chart.read(3);
+    expect(path(root)).not.toBe(first);
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 7");
+    chart.read(null);
+    const second = path(root);
+    chart.update(live([1, 5, 3, 7, 2]));
+    expect(path(root)).toBe(second);
+    isSeen(true);
+    advance(20);
+    expect(path(root)).not.toBe(second);
+    chart.destroy();
+  });
+
+  it("keeps the point being read through another width and an empty feed", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5, 3], { seconds: 5 }));
+    resize(300);
+    chart.read(0);
+    now += 11_000;
+    resize(301);
+    expect(tip(root)?.textContent).toContain("Requests1");
+    chart.update(
+      liveChart({ label: "Requests", times: [1, 2], values: [null, null] }),
+    );
+    expect(tip(root)?.textContent).toContain("Requests1");
+    chart.read(null);
+    expect(root.textContent).toContain("No data");
+    chart.destroy();
+  });
+
+  it("marks the newest point inside the plot, also while the line is on its way to it", () => {
+    const root = host();
+    const chart = createChart(root, live([10, 20]));
+    resize(300);
+    run(100);
+    chart.update(live([10, 20, 20, 900]));
+    advance(16);
+    press(root, "End");
+    press(root, "End");
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 900");
+    const marker = root.querySelector(".re-chart-live circle");
+    expect(Number(marker?.getAttribute("cy"))).toBeGreaterThan(13.9);
+    chart.destroy();
+  });
+
+  it("says that a focused chart loads, and how many points another kind has", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5]));
+    resize(300);
+    root.focus();
+    press(root, "ArrowLeft");
+    press(root, "Escape");
+    chart.update(live([1, 5], { loading: true }));
+    expect(root.getAttribute("aria-busy")).toBe("true");
+    chart.update(
+      calendarChart({
+        label: "Days",
+        from: "2026-12-21",
+        values: [1, 2, 3, 4],
+      }),
+    );
+    run(400);
+    expect(root.getAttribute("aria-valuemax")).toBe("3");
+    chart.destroy();
+  });
+
+  it("keeps what a pause holds back out of the tooltip of its group", () => {
+    const [one, two] = [host(), host()];
+    const first = createChart(one, live([1, 5], { paused: true }), {
+      group: "held",
+    });
+    const second = createChart(two, line([1, 2, 3]), { group: "held" });
+    resize(300);
+    first.update(live([1, 5, 900], { paused: true }));
+    second.read(2);
+    expect(tip(two)?.textContent).not.toContain("900");
+    first.destroy();
+    second.destroy();
+  });
+
+  it("shows the first data also when it comes to a paused chart", () => {
+    const root = host();
+    const chart = createChart(root, live([], { paused: true }));
+    resize(300);
+    expect(root.textContent).toContain("No data");
+    chart.update(live([1, 5], { paused: true }));
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 5");
+    chart.destroy();
+  });
+
+  it("holds the picture of a feed that grows in one array", () => {
+    const root = host();
+    const times = [1000, 2000];
+    const values = [1, 5];
+    const feed = () => liveChart({ label: "Requests", times, values });
+    const chart = createChart(root, feed());
+    resize(300);
+    chart.read(0);
+    times.push(3000);
+    values.push(9);
+    chart.update(feed());
+    resize(310);
+    expect(root.innerHTML).not.toContain("NaN");
+    expect(root.getAttribute("aria-valuemax")).toBe("1");
+    chart.read(null);
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 9");
+    chart.destroy();
+  });
+
   it("reads no point that a pause keeps out of the picture", () => {
     const root = host();
     const chart = createChart(root, live([1, 5, 3], { paused: true }));
@@ -814,11 +931,19 @@ describe("a chart that moves with the clock", () => {
     const first = path(root);
     now += 900;
     vi.advanceTimersByTime(900);
+    // Values come ten times a second, and none of them moves the line early.
+    chart.update(live([1, 5, 3, 7]));
+    chart.update(live([1, 5, 3, 7, 8]));
     expect(path(root)).toBe(first);
-    now += 100;
     vi.advanceTimersByTime(100);
-    expect(path(root)).not.toBe(first);
+    // A hidden tab holds the frame back, so nothing is drawn there.
+    expect(path(root)).toBe(first);
+    advance(100);
+    const second = path(root);
+    expect(second).not.toBe(first);
     expect(frames).toHaveLength(0);
+    chart.update(live([1, 5, 3, 7, 8], { seconds: 60 }));
+    expect(path(root)).not.toBe(second);
     chart.destroy();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();

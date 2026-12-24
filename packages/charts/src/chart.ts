@@ -38,8 +38,6 @@ export interface Scene {
   row?: number;
   /** The first point there is room to draw, when older ones are left out. */
   first?: number;
-  /** The last point drawn, when newer ones wait, such as during a pause. */
-  last?: number;
 }
 
 /** One moment of a chart that moves with the clock. The next one is made from it. */
@@ -73,6 +71,10 @@ export interface Chart {
     id: string,
     calm: boolean,
   ) => Moment;
+  /** What decides the drawing besides the data. Under reduced motion only a change of it shows at once. */
+  view?: string;
+  /** The chart to draw in place of the shown one: a paused chart keeps the data that is on screen. */
+  after?: (shown: Chart) => Chart;
   /** Shown over the plot when there is no data. */
   message?: string;
   loading?: boolean;
@@ -268,8 +270,13 @@ export function createChart(
   let halt: (() => void) | undefined;
   /** Its new data, which waits until the reading ends. */
   let waiting: Chart | undefined;
+  /** The chart its scene was drawn from, and when. */
+  let drawn: Chart | undefined;
+  let drawnAt = 0;
   let watcher: IntersectionObserver | undefined;
   let isSeen = true;
+  /** Nobody watched since the last frame, so the next one starts where the data is by then. */
+  let wasAway = false;
   let isDestroyed = false;
 
   function paintLayers(marks: readonly (readonly Mark[])[]) {
@@ -315,34 +322,44 @@ export function createChart(
   /** Takes a chart that moves with the clock to this moment, and on to the next frame. */
   function play(now: number) {
     if (!current.play) return;
-    const { first, last } = scene ?? {};
-    const calm = reduced.matches || !isSeen || document.hidden;
+    const first = scene?.first;
+    const calm = reduced.matches || wasAway;
     const next = current.play(moment, now, width, height, id, calm);
     moment = next;
+    drawn = current;
+    drawnAt = now;
+    wasAway = !isSeen;
     if (next.scene !== scene) {
       scene = next.scene;
       paintLayers([scene.grid, scene.marks]);
       patch(layers[2], liveMarks());
-      if (scene.first !== first || scene.last !== last) describe();
+      if (scene.first !== first) describe();
     }
     roll();
   }
 
+  /** Draws data that came while nobody watched, before a point of it is read. */
+  function catchUp() {
+    if (current.play && scene && drawn !== current)
+      play(view.performance.now());
+  }
+
   function roll() {
-    if (halt || !isSeen || !moment || moment.rests) return;
+    if (halt || !isSeen || !moment) return;
     if (isDestroyed || active !== null || current.loading) return;
-    const step = (now: number) => {
-      halt = undefined;
-      play(now);
+    if (moment.rests && drawn === current) return;
+    const next = () => {
+      const frame = view.requestAnimationFrame((now) => {
+        halt = undefined;
+        play(now);
+      });
+      halt = () => view.cancelAnimationFrame(frame);
     };
     if (reduced.matches) {
       // The line then moves on by the second, as a clock does.
-      const timer = view.setTimeout(() => step(view.performance.now()), 1000);
+      const timer = view.setTimeout(next, 1000);
       halt = () => view.clearTimeout(timer);
-    } else {
-      const next = view.requestAnimationFrame(step);
-      halt = () => view.cancelAnimationFrame(next);
-    }
+    } else next();
   }
 
   function stop() {
@@ -355,18 +372,29 @@ export function createChart(
     if (current.play) {
       view.cancelAnimationFrame(frame);
       frame = 0;
-      stop();
       if (!watcher) {
         watcher = new view.IntersectionObserver((entries) => {
           isSeen = entries[entries.length - 1].isIntersecting;
           if (isSeen) roll();
-          else stop();
+          else {
+            wasAway = true;
+            stop();
+          }
         });
         watcher.observe(root);
       }
+      const isAway = !isSeen || document.hidden;
+      wasAway ||= isAway;
+      const isPaced = reduced.matches && halt && drawn?.view === current.view;
+      if (travels && moment && !current.loading && (isAway || isPaced)) {
+        roll();
+        return;
+      }
+      stop();
       for (const layer of layers)
         layer.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      play(view.performance.now());
+      // Time stands still while a point is read, also when the page gives another width.
+      play(active === null ? view.performance.now() : drawnAt);
       paintLive();
       return;
     }
@@ -418,9 +446,6 @@ export function createChart(
   }
 
   function describe() {
-    // The value of a focused slider is read out at every change, which a live chart would never end.
-    if (current.play && active === null && document.activeElement === root)
-      return;
     // A chart keeps its tab stop while it loads, so focus is not thrown back to the page.
     const readable = current.count > 0;
     root.style.setProperty(
@@ -440,12 +465,20 @@ export function createChart(
       "aria-busy": current.loading ? "true" : undefined,
       tabindex: readable ? "0" : undefined,
       "aria-valuemin": readable ? String(scene?.first ?? 0) : undefined,
-      "aria-valuemax": readable ? String(lastIndex()) : undefined,
+      "aria-valuemax": readable ? String(current.count - 1) : undefined,
     };
     const at = active ?? standing();
     values["aria-valuenow"] = readable ? String(at) : undefined;
     values["aria-valuetext"] = readable ? spoken(current.read(at)) : undefined;
+    // The value of a focused slider is read out at every change, which a live chart would never end.
+    const isQuiet =
+      current.play &&
+      readable &&
+      active === null &&
+      document.activeElement === root &&
+      root.hasAttribute("aria-valuetext");
     for (const [name, value] of Object.entries(values)) {
+      if (isQuiet && name.startsWith("aria-value")) continue;
       if (value === undefined) root.removeAttribute(name);
       else if (root.getAttribute(name) !== value)
         root.setAttribute(name, value);
@@ -455,12 +488,9 @@ export function createChart(
     message.toggleAttribute("data-center", current.fits === "center");
   }
 
-  const lastIndex = () =>
-    Math.min(current.count - 1, scene?.last ?? current.count - 1);
-
   /** Where a reading by key starts: where the last one was, or the newest point. */
   function standing() {
-    const last = lastIndex();
+    const last = current.count - 1;
     return Math.max(
       scene?.first ?? 0,
       Math.min(last, place ?? current.start ?? last),
@@ -660,7 +690,7 @@ export function createChart(
       index === null ||
       current.loading ||
       index < (scene?.first ?? 0) ||
-      index > lastIndex()
+      index >= current.count
         ? null
         : index;
     if (next === null) hideTip();
@@ -689,6 +719,7 @@ export function createChart(
     follow(index) {
       if (isDestroyed) return;
       leads = false;
+      if (index !== null && active === null) catchUp();
       show(index, false);
     },
     rows(index) {
@@ -731,6 +762,7 @@ export function createChart(
   }
 
   function set(index: number | null, keyed = false) {
+    if (index !== null && active === null) catchUp();
     isKeyed = keyed && index !== null;
     if (keyed) mouse = null;
     leads = true;
@@ -761,6 +793,7 @@ export function createChart(
   }
 
   function point(event: PointerEvent) {
+    if (active === null) catchUp();
     if (!scene?.find || current.loading) return;
     const box = root.getBoundingClientRect();
     const scale = box.width / width || 1;
@@ -822,7 +855,7 @@ export function createChart(
     if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
       return;
     const first = scene?.first ?? 0;
-    const last = lastIndex();
+    const last = current.count - 1;
     const from = active ?? standing();
     const row = scene?.row ?? 1;
     // Down goes to the next row of a list or a calendar. Along an axis it lowers, as in any slider.
@@ -920,11 +953,12 @@ export function createChart(
     if (isDestroyed) return;
     waiting = undefined;
     // Points of a live chart leave at one end and come at the other, so while one is read all stay.
-    if (current.play && next.play && next.count && !next.loading)
+    if (current.play && next.play && !next.loading)
       if (active !== null) {
         waiting = next;
         return;
       } else place = null;
+    next = next.after?.(current) ?? next;
     const before = chartHeight(current, width || guess);
     const own = chartHeight(next, width || guess);
     const hadNone = current.loading || current.count === 0;

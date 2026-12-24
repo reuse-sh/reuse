@@ -1225,6 +1225,7 @@ describe("a live line", () => {
       let seconds = 10;
       let paused = false;
       let moment: Moment | undefined;
+      let shown: Chart | undefined;
       for (let frame = 0; frame < 200; frame += 1) {
         now += next() < 0.02 ? next() * 20_000 : 16;
         if (next() < 0.1) {
@@ -1241,7 +1242,8 @@ describe("a live line", () => {
           paused,
           fit: seed % 2 === 0,
         });
-        moment = chart.play?.(moment, now, 400, 160, "live", false);
+        shown = shown ? (chart.after?.(shown) ?? chart) : chart;
+        moment = shown.play?.(moment, now, 400, 160, "live", false);
         const { end } = moment as Frame;
         const outside = paths(moment as Moment).filter(({ d }) => {
           const numbers = d.match(/-?[\d.]+|NaN|Infinity/g)?.map(Number) ?? [];
@@ -1313,6 +1315,39 @@ describe("a live line", () => {
     expect(roll(missing, 0, 0).heads).toEqual([null]);
   });
 
+  it("shows a value that is taken back at once, however little time passed", () => {
+    const feed = (values: (number | null)[]) =>
+      liveChart({
+        label: "Feed",
+        times: values.map((_, index) => start + index * 1000),
+        values,
+        seconds: 600,
+      });
+    const before = roll(feed([10, 20, 40]), 0, 3200);
+    const after = roll(feed([10, null, 40]), 3203, 3203, before);
+    expect(lines(after)).not.toEqual(lines(before));
+  });
+
+  it("brings a new goal in with the axis, never over the edge", () => {
+    const feed = (goal: number) =>
+      liveChart({
+        label: "Feed",
+        times: [start, start + 1000],
+        values: [10, 20],
+        goal: { value: goal },
+      });
+    const goalAt = (moment: Moment) =>
+      moment.scene.grid
+        .filter(([, attributes]) => attributes.class === "re-chart-goal")
+        .map(([, { d }]) => Number(/^M0 (-?[\d.]+)/.exec(String(d))?.[1]));
+    let moment: Moment = roll(feed(20), 0, 1600);
+    for (let now = 1616; now < 4000; now += 16) {
+      moment = roll(feed(200), now, now, moment);
+      for (const y of goalAt(moment)) expect(y).toBeGreaterThan(12.9);
+    }
+    expect(goalAt(moment)).toHaveLength(1);
+  });
+
   it("holds a paused picture whatever comes, and rests", () => {
     const feed = (values: number[], paused: boolean) =>
       liveChart({
@@ -1324,8 +1359,17 @@ describe("a live line", () => {
     const before = roll(feed([1, 2, 3], false), 0, 480);
     const held = roll(feed([1, 2, 3], true), 496, 3000, before);
     expect(held.rests).toBe(true);
-    const more = roll(feed([1, 2, 3, 9, 9], true), 3016, 5000, held);
+    // By then the feed has dropped every point of the picture.
+    const later = liveChart({
+      label: "Feed",
+      times: [60, 61].map((second) => start + second * 1000),
+      values: [9, 9],
+      paused: true,
+    });
+    const shown = later.after?.(feed([1, 2, 3], true)) as Chart;
+    const more = roll(shown, 3016, 5000, held);
     expect(paths(more)).toEqual(paths(held));
+    expect(shown.count).toBe(3);
     expect(roll(feed([1, 2, 3, 9, 9], false), 5016, 9000, more).heads[0]).toBe(
       9,
     );

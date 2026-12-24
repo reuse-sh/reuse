@@ -57,6 +57,7 @@ export function Chart({
   const [first] = useState(() => ({
     html: { __html: renderChart(chart, { id, width, fluid: !width }) },
     height: `${chartHeight(chart, width ?? 360)}px`,
+    legend: chart.legend ?? [],
   }));
   const hasLegend = legend !== undefined;
 
@@ -102,11 +103,7 @@ export function Chart({
         dangerouslySetInnerHTML={first.html}
       />
       {legend && (
-        <ChartLegend
-          ref={list}
-          items={chart.legend ?? []}
-          rows={legend === "rows"}
-        />
+        <ChartLegend ref={list} items={first.legend} rows={legend === "rows"} />
       )}
     </>
   );
