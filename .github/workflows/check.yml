@@ -41,10 +41,8 @@ jobs:
           - { suite: chromium, shard: 2/2 }
           - { suite: firefox, shard: 1/1 }
           - { suite: webkit, shard: 1/1 }
-          - { suite: webkit-desktop, shard: 1/4 }
-          - { suite: webkit-desktop, shard: 2/4 }
-          - { suite: webkit-desktop, shard: 3/4 }
-          - { suite: webkit-desktop, shard: 4/4 }
+          - { suite: webkit-desktop, shard: 1/2 }
+          - { suite: webkit-desktop, shard: 2/2 }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

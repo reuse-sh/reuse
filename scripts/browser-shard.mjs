@@ -1,4 +1,4 @@
-// Runs one shard of the browser tests in CI: node scripts/browser-shard.mjs webkit-desktop 1/4
+// Runs one shard of the browser tests in CI: node scripts/browser-shard.mjs webkit-desktop 1/2
 // Playwright's own --shard hands out runs of neighbouring tests, so one shard gets the slow files.
 // Every Nth test spreads each file over the shards instead.
 import { spawnSync } from "node:child_process";

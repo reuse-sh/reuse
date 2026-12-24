@@ -33,11 +33,10 @@ const site = `http://127.0.0.1:${process.env.REUSE_TEST_PORT}`;
 // Without a GPU, WebKit's OpenGL painting runs in software and drops frames. Its CPU painting is
 // steadier.
 process.env.WEBKIT_SKIA_ENABLE_CPU_RENDERING = "1";
-// Chromium and Firefox tests mostly wait, so each CPU takes one. WebKit paints on the CPU: beside
-// another desktop page it drops the frames that the motion tests read.
+// Chromium and Firefox package tests mostly wait, so each CPU takes one. WebKit paints on the CPU
+// and the site tests load whole pages, so those take two.
 const workers = cpus();
 const half = Math.max(1, Math.floor(workers / 2));
-const quarter = Math.max(1, Math.floor(workers / 4));
 const phone = { width: 390, height: 844 };
 const laptop = { width: 1440, height: 900 };
 
@@ -86,7 +85,7 @@ export default defineConfig({
     },
     {
       name: "webkit-desktop",
-      workers: quarter,
+      workers: half,
       testDir: "tests/browser",
       grep: /@desktop/,
       use: { ...devices["Desktop Safari"], viewport: laptop },

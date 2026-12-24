@@ -16,7 +16,7 @@ The Checks workflow uses GitHub OIDC to read and write the `nk-crew` Vercel Remo
 
 ## Browser tests
 
-`pnpm test:browser` runs Playwright. Untagged tests in tests/browser run in the `packages` project, desktop Chromium at 1000×700. Tag a test `@touch` to run it in `chromium-touch` and `webkit-touch`, phones at 390×844 with touch, and `@desktop` to run it in `chromium-desktop` and `firefox-desktop`, laptops at 1440×900 with a mouse. Run `pnpm exec playwright install chromium firefox webkit` once. playwright.config.ts sets how many tests each browser runs at once: WebKit desktop tests get a quarter of the CPUs, because they fail when frames drop.
+`pnpm test:browser` runs Playwright. Untagged tests in tests/browser run in the `packages` project, desktop Chromium at 1000×700. Tag a test `@touch` to run it in `chromium-touch` and `webkit-touch`, phones at 390×844 with touch, and `@desktop` to run it in `chromium-desktop` and `firefox-desktop`, laptops at 1440×900 with a mouse. Run `pnpm exec playwright install chromium firefox webkit` once. Tag a test `@timing` when it limits a frame or a task, so a busy machine fails it: those tests run alone, in Chromium.
 
 tests/browser/harness.ts holds the shared helpers: `mount` serves the built packages to a test page, `swipe` drags a finger or the mouse at a given speed with a pause before release or a cancel, `tap` taps a finger once or several times, `pinch` moves two fingers, `ctrlWheel` sends a wheel with ctrlKey, `safariPinch` sends Safari's gesture events, `countLayoutReads` counts getBoundingClientRect and getComputedStyle calls inside pointer move, wheel and scroll listeners, `recordFrames` records frame durations and long tasks, and `frameInterval` replaces requestAnimationFrame with a fixed frame rate. Chromium gets trusted touches; WebKit gets synthesized pointer events, which run handlers but cannot scroll natively; the harness makes setPointerCapture ignore them, since WebKit throws for a synthesized pointer.
 
@@ -32,7 +32,7 @@ Packages publish through Changesets. Add a changeset with `pnpm changeset` in ev
 
 Run `pnpm check` locally before you open a pull request. To run the full suite on GitHub, start the Checks workflow by hand. When versions are missing from npm, the release workflow runs the package, site and timing checks as separate jobs. The package checks are lint, type checks, unit tests and `tests/browser`, and must pass before publication. The site checks build the site and run `tests/site`. The site and timing checks report their results independently.
 
-On GitHub, `.github/workflows/check.yml` splits the browser tests over free GitHub runners by browser, and scripts/browser-shard.mjs picks the tests of each one. Add a shard to the matrix when one job takes much longer than the rest. The timing tests limit the CPU time of a single task, which GitHub's cores exceed, so they run one at a time on a Blacksmith runner.
+On GitHub, `.github/workflows/check.yml` splits the browser tests over free GitHub runners by browser, and scripts/browser-shard.mjs picks the tests of each one. Add a shard to the matrix when one job takes much longer than the rest. The timing tests run on a Blacksmith runner, because GitHub's cores are too slow for their limits.
 
 The first publish of 0.0.1 is done once by hand, because npm only accepts a trusted publisher for a package that already exists:
 
