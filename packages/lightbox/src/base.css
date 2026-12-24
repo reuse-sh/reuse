@@ -50,7 +50,8 @@
 .re-lightbox [data-re-held] {
   cursor: grabbing !important;
 }
-.re-lightbox [data-re-held="drag"] {
+.re-lightbox [data-re-dragging][data-re-held],
+.re-lightbox [data-re-dragging] [data-re-held] {
   -webkit-user-select: none !important;
   user-select: none !important;
 }

@@ -550,6 +550,25 @@ describe("native carousel", () => {
     expect(off.viewport.style.cursor).toBe("");
   });
 
+  it("lets go of a slide whose release never arrived on the next press", () => {
+    const { viewport, slides } = fixture();
+    const carousel = createCarousel(viewport);
+    cleanups.push(carousel.destroy);
+    slides[0].addEventListener("pointerup", (event) => event.stopPropagation());
+    pointer(viewport, "pointermove", 50);
+    pointer(slides[0], "pointerdown", 50);
+    pointer(slides[0], "pointerup", 50);
+    pointer(slides[1], "pointerdown", 50);
+    expect(slides.map((slide) => slide.hasAttribute("data-re-held"))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    pointer(slides[1], "pointerup", 50);
+    vi.advanceTimersByTime(1);
+    expect(slides[1].hasAttribute("data-re-held")).toBe(false);
+  });
+
   it("stops a moving strip on a press that cannot drag it", () => {
     for (const press of [
       "drag off",

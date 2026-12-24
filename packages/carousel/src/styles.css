@@ -42,7 +42,8 @@
   cursor: grabbing !important;
 }
 
-:is(.re-carousel, .re-carousel__slide)[data-re-held="drag"] {
+.re-carousel[data-re-dragging][data-re-held],
+.re-carousel[data-re-dragging] .re-carousel__slide[data-re-held] {
   -webkit-user-select: none !important;
   user-select: none !important;
 }

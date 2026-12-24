@@ -400,8 +400,8 @@ export function createCarousel(
   const shield = document.createElement("span");
   shield.style.cssText =
     "all: initial; position: absolute; user-select: none; inset: 0; z-index: 9999; cursor: grabbing";
-  let shieldTimer: ReturnType<typeof setTimeout> | undefined;
   let held: HTMLElement = viewport;
+  let shieldTimer: ReturnType<typeof setTimeout> | undefined;
   let refreshFrame = 0;
   let refreshQueued = false;
   let pointer: {
@@ -1827,7 +1827,7 @@ export function createCarousel(
         pointer.position = position() + (rtl ? -delta : delta);
       }
       pointer.moved = true;
-      held.setAttribute("data-re-held", "drag");
+      held.setAttribute("data-re-held", "");
       viewport.append(shield);
       // Synthesized pointers, such as WebKit's touch emulation, are not active and cannot be captured.
       try {
@@ -2059,6 +2059,8 @@ export function createCarousel(
       (spring !== null || window.performance.now() - lastScroll < 100);
     interrupt(false);
     suppressClick = false;
+    // The release of an earlier press may never have arrived.
+    letGo();
     held = slides.find((slide) => slide.contains(target)) ?? viewport;
     pointer = {
       id: input.pointerId,
