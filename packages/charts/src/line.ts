@@ -5,6 +5,7 @@ import {
   base,
   chart,
   level,
+  pointAt,
   row,
   seriesOf,
   type TimeOptions,
@@ -63,7 +64,7 @@ export interface LineOptions extends TimeOptions {
 /** A value over time: its trend, its target, and where it is heading. */
 export function lineChart(options: LineOptions): Chart {
   const own = base(options);
-  const { labels, now, range, step = false } = options;
+  const { labels, range, step = false } = options;
   const band = level(options.band, options.band?.from, options.band?.to);
   const goal = level(options.goal, options.goal?.value);
   const names = options.ticks ?? labels;
@@ -101,9 +102,7 @@ export function lineChart(options: LineOptions): Chart {
     options.events?.map((event) => [event.at, event.label]),
   );
   const lastKnown = single ? lastIndex(single.values) : -1;
-  const current = isNumber(now)
-    ? Math.max(0, Math.min(labels.length - 1, Math.round(now)))
-    : undefined;
+  const current = pointAt(options.now, labels);
 
   return chart(options, hasData, {
     height: 160,

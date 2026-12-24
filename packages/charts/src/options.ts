@@ -131,6 +131,12 @@ export function level<Level extends object>(
   return given && values.every(isNumber) ? given : undefined;
 }
 
+/** The index of a point inside the labels, or nothing when it is not a number. */
+export const pointAt = (index: unknown, labels: readonly string[]) =>
+  isNumber(index)
+    ? Math.max(0, Math.min(labels.length - 1, Math.round(index)))
+    : undefined;
+
 export function percent(value: number, whole: number) {
   if (!(whole > 0)) return "0%";
   const share = (value / whole) * 100;

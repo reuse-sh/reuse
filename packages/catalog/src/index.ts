@@ -1386,7 +1386,7 @@ export const libraries: Library[] = [
       ],
       [
         "Draw at the real size",
-        "A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, and long names end in an ellipsis.",
+        "A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, the current point keeps its name, and long names end in an ellipsis.",
         "packages/charts/src/charts.test.ts",
       ],
       [
@@ -1457,12 +1457,12 @@ export const libraries: Library[] = [
         "A value as it happens. times holds the milliseconds of each point, seconds is how much of them is in view, and gap is the silence in seconds that breaks the line, five usual pauses by default. Hand over a new chart for every value.",
       ],
       [
-        "barChart({ label, labels, values | series, form?, highlight?, goal?, track?, unit? })",
-        "Amounts by day, week or category. Several series stack. form is bar, pin, stroke or dot, and highlight names the bar in full color.",
+        "barChart({ label, labels, values | series, form?, highlight?, now?, goal?, track?, unit? })",
+        "Amounts by day, week or category. Several series stack. form is bar, pin, stroke or dot, highlight names the bar in full color, and now keeps the name of the current one on the axis.",
       ],
       [
-        "areaChart({ label, labels, series, limit?, forecast? })",
-        "A total over time and its parts, with a limit and where the total is heading.",
+        "areaChart({ label, labels, series, limit?, forecast?, now? })",
+        "A total over time and its parts, with a limit and where the total is heading. now keeps the name of the current point on the axis.",
       ],
       [
         "rangeChart({ label, labels, ranges }), rankChart({ label, labels, series })",

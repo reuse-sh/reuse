@@ -220,6 +220,41 @@ describe("createChart", () => {
     chart.destroy();
   });
 
+  it("puts other names under the plot at once, and moves the same ones", () => {
+    const root = host();
+    const month = (now: number, count = 30) =>
+      barChart({
+        label: "Sales",
+        labels: Array.from({ length: count }, (_, index) => `Sep ${index + 1}`),
+        values: Array.from({ length: count }, () => 1),
+        highlight: now,
+      });
+    const axis = () =>
+      [...root.querySelectorAll('.re-chart-grid text[y="155"]')].map(
+        (node) => `${node.textContent} ${node.getAttribute("x")}`,
+      );
+    const chart = createChart(root, month(12));
+    resize(600);
+    const before = axis();
+    chart.update(month(14));
+    const during = axis();
+    advance(400);
+    expect(axis()).toHaveLength(before.length);
+    expect(axis()).not.toEqual(before);
+    expect(during).toEqual(axis());
+
+    const week = (values: number[]) =>
+      barChart({ label: "Sales", labels, values, axis: (value) => `${value}` });
+    chart.update(week([1, 2, 3]));
+    advance(400);
+    const narrow = axis();
+    chart.update(week([1000, 2000, 3000]));
+    expect(axis()).toEqual(narrow);
+    advance(400);
+    expect(axis()).not.toEqual(narrow);
+    chart.destroy();
+  });
+
   it("swaps at once under reduced motion, and rests when nothing changed", () => {
     const root = host();
     const chart = createChart(root, line([0, 100, 0]));

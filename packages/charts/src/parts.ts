@@ -260,7 +260,10 @@ export function shareChart(options: ShareOptions): Chart {
           x += wide ? wide + gap : 0;
           return box;
         });
-        const scale = isFull && x - gap > width ? width / (x - gap) : 1;
+        const long = isFull ? x - gap : x;
+        // What is left over keeps at least 4 px, however many small parts there are.
+        const room = isFull ? width : Math.max(0, width - 4);
+        const scale = long > room ? room / long : 1;
         for (const box of boxes) {
           box.x *= scale;
           box.wide *= scale;

@@ -10,7 +10,7 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 
 - **Give each chart one job.** Every chart answers one question, such as where a value is heading or what a total is made of. The guide names the question first and the chart second, and says when to pick another.
 - **Draw one family.** One line, one bar, one dotted grid and one palette run through every chart, so any two can sit side by side. Color marks what the reader should tell apart, and grey carries the rest.
-- **Draw at the real size.** A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, and long names end in an ellipsis.
+- **Draw at the real size.** A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, the current point keeps its name, and long names end in an ellipsis.
 - **Read the nearest point.** The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back. The tooltip keeps up with the pointer, holds one width and changes sides only when it runs out of room.
 - **Read the same by key and touch.** Each chart is one tab stop. Arrows move by a point, Page Up and Page Down by a tenth, Home and End to the ends, and Escape stops reading. A tap reads a point, and a vertical swipe scrolls the page.
 - **Say what it shows.** A screen reader hears the chart's label, then the name and values of each point as it moves. A chart with no points to read, such as a score, says its value.

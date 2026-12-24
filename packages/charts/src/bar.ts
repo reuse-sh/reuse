@@ -5,6 +5,7 @@ import {
   base,
   chart,
   level,
+  pointAt,
   row,
   seriesOf,
   type TimeOptions,
@@ -36,6 +37,11 @@ export interface BarOptions extends TimeOptions {
   form?: "bar" | "pin" | "stroke" | "dot";
   /** The bar in full colour while the others step back: the last one by default, "high", an index, or none. */
   highlight?: "last" | "high" | "none" | number;
+  /**
+   * Index of the current bar. Its name stays on the axis in place of the highlighted one, unless it
+   * would touch the last one.
+   */
+  now?: number;
   /** The level to reach. Bars below it step back further. */
   goal?: { value: number; label?: string };
   /** A track behind each bar up to this value, for progress toward the same goal every day. */
@@ -50,6 +56,7 @@ export function barChart(options: BarOptions): Chart {
   const { labels, highlight = "last" } = options;
   const goal = level(options.goal, options.goal?.value);
   const track = known(options.track) ?? undefined;
+  const now = pointAt(options.now, labels);
   const names = options.ticks ?? labels;
   const series = seriesOf(options);
   const single = series.length === 1 ? series[0] : undefined;
@@ -184,7 +191,8 @@ export function barChart(options: BarOptions): Chart {
           names,
           height - 5,
           end,
-          bright < 0 ? undefined : bright,
+          now ?? (bright < 0 ? undefined : bright),
+          true,
         ),
       );
 
