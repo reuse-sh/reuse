@@ -854,47 +854,52 @@ export function createCarousel(
       : nearest;
   }
 
-  function indexAhead(direction: 1 | -1) {
-    const current = position();
+  function nearestAhead(
+    from: number,
+    direction: 1 | -1,
+    accepts: (index: number, distance: number) => boolean,
+  ) {
     let best = -1;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    targets.forEach((_target, index) => {
-      if (!snaps(index)) return;
-      const base = targetAt(index, current);
-      for (const candidate of span
-        ? [base - span, base, base + span]
-        : [base]) {
-        const distance = (candidate - current) * direction;
-        if (distance > 1 && distance < bestDistance) {
-          best = index;
-          bestDistance = distance;
-        }
-      }
-    });
-    return best < 0 ? nearestIndex() : best;
-  }
-
-  function firstStop(from: number, to: number, direction: 1 | -1) {
-    let first = -1;
     let nearest = Number.POSITIVE_INFINITY;
     targets.forEach((_target, index) => {
-      if (!stops[index] || !snaps(index)) return;
+      if (!snaps(index)) return;
       const base = targetAt(index, from);
       for (const candidate of span
         ? [base - span, base, base + span]
         : [base]) {
         const distance = (candidate - from) * direction;
-        if (
-          distance > 1 &&
-          distance < nearest &&
-          (candidate - to) * direction < 0.5
-        ) {
-          first = index;
+        if (distance > 1 && distance < nearest && accepts(index, distance)) {
+          best = index;
           nearest = distance;
         }
       }
     });
-    return first;
+    return best;
+  }
+
+  function indexAhead(direction: 1 | -1) {
+    const best = nearestAhead(position(), direction, () => true);
+    return best < 0 ? nearestIndex() : best;
+  }
+
+  function firstStop(from: number, to: number, direction: 1 | -1) {
+    return nearestAhead(
+      from,
+      direction,
+      (index, distance) =>
+        stops[index] && distance < (to - from) * direction + 0.5,
+    );
+  }
+
+  function meanVelocity(
+    samples: { time: number; position: number }[],
+    since: number,
+  ) {
+    const recent = samples.filter((sample) => sample.time >= since);
+    const first = recent[0];
+    const last = recent.at(-1);
+    if (!first || !last || last.time - first.time < 1) return 0;
+    return (last.position - first.position) / (last.time - first.time);
   }
 
   function dragVelocity(
@@ -902,23 +907,9 @@ export function createCarousel(
     now: number,
   ) {
     const last = samples.at(-1);
-    if (!last || now - last.time > 80) return 0;
-    const first = samples.find((sample) => sample.time >= last.time - 100);
-    if (!first || last.time - first.time < 1) return 0;
-    return (last.position - first.position) / (last.time - first.time);
-  }
-
-  function releaseVelocity(
-    samples: { time: number; position: number }[],
-    now: number,
-  ) {
-    const recent = samples.filter(
-      (sample) => sample.time >= now - RELEASE_SAMPLE_WINDOW,
-    );
-    const first = recent[0];
-    const last = recent.at(-1);
-    if (!first || !last || last.time - first.time < 1) return 0;
-    return (last.position - first.position) / (last.time - first.time);
+    return last && now - last.time <= 80
+      ? meanVelocity(samples, last.time - 100)
+      : 0;
   }
 
   function stopSpring() {
@@ -1554,7 +1545,8 @@ export function createCarousel(
     if (!pointer) return;
     const { id, moved, caught, samples } = pointer;
     const velocity = moved && snap ? dragVelocity(samples, time) : 0;
-    const speed = moved && snap ? releaseVelocity(samples, time) : 0;
+    const speed =
+      moved && snap ? meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW) : 0;
     pointer = null;
     viewport.removeAttribute("data-re-dragging");
     if (viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id);
