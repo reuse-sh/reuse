@@ -28,6 +28,7 @@ import {
   niceTicks,
   nowDot,
   type Point,
+  pill,
   shape,
   textWidth,
 } from "./scale.js";
@@ -97,15 +98,13 @@ const STEPS = [
   1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600, 86400,
 ].map((seconds) => seconds * 1000);
 
-const clockOf = (second?: "2-digit") =>
-  new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second,
-    hourCycle: "h23",
-  });
-const seconds = clockOf("2-digit");
-const minutes = clockOf();
+/** 14:03:27 */
+const clockOf = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+}).format;
 
 /** The first place in times at or after a time, sought from the end, where the time in view is. */
 function placeOf(times: readonly number[], time: number) {
@@ -137,7 +136,7 @@ export function liveChart(options: LiveOptions): Chart {
   const pause = pauseOf(times);
   const gap =
     options.gap === undefined ? Math.max(1500, 5 * pause) : options.gap * 1000;
-  const clock = options.clock ?? ((time: number) => seconds.format(time));
+  const clock = options.clock ?? clockOf;
   const isFilled = (options.fill ?? true) && !options.fit && Boolean(single);
   const hasData = series.some((entry) => lastIndex(entry.values) >= 0);
   const newest = times[times.length - 1] ?? 0;
@@ -151,10 +150,9 @@ export function liveChart(options: LiveOptions): Chart {
     calm: boolean,
   ): LiveMoment {
     let before = given as LiveMoment | undefined;
-    // Older points than before are another feed.
-    if (before && newest < before.last) before = undefined;
-    // While paused only another feed has other points, and it starts at its own time.
-    if (before && paused && newest !== before.last) before = undefined;
+    // Older points than before are another feed. While paused any other points are, and it starts at its own time.
+    if (before && (paused ? newest !== before.last : newest < before.last))
+      before = undefined;
     const rest = before ? Math.max(0, now - before.now) : 0;
     // After a stop, such as a reading, the time that passed is made up for instead of skipped.
     const step = rest > 250 ? 16 : rest;
@@ -172,7 +170,7 @@ export function liveChart(options: LiveOptions): Chart {
       const behind = before.edge + step - edge;
       if (paused) edge = before.edge;
       else if (Math.abs(behind) > span) before = undefined;
-      else if (Math.abs(behind) > 0.5) edge += behind * left;
+      else edge += behind * left;
     }
 
     /** From where it was toward where it belongs. All go by one factor, so the line stays in its range. */
@@ -312,9 +310,8 @@ export function liveChart(options: LiveOptions): Chart {
       if (shown > 0) ticks.set(value, shown);
     }
 
-    const isBeating = before && now - before.beat < BEAT;
-    const beat =
-      isNew && !isBeating && !calm ? now : (before?.beat ?? -Infinity);
+    const last = before?.beat ?? -Infinity;
+    const beat = isNew && !calm && now - last >= BEAT ? now : last;
     const isSettled =
       before !== undefined &&
       !isNew &&
@@ -392,10 +389,12 @@ export function liveChart(options: LiveOptions): Chart {
 
     const head = said && isNumber(heads[0]) ? y(heads[0]) : undefined;
     const grid: Mark[] = [];
-    const add = ([tag, attributes, content]: Mark, opacity: number) => {
-      if (opacity >= 1) grid.push([tag, attributes, content]);
-      else if (opacity > 0)
-        grid.push([tag, { ...attributes, opacity }, content]);
+    const add = (mark: Mark, opacity: number) => {
+      const [tag, attributes, content] = mark;
+      if (opacity > 0)
+        grid.push(
+          opacity < 1 ? [tag, { ...attributes, opacity }, content] : mark,
+        );
     };
     // The value at the head and the goal stand on the axis, so a label under them steps back.
     /** The labels under the value, which come back when it leaves for a reading. */
@@ -403,7 +402,7 @@ export function liveChart(options: LiveOptions): Chart {
     const addName = (at: number, mark: Mark, opacity: number) => {
       const free = pilled(at);
       add(mark, Math.min(opacity, free));
-      if (free < 1 && opacity >= 1) covered.push(mark);
+      if (free < 1 && opacity > 0.5) covered.push(mark);
     };
     const pilled = (at: number) =>
       head === undefined ? 1 : (Math.abs(at - head) - 13) / 6;
@@ -415,7 +414,7 @@ export function liveChart(options: LiveOptions): Chart {
         [
           "path",
           {
-            d: `M0 ${Math.round(at) + 0.5}H${end}`,
+            d: `M0 ${Math.round(at) + 0.5}H${round(end)}`,
             class: value === 0 ? "re-chart-base" : "re-chart-grid-line",
           },
         ],
@@ -442,11 +441,11 @@ export function liveChart(options: LiveOptions): Chart {
     if (hasData) {
       const name = (stride: number, time: number) =>
         options.clock?.(time) ??
-        (stride < 60_000 ? seconds : minutes).format(time);
+        clockOf(time).slice(0, stride < 60_000 ? 8 : 5);
       const stride =
         STEPS.find(
           (each) => (each / view) * end >= textWidth(name(each, edge)) + 28,
-        ) ?? STEPS[STEPS.length - 1];
+        ) ?? 86_400_000;
       const wide = textWidth(name(stride, edge));
       const first = Math.ceil(start / stride) * stride;
       for (let time = first; time <= edge; time += stride) {
@@ -483,22 +482,20 @@ export function liveChart(options: LiveOptions): Chart {
     if (head !== undefined) {
       const wide = textWidth(said) + 12;
       live.push(
-        [
-          "rect",
-          {
-            x: width - wide,
-            y: head - 9,
-            width: wide,
-            height: 18,
-            rx: 9,
-            class: `re-chart-pill${paths[0].silent ? " re-chart-pill-quiet" : ""}`,
-          },
-        ],
-        label(width - wide / 2, head + 4, said, "middle", "pill"),
+        ...pill(
+          width - wide,
+          head - 9,
+          wide,
+          said,
+          paths[0].silent ? " re-chart-pill-quiet" : "",
+        ),
       );
     }
 
-    const first = Math.min(times.length - 1, placeOf(times, start));
+    const first = Math.max(
+      0,
+      Math.min(times.length - 1, placeOf(times, start)),
+    );
     const seen = times.slice(first, Math.max(to, first + 1));
     const spot = (index: number) => Math.min(end, Math.max(0, x(times[index])));
     return {
@@ -510,7 +507,7 @@ export function liveChart(options: LiveOptions): Chart {
         marks,
         rest: live,
         quiet: "after",
-        first: Math.max(0, first),
+        first,
         end,
         find: (at) => first + nearest(seen.map(x), at),
         at: (index) => [spot(index), top],
@@ -560,9 +557,15 @@ export function liveChart(options: LiveOptions): Chart {
     seek(time) {
       const index = nearest(times, time);
       // Two feeds of one pace are at most half a pause apart, and a little more when one is late.
-      return Math.abs(times[index] - time) < pause * 0.75 ? index : -1;
+      return Math.abs(times[index] - time) <= pause * 0.75 ? index : -1;
     },
-    view: [span, paused, goal?.value, options.fit].join(),
+    view: [
+      span,
+      paused,
+      goal?.value,
+      options.fit,
+      ...series.map(({ color }) => color),
+    ].join(),
     after(shown) {
       const { times, series: held } = shown as Partial<LiveChart>;
       if (
@@ -577,10 +580,9 @@ export function liveChart(options: LiveOptions): Chart {
         return liveChart({
           ...options,
           times,
-          series: held.map(({ name, values }, order) => ({
-            name,
-            values,
-            color: series[order].color,
+          series: series.map((entry, order) => ({
+            ...entry,
+            values: held[order].values,
           })),
         });
       return drawing;

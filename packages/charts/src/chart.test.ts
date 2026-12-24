@@ -951,6 +951,99 @@ describe("a chart that moves with the clock", () => {
     b.destroy();
   });
 
+  it("joins the reading of a group at the time of the chart that leads it", () => {
+    const feed = (label: string, ...times: number[]) =>
+      liveChart({ label, times, values: times, seconds: 30 });
+    const roots = [host(), host(), host()];
+    const [b, a, c] = [
+      feed("B", 0, 1600, 3200),
+      feed("A", 0, 1000, 2000, 3000),
+      feed("C", 200, 1200, 2200, 3200),
+    ].map((chart, index) => {
+      const mounted = createChart(roots[index], chart, { group: "late" });
+      if (index < 2) resize(300);
+      if (index === 1) mounted.read(2);
+      return mounted;
+    });
+    resize(300, 160, roots[2]);
+    expect(roots[0].getAttribute("aria-valuetext")).toContain("B 1,600");
+    expect(roots[2].getAttribute("aria-valuetext")).toContain("C 2,200");
+    expect(tip(roots[1])?.textContent).toContain("C2,200");
+    for (const chart of [a, b, c]) chart.destroy();
+  });
+
+  it("follows its group to a point that came while it was read", () => {
+    const feed = (label: string, ...times: number[]) =>
+      liveChart({ label, times, values: times, seconds: 30 });
+    const [one, two] = [host(), host()];
+    const a = createChart(one, feed("A", 0, 1000, 2000, 3000), {
+      group: "behind",
+    });
+    const b = createChart(two, feed("B", 0, 1000, 2000), { group: "behind" });
+    resize(300);
+    a.read(1);
+    b.update(feed("B", 0, 1000, 2000, 3000));
+    a.read(3);
+    expect(tip(one)?.textContent).toMatch(/A3,000B3,000$/);
+    expect(
+      two.querySelector(".re-chart-live line, .re-chart-live path"),
+    ).not.toBeNull();
+    expect(two.dataset.quiet).toBe("after");
+    a.destroy();
+    b.destroy();
+  });
+
+  it("meets its group at a time several points share", () => {
+    const feed = (label: string, ...times: number[]) =>
+      liveChart({ label, times, values: times, seconds: 30 });
+    const [one, two] = [host(), host()];
+    const a = createChart(one, feed("A", 0, 1000), { group: "same" });
+    const b = createChart(two, feed("B", 0, 0, 0, 1000), { group: "same" });
+    resize(300);
+    a.read(0);
+    expect(tip(one)?.textContent).toMatch(/A0B0$/);
+    a.destroy();
+    b.destroy();
+  });
+
+  it("opens the tooltip of a long feed without a walk over every point", () => {
+    const root = host();
+    const format = vi.fn(String);
+    const count = 20_000;
+    const chart = createChart(
+      root,
+      live(
+        Array.from({ length: count }, (_, index) => index),
+        {
+          seconds: count,
+          format,
+        },
+      ),
+    );
+    resize(300);
+    format.mockClear();
+    chart.read(count - 1);
+    expect(tip(root)).not.toBeNull();
+    expect(format.mock.calls.length).toBeLessThan(count / 10);
+    chart.destroy();
+  });
+
+  it("under reduced motion shows a color at once, and values not before their second", () => {
+    reduced = true;
+    const root = host();
+    const chart = createChart(root, live([1, 5]));
+    resize(300);
+    const said = () => root.querySelector(".re-chart-live text")?.textContent;
+    chart.update(live([1, 5, 7]));
+    for (const key of [" ", "Tab"]) press(root, key);
+    expect(said()).toBe("5");
+    chart.update(live([1, 5, 7], { color: "red" }));
+    expect(root.querySelector(".re-chart-marks")?.innerHTML).toContain(
+      'stroke="var(--re-chart-red)"',
+    );
+    chart.destroy();
+  });
+
   it("takes another height also when it comes out of view or between two steps", () => {
     for (const calm of [true, false]) {
       reduced = calm;
@@ -978,6 +1071,12 @@ describe("a chart that moves with the clock", () => {
     press(root, "Home");
     expect(tip(root)).not.toBeNull();
     expect(root.getAttribute("aria-valuenow")).toBe("3");
+    chart.read(null);
+    isSeen(false);
+    now += 2000;
+    isSeen(true);
+    press(root, "Home");
+    expect(root.getAttribute("aria-valuenow")).toBe("5");
     chart.destroy();
   });
 

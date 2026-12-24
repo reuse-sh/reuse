@@ -116,7 +116,6 @@ const OWNED =
   "role aria-roledescription aria-label aria-busy aria-valuemin aria-valuemax aria-valuenow aria-valuetext tabindex data-re-chart data-loading data-grows data-focus data-quiet".split(
     " ",
   );
-const LAYERS = ["grid", "marks", "live"] as const;
 /** A chart as the others in its group see it. */
 interface Member {
   root: Element;
@@ -125,9 +124,10 @@ interface Member {
   rows: (index: number, time?: number) => readonly ReadingRow[];
   /** Another chart of the group changed what it says. */
   refresh: () => void;
-  /** The point this chart reads now, and its time. */
-  reading: () => readonly [index: number | null, time?: number];
+  /** The point the group reads now, as its leader named it, and its time. */
+  reading: () => ReadPoint;
 }
+type ReadPoint = readonly [index: number | null, time?: number];
 const groups = new Map<string, Set<Member>>();
 const sizes = new WeakMap<Element, (width: number, height: number) => void>();
 let observer: ResizeObserver | undefined;
@@ -230,7 +230,7 @@ export function createChart(
   // A height that follows the width is measured first, so the page does not move under the observer.
   const guess =
     typeof chart.height === "number" ? 360 : root.clientWidth || 360;
-  const layers = LAYERS.map((layer) => {
+  const layers = ["grid", "marks", "live"].map((layer) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     node.setAttribute("class", `re-chart-layer re-chart-${layer}`);
     node.setAttribute("aria-hidden", "true");
@@ -356,10 +356,10 @@ export function createChart(
     roll();
   }
 
-  /** Draws data that came while nobody watched, before a point of it is read. */
+  /** Draws data and time that came while nobody watched, before a point is read. */
   function catchUp() {
-    if (current.play && scene && drawn !== current)
-      play(view.performance.now());
+    if (active !== null || !current.play || !scene) return;
+    if (drawn !== current || wasAway) play(view.performance.now());
   }
 
   function roll() {
@@ -474,7 +474,7 @@ export function createChart(
     root.toggleAttribute("data-loading", Boolean(current.loading));
     root.toggleAttribute("data-grows", Boolean(current.grows));
     const at = active ?? standing();
-    const values: Record<string, string | undefined> = {
+    const values: Record<string, string | number | undefined> = {
       role: readable ? "slider" : "img",
       "aria-roledescription": readable ? "chart" : undefined,
       "aria-label": readable
@@ -483,10 +483,10 @@ export function createChart(
             .filter(Boolean)
             .join(": "),
       "aria-busy": current.loading ? "true" : undefined,
-      tabindex: readable ? "0" : undefined,
-      "aria-valuemin": readable ? String(scene?.first ?? 0) : undefined,
-      "aria-valuemax": readable ? String(current.count - 1) : undefined,
-      "aria-valuenow": readable ? String(at) : undefined,
+      tabindex: readable ? 0 : undefined,
+      "aria-valuemin": readable ? (scene?.first ?? 0) : undefined,
+      "aria-valuemax": readable ? current.count - 1 : undefined,
+      "aria-valuenow": readable ? at : undefined,
       "aria-valuetext": readable ? spoken(current.read(at)) : undefined,
     };
     // The value of a focused slider is read out at every change, which a live chart would never end.
@@ -499,8 +499,8 @@ export function createChart(
     for (const [name, value] of Object.entries(values)) {
       if (isQuiet && name.startsWith("aria-value")) continue;
       if (value === undefined) root.removeAttribute(name);
-      else if (root.getAttribute(name) !== value)
-        root.setAttribute(name, value);
+      else if (root.getAttribute(name) !== `${value}`)
+        root.setAttribute(name, `${value}`);
     }
     message.textContent = current.loading ? "" : (current.message ?? "");
     message.hidden = !message.textContent;
@@ -559,7 +559,10 @@ export function createChart(
   function measureTips() {
     let wide = 0;
     let tall = 0;
-    for (let index = scene?.first ?? 0; index < current.count; index += 1) {
+    const first = scene?.first ?? 0;
+    // A long feed is measured at some of its points, so that a reading opens at once.
+    const step = Math.ceil(current.count / 400);
+    for (let index = first; index < current.count; index += step) {
       const { title, rows } = tell(index);
       tall = Math.max(tall, rows.length + (title ? 1 : 0));
       wide = Math.max(wide, textWidth(title, 12.5));
@@ -738,13 +741,19 @@ export function createChart(
   /** The point here that another chart of the group means. */
   const mate = (index: number, time?: number) =>
     time === undefined || !current.seek ? index : current.seek(time);
+  let heard: ReadPoint = [null];
   const self: Member = {
     root,
     follow(index, time) {
       if (isDestroyed) return;
+      heard = [index, time];
       leads = false;
-      if (index !== null && active === null) catchUp();
-      show(index === null ? null : mate(index, time), false);
+      if (index !== null) catchUp();
+      const follow = () =>
+        show(index === null ? null : mate(index, time), false);
+      follow();
+      // Without the point the reading ends, and data that waited for that may hold it.
+      if (active === null) follow();
     },
     rows(given, time) {
       const index = mate(given, time);
@@ -754,7 +763,7 @@ export function createChart(
       return brief ?? rows;
     },
     refresh: retell,
-    reading: () => [active, current.time?.(active ?? -1)],
+    reading: () => heard,
   };
   const others = () =>
     Array.from(groups.get(peers ?? "") ?? []).filter((peer) => peer !== self);
@@ -766,13 +775,10 @@ export function createChart(
   /** Takes up the reading of the group, for a chart that mounts or loads in the middle of it. */
   function join() {
     if (active !== null) return;
-    for (const peer of others()) {
-      const [index, time] = peer.reading();
-      if (index !== null) {
-        self.follow(index, time);
-        return;
-      }
-    }
+    const read = others()
+      .map((peer) => peer.reading())
+      .find(([index]) => index !== null);
+    if (read) self.follow(...read);
   }
 
   /** Says the open tooltip again, after this chart or another of its group changed. */
@@ -787,14 +793,15 @@ export function createChart(
   }
 
   function set(index: number | null, keyed = false) {
-    if (index !== null && active === null) catchUp();
+    catchUp();
     isKeyed = keyed && index !== null;
     if (keyed) mouse = null;
     leads = true;
     if (keyed) place = index;
     show(index, true);
     leads = active !== null;
-    for (const peer of others()) peer.follow(...self.reading());
+    heard = [active, current.time?.(active ?? -1)];
+    for (const peer of others()) peer.follow(...heard);
   }
 
   function end() {
@@ -816,7 +823,7 @@ export function createChart(
   }
 
   function point(event: PointerEvent) {
-    if (active === null) catchUp();
+    catchUp();
     if (!scene?.find || current.loading) return;
     const box = root.getBoundingClientRect();
     const scale = box.width / width || 1;
@@ -875,9 +882,9 @@ export function createChart(
       set(standing(), true);
   });
   on("keydown", (event) => {
-    if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
-      return;
-    if (active === null) catchUp();
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!current.count || !/^(Arrow|Page|Home|End)/.test(event.key)) return;
+    catchUp();
     const first = scene?.first ?? 0;
     const last = current.count - 1;
     const from = active ?? standing();
@@ -895,7 +902,6 @@ export function createChart(
       Home: first,
       End: last,
     };
-    if (!(event.key in moves)) return;
     event.preventDefault();
     if (current.loading) return;
     // The first arrow shows where the reader stands. The next one moves.
@@ -1019,7 +1025,7 @@ export function createChart(
       if (isDestroyed) return;
       isDestroyed = true;
       end();
-      if (active !== null) drop();
+      drop();
       view.cancelAnimationFrame(frame);
       stop();
       watcher?.disconnect();

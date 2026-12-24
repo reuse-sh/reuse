@@ -311,6 +311,18 @@ export const goalLine = (
   ...(width >= AXIS_FROM ? [label(width, y + 4, text, "end", "strong")] : []),
 ];
 
+/** A value on a dark ground that stands out from the axis. */
+export const pill = (
+  x: number,
+  y: number,
+  width: number,
+  text: string,
+  kind = "",
+): Mark[] => [
+  ["rect", { x, y, width, height: 18, rx: 9, class: `re-chart-pill${kind}` }],
+  label(x + width / 2, y + 13, text, "middle", "pill"),
+];
+
 /** The label of the point being read, set as a pill over the axis so the eye keeps the place. */
 export function axisPill(
   xs: readonly number[],
@@ -361,18 +373,7 @@ export function axisPill(
           fill: "var(--re-chart-surface)",
         },
       ],
-      [
-        "rect",
-        {
-          x: left,
-          y: bottom + 8,
-          width,
-          height: 18,
-          rx: 9,
-          class: "re-chart-pill",
-        },
-      ],
-      label(left + width / 2, bottom + 21, text, "middle", "pill"),
+      ...pill(left, bottom + 8, width, text),
     ],
   ];
 }
