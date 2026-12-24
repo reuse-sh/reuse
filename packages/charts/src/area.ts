@@ -22,6 +22,7 @@ import {
   known,
   label,
   line,
+  namedAt,
   nearest,
   niceTicks,
   type Point,
@@ -117,7 +118,14 @@ export function areaChart(options: AreaOptions): Chart {
       const xs = spread(labels.length, 0, end);
       const grid: Mark[] = [
         ...plot.grid,
-        ...axisLabels(xs, names, height - 5, end, now, true),
+        ...axisLabels(
+          xs,
+          names,
+          height - 5,
+          end,
+          now === undefined ? now : namedAt(names, now),
+          true,
+        ),
       ];
       const until = last + 1;
       const parts = runs(

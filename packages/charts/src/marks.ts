@@ -95,12 +95,13 @@ function travel(
   });
 }
 
-/** The names under the plot, which axisLabels marks. */
+/** The names under the plot, made by axisName. */
 const axisNames = (marks: readonly Mark[]) =>
-  marks
-    .filter(([, attributes]) => "data-axis" in attributes)
-    .map(([, , name]) => name)
-    .join("\n");
+  JSON.stringify(
+    marks
+      .filter(([, attributes]) => "data-axis" in attributes)
+      .map(([, , name]) => name),
+  );
 
 /**
  * Marks part of the way between two drawings. A mark whose shape differs is already the new one, and so

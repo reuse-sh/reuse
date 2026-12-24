@@ -32,7 +32,7 @@ label is required and is read out before the values. height is in pixels. format
 - In a stack the tooltip names every part and the total, on every label with data, so it keeps its height. A part is drawn at least as tall as it is wide, paid for by the taller ones, so the column keeps the height of its total unless that is lower than one part. Where there is no room for all, the smallest are left to the tooltip.
 - A ring draws a part no shorter than the ring is thick, in the same way.
 - What the parts of a shareChart leave of its whole keeps at least 4 px of track.
-- A limit, like a goal, is drawn in place of the grid line of the same value.
+- A limit, like a goal, is drawn in place of the grid line within 3 px of it.
 - statusChart draws bars no closer than 3 px. Where periods outnumber them, a bar shows the worst of its periods.
 - In the dot form of barChart one dot is a round amount, and a whole one once it is above one. unit sets it, and grows by whole multiples when a column would not fit.
 - A line split by a goal reads in the color of its side, green at the goal or above it and red below.

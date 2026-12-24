@@ -23,6 +23,7 @@ import {
   label,
   lastIndex,
   line,
+  namedAt,
   niceTicks,
   portions,
   slot,
@@ -97,6 +98,7 @@ export function barChart(options: BarOptions): Chart {
         : highlight === "none"
           ? -1
           : highlight;
+  const strong = now === undefined ? bright : namedAt(names, now);
 
   return chart(options, hasData, {
     height: 160,
@@ -191,7 +193,7 @@ export function barChart(options: BarOptions): Chart {
           names,
           height - 5,
           end,
-          now ?? (bright < 0 ? undefined : bright),
+          strong < 0 ? undefined : strong,
           true,
         ),
       );

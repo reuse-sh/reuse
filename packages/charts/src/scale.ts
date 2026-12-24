@@ -124,6 +124,20 @@ export function label(
   ];
 }
 
+/** A name under the plot. An update moves it only while the same names stand there. */
+export function axisName(...given: Parameters<typeof label>): Mark {
+  const [tag, attributes, text] = label(...given);
+  return [tag, { ...attributes, "data-axis": "" }, text];
+}
+
+/** The point that carries the name of index: on a long axis a name that repeats stands at its start. */
+export function namedAt(names: readonly string[], index: number) {
+  let first = index;
+  if (names.length > 14)
+    while (first > 0 && names[first - 1] === names[index]) first -= 1;
+  return first;
+}
+
 export const line = (
   d: string,
   stroke: string,
@@ -335,12 +349,10 @@ export function axisPill(
   const x = xs[index];
   const text = names[index];
   // On a long axis points in a row with one name, such as the four values of a day, share a label.
-  let first = index;
+  const first = namedAt(names, index);
   let last = index;
-  if (xs.length > 14) {
-    while (first > 0 && names[first - 1] === text) first -= 1;
+  if (xs.length > 14)
     while (last < xs.length - 1 && names[last + 1] === text) last += 1;
-  }
   const width = textWidth(text) + 14;
   const left = Math.max(0, Math.min(end - width, x - width / 2));
   // A label half under the pill would leave a scrap, so the ground covers it whole.
@@ -526,25 +538,29 @@ export function axisLabels(
     }
   }
   const boxes = shown.map(boxOf);
-  const kept = boxes.find(({ index }) => index === strong);
+  const kept = boxes.filter(
+    ({ index }) =>
+      index === strong || (keepsLast && index === starts[length - 1]),
+  );
   const placed: Mark[] = [];
   let edge = 0;
   for (const box of boxes) {
     const { index, name, wide, from } = box;
     if (from < edge) continue;
-    // The label that stands out stays, so the one it would touch gives way.
-    if (kept && box !== kept && touch(box, kept)) continue;
+    // A label that stays makes the ones it would touch give way.
+    if (kept.some((other) => other !== box && touch(box, other))) continue;
     edge = box.edge;
     const isFirst = from > xs[index] - wide / 2;
     const isLast = from < xs[index] - wide / 2;
-    const [tag, attributes, text] = label(
-      isFirst ? 0 : isLast ? end : xs[index],
-      y,
-      name,
-      isFirst ? "start" : isLast ? "end" : "middle",
-      index === strong ? "strong" : undefined,
+    placed.push(
+      axisName(
+        isFirst ? 0 : isLast ? end : xs[index],
+        y,
+        name,
+        isFirst ? "start" : isLast ? "end" : "middle",
+        index === strong ? "strong" : undefined,
+      ),
     );
-    placed.push([tag, { ...attributes, "data-axis": "" }, text]);
   }
   return placed;
 }

@@ -1215,6 +1215,30 @@ describe("axis labels", () => {
         }
   });
 
+  it("keep a named point whose name repeats, and the last one, on any axis", () => {
+    const shown = (labels: string[], width: number, now?: number) =>
+      [areaChart, barChart].map((build) =>
+        build({ label, labels, values: labels.map(() => 1), now })
+          .draw(width, 160, "id")
+          .grid.filter(([tag, { y }]) => tag === "text" && y === 155)
+          .map(([, , text]) => text),
+      );
+    const days = (count: number, each: number) =>
+      Array.from(
+        { length: count * each },
+        (_, index) => `Sep ${Math.floor(index / each) + 1}`,
+      );
+    // Three values a day, and the current one is the last of its day.
+    for (const names of shown(days(10, 3), 180, 5))
+      expect(names).toContain("Sep 2");
+    for (const names of shown(days(30, 4), 640, 47))
+      expect(names.filter((name) => name === "Sep 12")).toHaveLength(1);
+    // The first day holds many more points than the others.
+    const uneven = [...Array<string>(10).fill("Sep 1"), ...days(15, 1)];
+    for (const names of shown(uneven, 280, 1))
+      expect(names.at(-1)).toBe("Sep 15");
+  });
+
   it("stand at even steps, with the days of long names counted once", () => {
     const shown = (labels: string[], width: number, now?: number) =>
       lineChart({ label, labels, values: labels.map(() => 1), now })

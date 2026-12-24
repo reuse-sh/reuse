@@ -255,6 +255,26 @@ describe("createChart", () => {
     chart.destroy();
   });
 
+  it("puts other months over a calendar's columns at once", () => {
+    const root = host();
+    const days = (from: string) =>
+      calendarChart({ label: "Sales", from, values: Array(91).fill(1) });
+    const names = () =>
+      [...root.querySelectorAll(".re-chart-grid text")].map(
+        (node) => `${node.textContent} ${node.getAttribute("x")}`,
+      );
+    const chart = createChart(root, days("2026-01-11"));
+    resize(180);
+    const before = names();
+    chart.update(days("2026-01-12"));
+    const during = names();
+    advance(400);
+    expect(names()).toHaveLength(before.length);
+    expect(names()).not.toEqual(before);
+    expect(during).toEqual(names());
+    chart.destroy();
+  });
+
   it("swaps at once under reduced motion, and rests when nothing changed", () => {
     const root = host();
     const chart = createChart(root, line([0, 100, 0]));
