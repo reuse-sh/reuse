@@ -3844,10 +3844,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const image = s.loaded.get(state.index)?.image;
     const source = image?.currentSrc || image?.src;
     const size = photoSize(state.index, s);
+    const paint = (picture: CanvasImageSource, width: number, height: number) =>
+      new Promise<Blob>((resolve, reject) => {
+        const canvas = doc.createElement("canvas");
+        canvas.width = Math.round(width);
+        canvas.height = Math.round(height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No canvas");
+        context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
+          "image/png",
+        );
+      });
     const draw = async (file: Blob) => {
-      const canvas = doc.createElement("canvas");
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No canvas");
       if (file.type.split(";")[0].trim() === "image/svg+xml") {
         const url = win.URL.createObjectURL(file);
         try {
@@ -3857,40 +3867,23 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             svg.onerror = reject;
             svg.src = url;
           });
-          canvas.width = Math.round(size.width);
-          canvas.height = Math.round(size.height);
-          context.drawImage(svg, 0, 0, canvas.width, canvas.height);
+          return await paint(svg, size.width, size.height);
         } finally {
           win.URL.revokeObjectURL(url);
         }
-      } else {
-        const bitmap = await win.createImageBitmap(file);
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        context.drawImage(bitmap, 0, 0);
-        bitmap.close();
       }
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
-      );
+      const bitmap = await win.createImageBitmap(file);
+      const png = await paint(bitmap, bitmap.width, bitmap.height);
+      bitmap.close();
+      return png;
     };
     const shown = () => {
       if (!image?.complete || !image.naturalWidth) throw new Error("No image");
-      const canvas = doc.createElement("canvas");
       const svg = formatOf(source ?? "", doc.baseURI) === "svg";
-      canvas.width = Math.round(svg ? size.width : image.naturalWidth);
-      canvas.height = Math.round(svg ? size.height : image.naturalHeight);
-      canvas
-        .getContext("2d")
-        ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
+      return paint(
+        image,
+        svg ? size.width : image.naturalWidth,
+        svg ? size.height : image.naturalHeight,
       );
     };
     // Only a tainted canvas fetches the file, since a page's connect-src may refuse data: and blob:.
