@@ -7,6 +7,7 @@ import "./styles/home.css";
 import { collectionPrinciples } from "@reuse-sh/catalog";
 import { PromptButton } from "../components/copy-control";
 import { DocLink as Link } from "../components/docs/doc-link";
+import { ChartDemos } from "../components/home/chart-demos";
 import { PhotoStrip } from "../components/home/photo-strip";
 import { SmallDemos } from "../components/home/small-demos";
 import { Icon, type IconName } from "../components/icons";
@@ -53,9 +54,9 @@ export default function HomePage() {
           </Heading>
           <Text className="mt-5 max-w-xl text-base leading-7 first-of-type:mt-7">
             Reuse is a set of interface parts we use across many products: a
-            lightbox, a carousel, tooltips, loaders and a few more. What carries
-            from one product to the next is not the code, but the rules behind
-            it.
+            lightbox, a carousel, charts, tooltips, loaders and a few more. What
+            carries from one product to the next is not the code, but the rules
+            behind it.
           </Text>
           <Text className="mt-5 max-w-xl text-base leading-7 first-of-type:mt-7">
             Every part comes with a short list of principles: how it scrolls,
@@ -74,6 +75,23 @@ export default function HomePage() {
             </Link>
           </div>
         </Container>
+        <section
+          className="mx-auto mt-section w-page"
+          aria-labelledby="h-charts"
+        >
+          <Heading id="h-charts">Charts</Heading>
+          <Text className="mt-1.5 max-w-xl">
+            Each one answers a single question. Point at any of them, or{" "}
+            <Link
+              className="text-foreground underline decoration-border underline-offset-4 hover:decoration-current"
+              href="/charts/guides/choosing"
+            >
+              find the one for yours
+            </Link>
+            .
+          </Text>
+          <ChartDemos />
+        </section>
         <section
           className="mx-auto mt-section w-page"
           aria-labelledby="h-small"

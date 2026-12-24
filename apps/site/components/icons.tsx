@@ -24,6 +24,8 @@ import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import Layout07Icon from "@hugeicons/core-free-icons/Layout07Icon";
 import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
 import Loading03Icon from "@hugeicons/core-free-icons/Loading03Icon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import Presentation01Icon from "@hugeicons/core-free-icons/Presentation01Icon";
 import ReactIcon from "@hugeicons/core-free-icons/ReactIcon";
 import Share08Icon from "@hugeicons/core-free-icons/Share08Icon";
@@ -68,6 +70,8 @@ export const iconData = {
   add: Add01Icon,
   send: ArrowUp02Icon,
   link: Link01Icon,
+  pause: PauseIcon,
+  play: PlayIcon,
 };
 
 export type IconName = keyof typeof iconData | ArrowName;
