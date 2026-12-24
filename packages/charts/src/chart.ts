@@ -73,6 +73,9 @@ export interface Chart {
   ) => Moment;
   /** What decides the drawing besides the data. Under reduced motion only a change of it shows at once. */
   view?: string;
+  /** When a point was measured, and the point measured at a time or -1. Charts of a group then meet by time. */
+  time?: (index: number) => number;
+  seek?: (time: number) => number;
   /** The chart to draw in place of the shown one: a paused chart keeps the data that is on screen. */
   after?: (shown: Chart) => Chart;
   /** Shown over the plot when there is no data. */
@@ -117,13 +120,13 @@ const LAYERS = ["grid", "marks", "live"] as const;
 /** A chart as the others in its group see it. */
 interface Member {
   root: Element;
-  follow: (index: number | null) => void;
+  follow: (index: number | null, time?: number) => void;
   /** What this chart adds to the tooltip of another one. */
-  rows: (index: number) => readonly ReadingRow[];
+  rows: (index: number, time?: number) => readonly ReadingRow[];
   /** Another chart of the group changed what it says. */
   refresh: () => void;
-  /** The point this chart reads now. */
-  reading: () => number | null;
+  /** The point this chart reads now, and its time. */
+  reading: () => readonly [index: number | null, time?: number];
 }
 const groups = new Map<string, Set<Member>>();
 const sizes = new WeakMap<Element, (width: number, height: number) => void>();
@@ -154,7 +157,12 @@ function svg(layer: string, box: string, content: string, stretch = false) {
 
 const shapes = (marks: readonly Mark[]): readonly Mark[] =>
   marks
-    .filter(([tag]) => tag !== "text" && tag !== "circle")
+    .filter(
+      ([tag, { class: name }]) =>
+        tag !== "text" &&
+        tag !== "circle" &&
+        !String(name).startsWith("re-chart-pill"),
+    )
     .map(([tag, attributes, content]) => [
       tag,
       attributes,
@@ -236,6 +244,8 @@ export function createChart(
   let aimed = shown;
   let width = 0;
   let height = 0;
+  /** The view box the layers have. */
+  let boxed = "";
   /** The height the page gives beyond the chart's own, or 0. */
   let spare = 0;
   let active: number | null = null;
@@ -319,6 +329,13 @@ export function createChart(
     light(legend, name);
   }
 
+  const box = () => `0 0 ${width} ${height}`;
+  function fit() {
+    if (boxed === box()) return;
+    boxed = box();
+    for (const layer of layers) layer.setAttribute("viewBox", boxed);
+  }
+
   /** Takes a chart that moves with the clock to this moment, and on to the next frame. */
   function play(now: number) {
     if (!current.play) return;
@@ -331,6 +348,7 @@ export function createChart(
     wasAway = !isSeen;
     if (next.scene !== scene) {
       scene = next.scene;
+      fit();
       paintLayers([scene.grid, scene.marks]);
       patch(layers[2], liveMarks());
       if (scene.first !== first) describe();
@@ -385,14 +403,16 @@ export function createChart(
       }
       const isAway = !isSeen || document.hidden;
       wasAway ||= isAway;
-      const isPaced = reduced.matches && halt && drawn?.view === current.view;
+      const isPaced =
+        reduced.matches &&
+        halt &&
+        drawn?.view === current.view &&
+        boxed === box();
       if (travels && moment && !current.loading && (isAway || isPaced)) {
         roll();
         return;
       }
       stop();
-      for (const layer of layers)
-        layer.setAttribute("viewBox", `0 0 ${width} ${height}`);
       // Time stands still while a point is read, also when the page gives another width.
       play(active === null ? view.performance.now() : drawnAt);
       paintLive();
@@ -416,8 +436,7 @@ export function createChart(
     }
     view.cancelAnimationFrame(frame);
     frame = 0;
-    for (const layer of layers)
-      layer.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    fit();
     if (!travels || isSame || reduced.matches || from[1].length === 0) {
       paintLayers(to);
       paintLive();
@@ -454,6 +473,7 @@ export function createChart(
     );
     root.toggleAttribute("data-loading", Boolean(current.loading));
     root.toggleAttribute("data-grows", Boolean(current.grows));
+    const at = active ?? standing();
     const values: Record<string, string | undefined> = {
       role: readable ? "slider" : "img",
       "aria-roledescription": readable ? "chart" : undefined,
@@ -466,10 +486,9 @@ export function createChart(
       tabindex: readable ? "0" : undefined,
       "aria-valuemin": readable ? String(scene?.first ?? 0) : undefined,
       "aria-valuemax": readable ? String(current.count - 1) : undefined,
+      "aria-valuenow": readable ? String(at) : undefined,
+      "aria-valuetext": readable ? spoken(current.read(at)) : undefined,
     };
-    const at = active ?? standing();
-    values["aria-valuenow"] = readable ? String(at) : undefined;
-    values["aria-valuetext"] = readable ? spoken(current.read(at)) : undefined;
     // The value of a focused slider is read out at every change, which a live chart would never end.
     const isQuiet =
       current.play &&
@@ -525,7 +544,9 @@ export function createChart(
           ? 1
           : -1,
       )
-      .flatMap((member) => (member === self ? own.rows : member.rows(index)));
+      .flatMap((member) =>
+        member === self ? own.rows : member.rows(index, current.time?.(index)),
+      );
     // One color for all tells nothing apart.
     const isPlain =
       rows.length > 1 && rows.every((row) => row.color === rows[0].color);
@@ -714,23 +735,29 @@ export function createChart(
   }
 
   const peers = options.group;
+  /** The point here that another chart of the group means. */
+  const mate = (index: number, time?: number) =>
+    time === undefined || !current.seek ? index : current.seek(time);
   const self: Member = {
     root,
-    follow(index) {
+    follow(index, time) {
       if (isDestroyed) return;
       leads = false;
       if (index !== null && active === null) catchUp();
-      show(index, false);
+      show(index === null ? null : mate(index, time), false);
     },
-    rows(index) {
+    rows(given, time) {
+      const index = mate(given, time);
       if (!scene || current.loading || index < (scene.first ?? 0)) return [];
       if (index >= current.count) return [];
       const { brief, rows } = current.read(index);
       return brief ?? rows;
     },
     refresh: retell,
-    reading: () => active,
+    reading: () => [active, current.time?.(active ?? -1)],
   };
+  const others = () =>
+    Array.from(groups.get(peers ?? "") ?? []).filter((peer) => peer !== self);
   if (peers) {
     if (!groups.has(peers)) groups.set(peers, new Set());
     groups.get(peers)?.add(self);
@@ -738,11 +765,11 @@ export function createChart(
 
   /** Takes up the reading of the group, for a chart that mounts or loads in the middle of it. */
   function join() {
-    if (!peers || active !== null) return;
-    for (const peer of groups.get(peers) ?? []) {
-      const index = peer === self ? null : peer.reading();
+    if (active !== null) return;
+    for (const peer of others()) {
+      const [index, time] = peer.reading();
       if (index !== null) {
-        self.follow(index);
+        self.follow(index, time);
         return;
       }
     }
@@ -756,9 +783,7 @@ export function createChart(
   }
 
   function tellPeers() {
-    if (!peers) return;
-    for (const peer of groups.get(peers) ?? [])
-      if (peer !== self) peer.refresh();
+    for (const peer of others()) peer.refresh();
   }
 
   function set(index: number | null, keyed = false) {
@@ -769,9 +794,7 @@ export function createChart(
     if (keyed) place = index;
     show(index, true);
     leads = active !== null;
-    if (peers)
-      for (const peer of groups.get(peers) ?? [])
-        if (peer !== self) peer.follow(active);
+    for (const peer of others()) peer.follow(...self.reading());
   }
 
   function end() {
@@ -854,6 +877,7 @@ export function createChart(
   on("keydown", (event) => {
     if (current.count === 0 || event.altKey || event.ctrlKey || event.metaKey)
       return;
+    if (active === null) catchUp();
     const first = scene?.first ?? 0;
     const last = current.count - 1;
     const from = active ?? standing();

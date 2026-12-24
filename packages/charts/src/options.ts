@@ -162,9 +162,7 @@ export function chart(
     count: hasData ? rest.count : 0,
     label: options.label,
     height: options.height ?? rest.height,
-    message: hasData
-      ? undefined
-      : (options.empty ?? { ...words, ...options.words }.none),
+    message: hasData ? undefined : (options.empty ?? none),
     loading: options.loading,
   };
 }

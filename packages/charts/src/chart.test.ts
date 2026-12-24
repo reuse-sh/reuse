@@ -906,6 +906,114 @@ describe("a chart that moves with the clock", () => {
     chart.destroy();
   });
 
+  it("gives a paused chart its new color, and another feed at once", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 5], { paused: true }));
+    resize(300);
+    chart.update(live([1, 5, 900], { paused: true, color: "red" }));
+    expect(root.querySelector(".re-chart-marks")?.innerHTML).toContain(
+      'stroke="var(--re-chart-red)"',
+    );
+    expect(root.getAttribute("aria-valuetext")).toContain("Requests 5");
+    chart.update(live([7, 8, 9], { paused: true, label: "Errors" }));
+    expect(root.getAttribute("aria-valuetext")).toContain("Errors 9");
+    expect(root.querySelector(".re-chart-live")?.textContent).toBe("9");
+    expect(path(root)).toBeTruthy();
+    chart.destroy();
+  });
+
+  it("meets the others of its group by time, also when one is paused", () => {
+    const feed = (label: string, from: number, more = {}) =>
+      liveChart({
+        label,
+        times: series(from).map((second) => 1_800_000_000_000 + second * 1000),
+        values: series(from),
+        seconds: 30,
+        ...more,
+      });
+    const series = (from: number) =>
+      Array.from({ length: 10 }, (_, index) => from + index);
+    const [one, two] = [host(), host()];
+    const a = createChart(one, feed("A", 0), { group: "time" });
+    const b = createChart(two, feed("B", 0, { paused: true }), {
+      group: "time",
+    });
+    resize(300);
+    a.update(feed("A", 5));
+    b.update(feed("B", 5, { paused: true }));
+    run(6000);
+    a.read(4);
+    expect(tip(one)?.textContent).toMatch(/A9B9$/);
+    expect(two.getAttribute("aria-valuetext")).toContain("B 9");
+    a.read(9);
+    expect(tip(one)?.textContent).toMatch(/A14$/);
+    a.destroy();
+    b.destroy();
+  });
+
+  it("takes another height also when it comes out of view or between two steps", () => {
+    for (const calm of [true, false]) {
+      reduced = calm;
+      const root = host();
+      const chart = createChart(root, live([1, 5, 3]));
+      resize(300);
+      if (!calm) isSeen(false);
+      chart.update(live([1, 5, 3], { height: 240 }));
+      resize(300, 240);
+      if (!calm) isSeen(true);
+      advance(20);
+      for (const layer of root.querySelectorAll("svg"))
+        expect(layer.getAttribute("viewBox")).toBe("0 0 300 240");
+      chart.destroy();
+    }
+  });
+
+  it("reads the oldest point in view by Home, also when the drawing is behind", () => {
+    const root = host();
+    const chart = createChart(root, live([1, 2, 3, 4], { seconds: 3 }));
+    resize(300);
+    isSeen(false);
+    now += 3000;
+    chart.update(live([1, 2, 3, 4, 5, 6, 7], { seconds: 3 }));
+    press(root, "Home");
+    expect(tip(root)).not.toBeNull();
+    expect(root.getAttribute("aria-valuenow")).toBe("3");
+    chart.destroy();
+  });
+
+  it("says the newest value at once after a reading, and one value only", () => {
+    const root = host();
+    const chart = createChart(root, live([10, 20, 30]));
+    resize(300);
+    chart.read(1);
+    now += 5000;
+    chart.update(live([10, 20, 30, 40, 50, 60, 70, 80]));
+    chart.read(null);
+    const said = new Set<string | null | undefined>();
+    for (let frame = 0; frame < 60; frame += 1) {
+      advance(16);
+      said.add(root.querySelector(".re-chart-live text")?.textContent);
+    }
+    expect([...said]).toEqual(["80"]);
+    chart.destroy();
+  });
+
+  it("names the whole axis while a point is read", () => {
+    const root = host();
+    // The newest value stands on the line of 200.
+    const chart = createChart(root, live([100, 150, 200]));
+    resize(300);
+    const names = () =>
+      Array.from(
+        root.querySelectorAll('text[text-anchor="end"]'),
+        (text) => text.textContent,
+      );
+    expect(names()).not.toContain("200");
+    chart.read(0);
+    expect(names()).toContain("200");
+    chart.destroy();
+  });
+
   it("leaves a focused slider quiet after Escape", () => {
     const root = host();
     const chart = createChart(root, live([1, 5, 3]));

@@ -1348,6 +1348,20 @@ describe("a live line", () => {
     expect(goalAt(moment)).toHaveLength(1);
   });
 
+  it("names its goal when read, and leaves the empty pill out of a guessed drawing", () => {
+    const chart = liveChart({
+      label: "Load",
+      times: [start, start + 1000],
+      values: [10, 20],
+      goal: { value: 80, label: "Alert" },
+    });
+    expect(chart.read(0).rows).toContainEqual(
+      expect.objectContaining({ name: "Alert", value: "80" }),
+    );
+    expect(renderChart(chart)).toContain("re-chart-pill");
+    expect(renderChart(chart, { fluid: true })).not.toContain("re-chart-pill");
+  });
+
   it("holds a paused picture whatever comes, and rests", () => {
     const feed = (values: number[], paused: boolean) =>
       liveChart({

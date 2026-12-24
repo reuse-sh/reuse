@@ -566,7 +566,7 @@ window.push = () => { count += 1; window.chart.update(feed()); };`,
           }, 400);
         }),
     );
-  expect(await changes()).toBeGreaterThan(5);
+  await expect.poll(changes).toBeGreaterThan(5);
 
   const area = await chart.boundingBox();
   if (!area) throw new Error("The chart has no box.");
@@ -578,7 +578,7 @@ window.push = () => { count += 1; window.chart.update(feed()); };`,
   await expect(chart).toHaveAttribute("aria-valuetext", said ?? "");
   await page.mouse.move(5, 5);
   await expect(chart).toHaveAttribute("aria-valuetext", /Requests 120$/);
-  expect(await changes()).toBeGreaterThan(5);
+  await expect.poll(changes).toBeGreaterThan(5);
 
   await page.evaluate("scrollTo(0, 1400)");
   await expect.poll(changes).toBe(0);

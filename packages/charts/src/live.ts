@@ -6,6 +6,7 @@ import {
   type ChartSeries,
   chart,
   level,
+  type ResolvedSeries,
   row,
   seriesOf,
 } from "./options.js";
@@ -83,8 +84,11 @@ interface LiveMoment extends Moment {
   heads: readonly (number | null)[];
 }
 
-/** The data of each live chart, for the one that pauses it. */
-const made = new WeakMap<Chart, Pick<LiveOptions, "times" | "series">>();
+/** A live chart carries its data, for the one that pauses it. */
+interface LiveChart extends Chart {
+  times: readonly number[];
+  series: readonly ResolvedSeries[];
+}
 
 /** Milliseconds in which about two thirds of any change are made. */
 const EASE = 140;
@@ -93,38 +97,31 @@ const STEPS = [
   1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600, 86400,
 ].map((seconds) => seconds * 1000);
 
-const seconds = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-const minutes = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+const clockOf = (second?: "2-digit") =>
+  new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second,
+    hourCycle: "h23",
+  });
+const seconds = clockOf("2-digit");
+const minutes = clockOf();
 
-/** The first place in times at or after a time. */
+/** The first place in times at or after a time, sought from the end, where the time in view is. */
 function placeOf(times: readonly number[], time: number) {
-  let low = 0;
-  let high = times.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (times[middle] < time) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  let place = times.length;
+  while (times[place - 1] >= time) place -= 1;
+  return place;
 }
 
-/** How long a feed may be late, from its usual pause between points. */
-function silence(times: readonly number[]) {
+/** The usual pause between the points of a feed. */
+function pauseOf(times: readonly number[]) {
   const latest = times.slice(-60);
   const pauses = latest
     .slice(1)
     .map((time, index) => time - latest[index])
     .sort((a, b) => a - b);
-  return Math.max(1500, 5 * (pauses[pauses.length >> 1] ?? 1000));
+  return pauses[pauses.length >> 1] ?? 1000;
 }
 
 /** A value as it happens: the line moves with the clock and new points ease in. */
@@ -137,7 +134,9 @@ export function liveChart(options: LiveOptions): Chart {
   const single = series.length === 1 ? series[0] : undefined;
   const goal = level(options.goal, options.goal?.value);
   const span = Math.max(1, options.seconds ?? 30) * 1000;
-  const gap = options.gap === undefined ? silence(times) : options.gap * 1000;
+  const pause = pauseOf(times);
+  const gap =
+    options.gap === undefined ? Math.max(1500, 5 * pause) : options.gap * 1000;
   const clock = options.clock ?? ((time: number) => seconds.format(time));
   const isFilled = (options.fill ?? true) && !options.fit && Boolean(single);
   const hasData = series.some((entry) => lastIndex(entry.values) >= 0);
@@ -154,6 +153,8 @@ export function liveChart(options: LiveOptions): Chart {
     let before = given as LiveMoment | undefined;
     // Older points than before are another feed.
     if (before && newest < before.last) before = undefined;
+    // While paused only another feed has other points, and it starts at its own time.
+    if (before && paused && newest !== before.last) before = undefined;
     const rest = before ? Math.max(0, now - before.now) : 0;
     // After a stop, such as a reading, the time that passed is made up for instead of skipped.
     const step = rest > 250 ? 16 : rest;
@@ -175,8 +176,10 @@ export function liveChart(options: LiveOptions): Chart {
     }
 
     /** From where it was toward where it belongs. All go by one factor, so the line stays in its range. */
+    let isEasing = false;
     const ease = (from: number | undefined, to: number, tiny: number) => {
       if (!before || from === undefined) return to;
+      isEasing ||= from !== to;
       const away = (from - to) * left;
       return Math.abs(away) < tiny ? to : to + away;
     };
@@ -186,20 +189,26 @@ export function liveChart(options: LiveOptions): Chart {
     // Half a millisecond for the rounding of the clocks.
     const to = placeOf(times, edge + 0.5);
 
-    const reach = goal ? [goal.value] : [];
-    if (!options.fit) reach.push(0);
+    let least = Infinity;
+    let most = -Infinity;
+    const reach = (value: number) => {
+      least = Math.min(least, value);
+      most = Math.max(most, value);
+    };
+    if (goal) reach(goal.value);
+    if (!options.fit) reach(0);
     let isWhole = true;
     // With the points the line is on its way to.
     for (const { values } of series)
       for (let index = from; index < times.length; index += 1) {
         const value = values[index];
         if (!isNumber(value)) continue;
-        reach.push(value);
+        reach(value);
         isWhole &&= Number.isInteger(value);
       }
     const levels = niceTicks(
-      reach.length ? reach.reduce((a, b) => Math.min(a, b)) : 0,
-      reach.length ? reach.reduce((a, b) => Math.max(a, b)) : 1,
+      most < least ? 0 : least,
+      most < least ? 1 : most,
       height < 130 ? 2 : 3,
       isWhole,
     );
@@ -276,7 +285,8 @@ export function liveChart(options: LiveOptions): Chart {
     const low = Math.min(ease(before?.low, floor, tiny), lowest);
     const high = Math.max(ease(before?.high, ceiling, tiny), highest);
 
-    const latest = single?.values[to - 1] ?? null;
+    // The newest value at once, also while the line is still on its way there after a stop.
+    const latest = single?.values[times.length - 1] ?? null;
     const hasAxis = hasData && width >= AXIS_FROM;
     const said = latest === null || !hasAxis ? "" : own.format(latest);
     const names = levels.concat(goal ? [goal.value] : []).map(own.tick);
@@ -309,12 +319,7 @@ export function liveChart(options: LiveOptions): Chart {
       before !== undefined &&
       !isNew &&
       now - beat >= BEAT &&
-      view === before.span &&
-      low === before.low &&
-      high === before.high &&
-      end === before.end &&
-      ticks.size === levels.length &&
-      levels.every((value) => ticks.get(value) === before?.ticks.get(value)) &&
+      !isEasing &&
       shifts.every((shift) => shift.size === 0);
     const next = {
       width,
@@ -342,12 +347,7 @@ export function liveChart(options: LiveOptions): Chart {
       height === before.height &&
       Math.abs(edge - before.drawn) * (end / view) < 0.25
     )
-      return {
-        ...next,
-        heads: before.heads,
-        drawn: before.drawn,
-        scene: before.scene,
-      };
+      return { ...before, ...next };
 
     const top = 14;
     const bottom = Math.max(top + 1, height - 26);
@@ -390,7 +390,7 @@ export function liveChart(options: LiveOptions): Chart {
       marks.push(["g", { "data-name": name }, inside]);
     });
 
-    const head = single && heads[0] !== null ? y(heads[0]) : undefined;
+    const head = said && isNumber(heads[0]) ? y(heads[0]) : undefined;
     const grid: Mark[] = [];
     const add = ([tag, attributes, content]: Mark, opacity: number) => {
       if (opacity >= 1) grid.push([tag, attributes, content]);
@@ -398,8 +398,15 @@ export function liveChart(options: LiveOptions): Chart {
         grid.push([tag, { ...attributes, opacity }, content]);
     };
     // The value at the head and the goal stand on the axis, so a label under them steps back.
+    /** The labels under the value, which come back when it leaves for a reading. */
+    const covered: Mark[] = [];
+    const addName = (at: number, mark: Mark, opacity: number) => {
+      const free = pilled(at);
+      add(mark, Math.min(opacity, free));
+      if (free < 1 && opacity >= 1) covered.push(mark);
+    };
     const pilled = (at: number) =>
-      said && head !== undefined ? (Math.abs(at - head) - 13) / 6 : 1;
+      head === undefined ? 1 : (Math.abs(at - head) - 13) / 6;
     const away = (at: number) => (goal ? Math.abs(at - y(goal.value)) : 100);
     for (const [value, opacity] of ticks) {
       const at = y(value);
@@ -416,9 +423,10 @@ export function liveChart(options: LiveOptions): Chart {
         value === 0 ? opacity : Math.min(opacity, away(at) - 2),
       );
       if (hasAxis)
-        add(
+        addName(
+          at,
           label(width, at + 4, own.tick(value), "end"),
-          Math.min(opacity, pilled(at), (away(at) - 10) / 6),
+          Math.min(opacity, (away(at) - 10) / 6),
         );
     }
     // A new goal comes into view with the axis that makes room for it.
@@ -429,7 +437,8 @@ export function liveChart(options: LiveOptions): Chart {
         width,
         own.tick(goal.value),
       ))
-        add(mark, mark[0] === "text" ? pilled(y(goal.value)) : 1);
+        if (mark[0] === "text") addName(y(goal.value), mark, 1);
+        else add(mark, 1);
     if (hasData) {
       const name = (stride: number, time: number) =>
         options.clock?.(time) ??
@@ -471,7 +480,7 @@ export function liveChart(options: LiveOptions): Chart {
         );
       live.push(nowDot(end, at, entry.color));
     });
-    if (said && head !== undefined) {
+    if (head !== undefined) {
       const wide = textWidth(said) + 12;
       live.push(
         [
@@ -482,9 +491,7 @@ export function liveChart(options: LiveOptions): Chart {
             width: wide,
             height: 18,
             rx: 9,
-            class: paths[0].silent
-              ? "re-chart-pill re-chart-pill-quiet"
-              : "re-chart-pill",
+            class: `re-chart-pill${paths[0].silent ? " re-chart-pill-quiet" : ""}`,
           },
         ],
         label(width - wide / 2, head + 4, said, "middle", "pill"),
@@ -508,6 +515,7 @@ export function liveChart(options: LiveOptions): Chart {
         find: (at) => first + nearest(seen.map(x), at),
         at: (index) => [spot(index), top],
         live: (index) => [
+          ...covered,
           hairline(spot(index), top - 4, bottom),
           ...series.flatMap(({ values, color }, order) => {
             const value = values[index];
@@ -528,7 +536,7 @@ export function liveChart(options: LiveOptions): Chart {
     };
   }
 
-  const drawing = chart(options, hasData, {
+  const drawn = chart(options, hasData, {
     height: 160,
     fits: "stretch",
     grows: true,
@@ -538,22 +546,48 @@ export function liveChart(options: LiveOptions): Chart {
       const value = values[values.length - 1] ?? null;
       return { name, color, value: row(name, value, own).value };
     }),
-    read: (index) => ({
-      title: clock(times[index]),
-      rows: series.map(({ name, color, values }) =>
+    read(index) {
+      const brief = series.map(({ name, color, values }) =>
         row(name, values[index], own, color),
-      ),
-    }),
+      );
+      const target = goal
+        ? [row(goal.label ?? own.words.target, goal.value, own)]
+        : [];
+      return { title: clock(times[index]), rows: [...brief, ...target], brief };
+    },
     play,
+    time: (index) => times[index],
+    seek(time) {
+      const index = nearest(times, time);
+      // Two feeds of one pace are at most half a pause apart, and a little more when one is late.
+      return Math.abs(times[index] - time) < pause * 0.75 ? index : -1;
+    },
     view: [span, paused, goal?.value, options.fit].join(),
     after(shown) {
-      const isHeld = paused && shown.count > 0 && !shown.loading;
-      const held = isHeld ? made.get(shown) : undefined;
-      return held ? liveChart({ ...options, ...held }) : drawing;
+      const { times, series: held } = shown as Partial<LiveChart>;
+      if (
+        paused &&
+        shown.count > 0 &&
+        !shown.loading &&
+        times &&
+        // Other names are other data, which a pause has nothing to keep of.
+        held?.length === series.length &&
+        held.every(({ name }, order) => name === series[order].name)
+      )
+        return liveChart({
+          ...options,
+          times,
+          series: held.map(({ name, values }, order) => ({
+            name,
+            values,
+            color: series[order].color,
+          })),
+        });
+      return drawing;
     },
     draw: (width, height, id) =>
       play(undefined, newest, width, height, id, true).scene,
   });
-  made.set(drawing, { times, series });
+  const drawing: LiveChart = { ...drawn, times, series };
   return drawing;
 }
