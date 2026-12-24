@@ -26,6 +26,7 @@ import {
   zoneChart,
 } from "./index.js";
 import type { Mark } from "./marks.js";
+import type { TimeOptions } from "./options.js";
 
 type Numbers = readonly number[];
 const label = "Sales";
@@ -292,6 +293,45 @@ describe("values", () => {
       }).draw(300, 34, "id").grid.length;
     expect(track(999)).toBe(1);
     expect(track(1000)).toBe(0);
+  });
+
+  it("leaves the rest of a quota open beside many small parts", () => {
+    for (const [width, small] of [
+      [300, 40],
+      [120, 20],
+      [60, 8],
+    ]) {
+      const { grid, marks } = shareChart({
+        label,
+        whole: 1010,
+        items: items([1000, ...Array<number>(small).fill(0.1)]),
+      }).draw(width, 8, "id");
+      const spans = [...marks, ...grid].map(([, { x, width }]) => ({
+        from: Number(x),
+        to: Number(x) + Number(width),
+      }));
+      expect(spans).toHaveLength(small + 2);
+      expect(spans.at(-1)?.to).toBeCloseTo(width);
+      spans.slice(1).forEach(({ from }, index) => {
+        expect(from, `${small} in ${width}`).toBeGreaterThan(spans[index].to);
+      });
+    }
+  });
+
+  it("draws a limit in place of the grid line of the same value", () => {
+    const grid = (value: number) =>
+      areaChart({
+        label,
+        labels: names([1, 2, 3]),
+        values: [1, 20, 60],
+        limit: { value },
+      }).draw(360, 180, "id").grid;
+    const lines = (value: number) =>
+      grid(value).filter(([, mark]) => mark.class === "re-chart-grid-line");
+    expect(lines(50)).toHaveLength(3);
+    expect(lines(40)).toHaveLength(2);
+    // The axis still says its value, because the limit has its own name on the other side.
+    expect(grid(40).map(([, , text]) => text)).toContain("40");
   });
 
   it("gives a bubble an area in proportion to its size", () => {
@@ -1129,6 +1169,74 @@ describe("axis labels", () => {
           expect(from, at).toBeGreaterThan(boxes[index].to);
         });
       }
+  });
+
+  it("keep the named point and always the last one, in an area and in bars", () => {
+    const labels = Array.from({ length: 30 }, (_, index) => `Sep ${index + 1}`);
+    for (const [name, build] of [
+      ["area", areaChart],
+      ["bar", barChart],
+      [
+        "quiet bar",
+        (own: TimeOptions) => barChart({ ...own, highlight: "none" }),
+      ],
+    ] as const)
+      for (const width of [180, 240, 300, 360, 640, 1200])
+        for (let now = 0; now < 29; now += 1) {
+          const boxes = build({
+            label,
+            labels,
+            ticks: labels.map((day, index) =>
+              index === 29 ? "Resets Sep 30" : index === now ? "Today" : day,
+            ),
+            values: labels.map((_, index) => (index <= now ? 1 : null)),
+            now,
+          })
+            .draw(width, 160, "id")
+            .grid.filter(([tag, { y }]) => tag === "text" && y === 155)
+            .map(([, { x, "text-anchor": anchor }, text]) => {
+              const wide = String(text).length * 5.5;
+              const from =
+                Number(x) -
+                (anchor === "end" ? wide : anchor === "middle" ? wide / 2 : 0);
+              return { from, to: from + wide, text };
+            });
+          const at = `${name}, day ${now + 1} at ${width}`;
+          expect(boxes.at(-1)?.text, at).toBe("Resets Sep 30");
+          // Today gives way only next to the last label.
+          if (now * (width / 30) < width - 180)
+            expect(
+              boxes.map(({ text }) => text),
+              at,
+            ).toContain("Today");
+          boxes.slice(1).forEach(({ from }, index) => {
+            expect(from, at).toBeGreaterThan(boxes[index].to);
+          });
+        }
+  });
+
+  it("keep a named point whose name repeats, and the last one, on any axis", () => {
+    const shown = (labels: string[], width: number, now?: number) =>
+      [areaChart, barChart].map((build) =>
+        build({ label, labels, values: labels.map(() => 1), now })
+          .draw(width, 160, "id")
+          .grid.filter(([tag, { y }]) => tag === "text" && y === 155)
+          .map(([, , text]) => text),
+      );
+    const days = (count: number, each: number) =>
+      Array.from(
+        { length: count * each },
+        (_, index) => `Sep ${Math.floor(index / each) + 1}`,
+      );
+    // Three values a day, and the current one is the last of its day.
+    for (const names of shown(days(10, 3), 180, 5))
+      expect(names).toContain("Sep 2");
+    for (const names of shown(days(30, 4), 640, 47))
+      expect(names.filter((name) => name === "Sep 12")).toHaveLength(1);
+    // The first day holds many more points than the others.
+    const uneven = [...Array<string>(10).fill("Sep 1"), ...days(15, 1)];
+    for (const names of shown(uneven, 280, 1))
+      expect(names.at(-1)).toBe("Sep 15");
   });
 
   it("stand at even steps, with the days of long names counted once", () => {

@@ -3,6 +3,7 @@ import { paint, soft } from "./color.js";
 import type { Mark } from "./marks.js";
 import { base, type ChartOptions, chart, percent, row } from "./options.js";
 import {
+  axisName,
   bar,
   circle,
   columns,
@@ -172,7 +173,7 @@ export function calendarChart(options: CalendarOptions): Chart {
             : month;
         const wide = textWidth(name);
         if (x < edge || x < left || x + wide > width) return;
-        months.push(label(x, cell * 7 + 14, name));
+        months.push(axisName(x, cell * 7 + 14, name));
         edge = x + wide + 6;
       });
       return {

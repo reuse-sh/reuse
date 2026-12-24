@@ -4,6 +4,7 @@ import {
   base,
   chart,
   level,
+  pointAt,
   row,
   seriesOf,
   type TimeOptions,
@@ -21,6 +22,7 @@ import {
   known,
   label,
   line,
+  namedAt,
   nearest,
   niceTicks,
   type Point,
@@ -35,6 +37,8 @@ export interface AreaOptions extends TimeOptions {
   limit?: { value: number; label?: string };
   /** Where the total is heading at the last label, drawn as a dotted line. */
   forecast?: number;
+  /** Index of the current point. Its name stays on the axis unless it would touch the last one. */
+  now?: number;
 }
 
 /** A total over time and the parts it is made of. */
@@ -43,6 +47,7 @@ export function areaChart(options: AreaOptions): Chart {
   const { labels } = options;
   const limit = level(options.limit, options.limit?.value);
   const forecast = known(options.forecast);
+  const now = pointAt(options.now, labels);
   const names = options.ticks ?? labels;
   const series = seriesOf(options).map((entry) => ({
     ...entry,
@@ -107,12 +112,20 @@ export function areaChart(options: AreaOptions): Chart {
         ticks: niceTicks(0, high, height < 130 ? 2 : 3, whole),
         format: own.tick,
         bare: !hasData,
+        ruled: limit?.value,
       });
       const { end, bottom, top, y } = plot;
       const xs = spread(labels.length, 0, end);
       const grid: Mark[] = [
         ...plot.grid,
-        ...axisLabels(xs, names, height - 5, end),
+        ...axisLabels(
+          xs,
+          names,
+          height - 5,
+          end,
+          now === undefined ? now : namedAt(names, now),
+          true,
+        ),
       ];
       const until = last + 1;
       const parts = runs(

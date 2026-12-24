@@ -124,6 +124,20 @@ export function label(
   ];
 }
 
+/** A name under the plot. An update moves it only while the same names stand there. */
+export function axisName(...given: Parameters<typeof label>): Mark {
+  const [tag, attributes, text] = label(...given);
+  return [tag, { ...attributes, "data-axis": "" }, text];
+}
+
+/** The point that carries the name of index: on a long axis a name that repeats stands at its start. */
+export function namedAt(names: readonly string[], index: number) {
+  let first = index;
+  if (names.length > 14)
+    while (first > 0 && names[first - 1] === names[index]) first -= 1;
+  return first;
+}
+
 export const line = (
   d: string,
   stroke: string,
@@ -335,12 +349,10 @@ export function axisPill(
   const x = xs[index];
   const text = names[index];
   // On a long axis points in a row with one name, such as the four values of a day, share a label.
-  let first = index;
+  const first = namedAt(names, index);
   let last = index;
-  if (xs.length > 14) {
-    while (first > 0 && names[first - 1] === text) first -= 1;
+  if (xs.length > 14)
     while (last < xs.length - 1 && names[last + 1] === text) last += 1;
-  }
   const width = textWidth(text) + 14;
   const left = Math.max(0, Math.min(end - width, x - width / 2));
   // A label half under the pill would leave a scrap, so the ground covers it whole.
@@ -405,9 +417,12 @@ export function frame(
     bare?: boolean;
     /** A value whose line and label are drawn by the chart itself. */
     skip?: number;
+    /** A value whose line is drawn by the chart itself, while the axis keeps its label. */
+    ruled?: number;
   },
 ): Frame {
   const { ticks, format, top = 8, foot = 0, bare = false, skip } = options;
+  const { ruled = skip } = options;
   const low = ticks[0];
   const high = ticks[ticks.length - 1];
   const names = ticks.map(format);
@@ -428,7 +443,8 @@ export function frame(
   const grid: Mark[] = ticks
     // A line that the chart draws itself replaces the dotted one under it.
     .filter(
-      (tick) => skip === undefined || !tick || Math.abs(y(tick) - y(skip)) >= 3,
+      (tick) =>
+        ruled === undefined || !tick || Math.abs(y(tick) - y(ruled)) >= 3,
     )
     .map((tick) => [
       "path",
@@ -449,7 +465,8 @@ export function frame(
 }
 
 /**
- * Labels under the plot: as many as fit without touching, evenly spaced from the first.
+ * Labels under the plot: as many as fit without touching, evenly spaced from the first. The strong
+ * one takes the place of a neighbour. With keepsLast it gives way where it would touch the last one.
  */
 export function axisLabels(
   xs: readonly number[],
@@ -457,6 +474,7 @@ export function axisLabels(
   y: number,
   end: number,
   strong?: number,
+  keepsLast = false,
 ): Mark[] {
   const count = Math.min(xs.length, names.length);
   if (count === 0) return [];
@@ -471,6 +489,14 @@ export function axisLabels(
   const span = xs[starts[length - 1]] - xs[0];
   /** How many points one label takes up. */
   const need = Math.max(1, Math.ceil((room / (span || 1)) * (length - 1)));
+  const boxOf = (index: number) => {
+    const name = fitText(names[index], end);
+    const wide = textWidth(name);
+    const from = Math.max(0, Math.min(end - wide, xs[index] - wide / 2));
+    return { index, name, wide, from, edge: from + wide + 8 };
+  };
+  type Box = ReturnType<typeof boxOf>;
+  const touch = (a: Box, b: Box) => a.from < b.edge && b.from < a.edge;
   let shown = starts;
   if (need > 1) {
     // Long axes keep a handful of labels: every step costs reading, and the pill names any point.
@@ -489,37 +515,45 @@ export function axisLabels(
         { length: parts + 1 },
         (_, index) => starts[Math.round((index * (length - 1)) / parts)],
       );
+      const last = starts[length - 1];
+      const meetsLast =
+        strong !== undefined &&
+        strong !== last &&
+        touch(boxOf(strong), boxOf(last));
+      if (meetsLast && keepsLast) {
+        shown = shown.filter((index) => index !== strong);
+        strong = undefined;
+      }
       // The label that stands out, such as the current month, takes the place of its neighbour.
-      if (strong !== undefined && !shown.includes(strong))
-        shown[
+      if (strong !== undefined && !shown.includes(strong)) {
+        const at =
           1 +
-            nearest(
-              shown.slice(1).map((at) => xs[at]),
-              xs[strong],
-            )
-        ] = strong;
+          nearest(
+            shown.slice(1).map((index) => xs[index]),
+            xs[strong],
+          );
+        // The last one stays beside it where both fit.
+        shown.splice(at, shown[at] === last && !meetsLast ? 0 : 1, strong);
+      }
     }
   }
-  const boxes = shown.map((index) => {
-    const name = fitText(names[index], end);
-    const wide = textWidth(name);
-    const from = Math.max(0, Math.min(end - wide, xs[index] - wide / 2));
-    return { index, name, wide, from, edge: from + wide + 8 };
-  });
-  const kept = boxes.find(({ index }) => index === strong);
+  const boxes = shown.map(boxOf);
+  const kept = boxes.filter(
+    ({ index }) =>
+      index === strong || (keepsLast && index === starts[length - 1]),
+  );
   const placed: Mark[] = [];
   let edge = 0;
   for (const box of boxes) {
     const { index, name, wide, from } = box;
     if (from < edge) continue;
-    // The label that stands out stays, so the one it would touch gives way.
-    if (kept && box !== kept && from < kept.edge && kept.from < box.edge)
-      continue;
+    // A label that stays makes the ones it would touch give way.
+    if (kept.some((other) => other !== box && touch(box, other))) continue;
     edge = box.edge;
     const isFirst = from > xs[index] - wide / 2;
     const isLast = from < xs[index] - wide / 2;
     placed.push(
-      label(
+      axisName(
         isFirst ? 0 : isLast ? end : xs[index],
         y,
         name,

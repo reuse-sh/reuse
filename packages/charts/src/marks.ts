@@ -95,15 +95,28 @@ function travel(
   });
 }
 
-/** Marks part of the way between two drawings. A mark whose shape differs is already the new one. */
+/** The names under the plot, made by axisName. */
+const axisNames = (marks: readonly Mark[]) =>
+  JSON.stringify(
+    marks
+      .filter(([, attributes]) => "data-axis" in attributes)
+      .map(([, , name]) => name),
+  );
+
+/**
+ * Marks part of the way between two drawings. A mark whose shape differs is already the new one, and so
+ * are the names under the plot once they are other names: a date would pass over the one beside it.
+ */
 export function between(
   from: readonly Mark[],
   to: readonly Mark[],
   progress: number,
 ): readonly Mark[] {
   if (from.length !== to.length) return to;
+  const isRenamed = axisNames(from) !== axisNames(to);
   return to.map((mark, index) => {
     const [tag, attributes, content] = mark;
+    if (isRenamed && "data-axis" in attributes) return mark;
     const [oldTag, oldAttributes, oldContent] = from[index];
     if (tag !== oldTag) return mark;
     const next: Record<string, string | number | undefined> = { ...attributes };
