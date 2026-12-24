@@ -2,7 +2,6 @@
 import { areaChart, lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import { days, months, seeded, series, wholeMoney } from "@/lib/chart-data";
 
 const revenue = [
@@ -34,7 +33,7 @@ const balance = series(30, (index) =>
   Math.round(100 + 34 * Math.sin(index / 4.2) + (noise() - 0.5) * 22),
 );
 const month = days("2026-11-24", 30);
-const short = balance.findIndex((value, index) => index > 0 && value < 100);
+const _short = balance.findIndex((value, index) => index > 0 && value < 100);
 const split = lineChart({
   label: "Tickets solved",
   labels: month,
@@ -48,7 +47,7 @@ const allowed = 3600;
 const byNewYear = 3930;
 const spent = 90 + 19 * 128;
 // The forecast is a straight line from today to the end of the month.
-const passes = 19 + Math.ceil((11 * (allowed - spent)) / (byNewYear - spent));
+const _passes = 19 + Math.ceil((11 * (allowed - spent)) / (byNewYear - spent));
 const budget = areaChart({
   label: "Ad spending so far",
   labels: december,
@@ -67,14 +66,7 @@ export function Example() {
         name="Line with a forecast"
         use="Where a value is heading, and how far that may be off"
       >
-        <ChartCard
-          icon={<ChartIcon name="coin" />}
-          title="Revenue"
-          context="Forecast to April"
-          value="$56k"
-          unit="in December"
-          note="$68k by April, give or take $10k"
-        >
+        <ChartCard title="Revenue" value="$56k" unit="in December">
           <Chart chart={fan} />
         </ChartCard>
       </ChartCase>
@@ -83,13 +75,10 @@ export function Example() {
         use="Which days were above the goal and which below"
       >
         <ChartCard
-          icon={<ChartIcon name="target" />}
           color="green"
           title="Tickets solved"
-          context="30 days"
           value={String(balance.filter((value) => value >= 100).length)}
           unit="of 30 days at the goal"
-          note={`Below it from ${month[short]} to ${month[balance.findIndex((value, index) => index > short && value >= 100) - 1]}`}
         >
           <Chart chart={split} />
         </ChartCard>
@@ -99,13 +88,10 @@ export function Example() {
         use="Whether spending stays within its budget until the period ends"
       >
         <ChartCard
-          icon={<ChartIcon name="bars" />}
           color="orange"
           title="Ad spending"
-          context="December"
           value={wholeMoney(spent)}
           unit={`of ${wholeMoney(allowed)}`}
-          note={`On course to pass the budget on ${december[passes]}`}
         >
           <Chart chart={budget} />
         </ChartCard>

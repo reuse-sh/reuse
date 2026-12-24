@@ -2,12 +2,9 @@
 import { areaChart, barChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import {
   amount,
-  longDays,
   months,
-  peakOf,
   percent,
   series,
   sum,
@@ -71,12 +68,9 @@ export function Example() {
         use="A total that grows while its parts change places"
       >
         <ChartCard
-          icon={<ChartIcon name="code" />}
           title="Sites by version"
-          context="2026"
           value={percent((newest[11] / sites) * 100)}
           unit="run version 3"
-          note={`${amount(newest[11])} of ${amount(sites)} sites, nine months after its release`}
         >
           <Chart chart={versions} legend="inline" />
         </ChartCard>
@@ -85,13 +79,7 @@ export function Example() {
         name="Stacked bars"
         use="Separate amounts, each with its parts"
       >
-        <ChartCard
-          icon={<ChartIcon name="chat" />}
-          title="Requests"
-          context="This week"
-          value={amount(sum(daily))}
-          note={`Busiest on ${longDays[peakOf(daily)]}, with ${Math.max(...daily)}`}
-        >
+        <ChartCard title="Requests" value={amount(sum(daily))}>
           <Chart chart={requests} legend="inline" />
         </ChartCard>
       </ChartCase>
@@ -100,13 +88,10 @@ export function Example() {
         use="Money or people coming in and going out"
       >
         <ChartCard
-          icon={<ChartIcon name="coin" />}
           color="green"
           title="Money in and out"
-          context="2026"
           value={wholeMoney(sum(income) + sum(costs))}
           unit="kept"
-          note={`${wholeMoney(sum(income))} in, ${wholeMoney(-sum(costs))} out`}
         >
           <Chart chart={flow} legend="inline" />
         </ChartCard>

@@ -2,7 +2,6 @@
 import { areaChart, barChart, sparkline } from "@reuse-sh/charts";
 import { Chart, ChartCard, ChartGroup } from "@reuse-sh/charts/react";
 import { useMemo, useState } from "react";
-import { ChartIcon } from "@/components/chart-icons";
 import { Button } from "@/components/ui/button";
 import { days, money, seeded, series, sum, wholeMoney } from "@/lib/chart-data";
 
@@ -90,6 +89,7 @@ export function Example() {
         {stats.map(([title, values, value, change, trend]) => (
           <ChartCard
             key={title}
+            layout="edge"
             title={title}
             value={value}
             delta={{ value: change, trend }}
@@ -100,7 +100,8 @@ export function Example() {
                 label: title,
                 labels: month,
                 values,
-                height: 36,
+                edge: true,
+                height: 56,
                 format: title === "Revenue" ? wholeMoney : undefined,
               })}
             />
@@ -108,11 +109,8 @@ export function Example() {
         ))}
       </ChartGroup>
       <ChartCard
-        icon={<ChartIcon name="coin" />}
-        title="Spending"
-        context="December"
+        title="Spending in December"
         value={money(total)}
-        unit="this cycle"
         note={
           view === "daily" ? (
             <>

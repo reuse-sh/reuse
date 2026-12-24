@@ -2,12 +2,10 @@
 import { barChart, lineChart, rankChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import {
   amount,
   days,
   months,
-  peakOf,
   percent,
   seeded,
   series,
@@ -112,13 +110,7 @@ export function Example() {
         name="Line"
         use="One value over time, with its best day named"
       >
-        <ChartCard
-          icon={<ChartIcon name="pulse" />}
-          title="Visitors"
-          context="30 days"
-          value={amount(sum(visits))}
-          note={`Best day: ${month[peakOf(visits)]}`}
-        >
+        <ChartCard title="Visitors" value={amount(sum(visits))}>
           <Chart chart={visitors} />
         </ChartCard>
       </ChartCase>
@@ -127,13 +119,11 @@ export function Example() {
         use="People or things, which are counted rather than measured"
       >
         <ChartCard
-          icon={<ChartIcon name="target" />}
           color="teal"
           title="Sign-ups"
           context="1 dot is 3 people"
           value={amount(sum(people))}
           unit="in 30 days"
-          note={`Busiest on ${month[peakOf(people)]}, with ${Math.max(...people)}`}
         >
           <Chart chart={signUps} />
         </ChartCard>
@@ -143,12 +133,9 @@ export function Example() {
         use="Forty amounts or more, where bars would run together"
       >
         <ChartCard
-          icon={<ChartIcon name="code" />}
           color="violet"
           title="API requests"
-          context="12 weeks"
           value={amount(sum(calls))}
-          note={`Last week had ${(sum(calls.slice(-7)) / sum(calls.slice(0, 7))).toFixed(1)} times the requests of the first`}
         >
           <Chart chart={requests} />
         </ChartCard>
@@ -159,12 +146,9 @@ export function Example() {
         use="Two to four values to compare over time"
       >
         <ChartCard
-          icon={<ChartIcon name="bars" />}
           title="Visits by channel"
-          context="December"
           value={amount(search[22] + direct[22] + email[22])}
           unit="on Dec 23"
-          note={`Search sends ${percent((search[22] / search[0] - 1) * 100)} more than on Dec 1`}
         >
           <Chart chart={channels} legend="inline" />
         </ChartCard>
@@ -174,12 +158,9 @@ export function Example() {
         use="One value to follow, with the others in grey for scale"
       >
         <ChartCard
-          icon={<ChartIcon name="target" />}
           title="Retention by plan"
-          context="2026"
           value={percent(team[11])}
           unit="of teams stay"
-          note={`${Math.round(team[11] - free[11])} points more than on the free plan`}
         >
           <Chart chart={plans} legend="inline" />
         </ChartCard>
@@ -188,12 +169,7 @@ export function Example() {
         name="Places"
         use="Who leads and who overtook whom, when the size of the gap is not the point"
       >
-        <ChartCard
-          icon={<ChartIcon name="book" />}
-          title="Most read articles"
-          context="5 months"
-          note="Billing took the lead in November"
-        >
+        <ChartCard title="Most read articles">
           <Chart chart={pages} />
         </ChartCard>
       </ChartCase>

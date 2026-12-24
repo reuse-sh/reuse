@@ -11,13 +11,13 @@ These are the rules the code keeps. An adaptation on any framework keeps them to
 - **Give each chart one job.** Every chart answers one question, such as where a value is heading or what a total is made of. The guide names the question first and the chart second, and says when to pick another.
 - **Draw one family.** One line, one bar, one dotted grid and one palette run through every chart, so any two can sit side by side. Color marks what the reader should tell apart, and grey carries the rest.
 - **Draw at the real size.** A chart is measured and drawn in CSS pixels, so strokes and text never stretch. Labels are thinned until they fit, and long names end in an ellipsis.
-- **Read the nearest point.** The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back, and pointing at a legend row lights its part of the chart.
+- **Read the nearest point.** The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back. The tooltip keeps up with the pointer, holds one width and changes sides only when it runs out of room.
 - **Read the same by key and touch.** Each chart is one tab stop. Arrows move by a point, Page Up and Page Down by a tenth, Home and End to the ends, and Escape stops reading. A tap reads a point, and a vertical swipe scrolls the page.
 - **Say what it shows.** A screen reader hears the chart's label, then the name and values of each point as it moves. A chart with no points to read, such as a score, says its value.
-- **Never invent a value.** A missing value is a gap, never a zero. A part too small to see still gets a mark, and a goal looks met only when it is met.
+- **Never invent a value.** A missing value is a gap, never a zero. A part too small to see is drawn as a dot, and a goal looks met only when it is met.
 - **Keep the place without data.** An empty chart keeps its height and axis and says there is no data. A loading chart keeps its last drawing, dimmed.
 - **Travel to new values.** New data moves the marks from where they are in 320 ms, also from the middle of an earlier move. With reduced motion it swaps at once.
-- **Read a page together.** Charts that share a group show the same point at once, with one tooltip on the chart being read.
+- **Read a page together.** Charts that share a group show the same point at once, and one tooltip lists the values of all of them.
 - **Follow the page.** Fonts come from the page. Colors are CSS variables with a light and a dark set, and system colors take over in high contrast.
 - **Restore the markup.** Destroy ends the reading, removes the drawing and listeners, and gives the element back the content and attributes it had.
 
@@ -47,7 +47,7 @@ Import the package stylesheet once in your main CSS. The components layer lets T
 
 #### Usage
 
-Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: one number, its change and one sentence.
+Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: a title, one number and its change.
 
 ```tsx
 "use client";
@@ -64,7 +64,7 @@ const sales = lineChart({
 
 export function SalesCard() {
   return (
-    <ChartCard layout="side" color="amber" title="Sales" context="This week" value="$3,390" delta={{ value: "12%", trend: "up" }} note="Sunday was the best day">
+    <ChartCard layout="side" color="amber" title="Sales" value="$3,390" delta={{ value: "12%", trend: "up" }}>
       <Chart chart={sales} />
     </ChartCard>
   );
@@ -79,13 +79,12 @@ label is what a screen reader hears before the values, so name the measure. Leav
 
 #### Usage
 
-Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: one number, its change and one sentence.
+Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: a title, one number and its change.
 
 ```html
 <div class="re-chart-card" style="--re-chart-accent: var(--re-chart-amber)">
   <div class="re-chart-card-head">
     <p class="re-chart-card-title">Sales</p>
-    <p class="re-chart-card-context">This week</p>
   </div>
   <div class="re-chart-card-body" data-layout="side">
     <div class="re-chart-card-text">
@@ -93,7 +92,6 @@ Describe the chart with a function such as lineChart, then draw it. The card aro
         <span class="re-chart-card-value">$3,390</span>
         <span class="re-chart-delta" data-trend="up" data-tone="good"><span class="re-chart-hidden">Up</span> 12%</span>
       </div>
-      <p class="re-chart-card-note">Sunday was the best day</p>
     </div>
     <div class="re-chart-card-plot"><div id="sales"></div></div>
   </div>

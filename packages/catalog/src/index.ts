@@ -1391,7 +1391,7 @@ export const libraries: Library[] = [
       ],
       [
         "Read the nearest point",
-        "The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back, and pointing at a legend row lights its part of the chart.",
+        "The pointer never has to hit a mark. The nearest point is named on the axis and in the tooltip while the rest steps back. The tooltip keeps up with the pointer, holds one width and changes sides only when it runs out of room.",
         "tests/browser/charts.spec.ts",
       ],
       [
@@ -1406,7 +1406,7 @@ export const libraries: Library[] = [
       ],
       [
         "Never invent a value",
-        "A missing value is a gap, never a zero. A part too small to see still gets a mark, and a goal looks met only when it is met.",
+        "A missing value is a gap, never a zero. A part too small to see is drawn as a dot, and a goal looks met only when it is met.",
         "packages/charts/src/charts.test.ts",
       ],
       [
@@ -1421,7 +1421,7 @@ export const libraries: Library[] = [
       ],
       [
         "Read a page together",
-        "Charts that share a group show the same point at once, with one tooltip on the chart being read.",
+        "Charts that share a group show the same point at once, and one tooltip lists the values of all of them.",
         "packages/charts/src/chart.test.ts",
       ],
       [
@@ -1444,8 +1444,8 @@ export const libraries: Library[] = [
         "Draw new data in place, read a point from code, light one series or part by name, or remove the chart. Null ends a reading or a focus.",
       ],
       [
-        "lineChart({ label, labels, values | series, fill?, step?, fit?, now?, range?, band?, goal?, events?, peak? })",
-        "A value over time. now turns what follows into a forecast, range draws its likely spread, and goal with split colors the line above and below it. fit starts the axis at the data instead of zero.",
+        "lineChart({ label, labels, values | series, fill?, step?, fit?, now?, range?, band?, goal?, events?, peak?, previous? })",
+        "A value over time. now turns what follows into a forecast, range draws its likely spread, and goal with split colors the line above and below it. fit starts the axis at the data instead of zero, and previous draws the period before.",
       ],
       [
         "barChart({ label, labels, values | series, form?, highlight?, goal?, track?, unit? })",
@@ -1484,8 +1484,8 @@ export const libraries: Library[] = [
         "Two values per item, every value in a group, and a profile over five to eight measures.",
       ],
       [
-        "sparkline({ label, values, labels?, form? })",
-        "A trend the size of a word, as a line, bars or cells.",
+        "sparkline({ label, values, labels?, form?, edge? })",
+        "A trend the size of a word, as a line, bars or cells. edge runs the line to both sides, for the bottom of a card.",
       ],
       [
         "height, format, axis, color, empty, loading, words",
@@ -1501,7 +1501,7 @@ export const libraries: Library[] = [
       ],
       [
         "ChartCard, ChartGroup, ChartLegend",
-        "The React card with a title, one number, its change and one sentence, several cards on one surface, and rows of names and values. Each is plain markup with re-chart classes on other stacks.",
+        "The React card with a title, one number and its change, laid out as stack, side or edge, several cards on one surface, and rows of names and values. Each is plain markup with re-chart classes on other stacks.",
       ],
       [
         "--re-chart-*",
@@ -1511,7 +1511,7 @@ export const libraries: Library[] = [
     notes: [
       "Start from the question the reader has, then pick the chart from the Choosing a chart guide.",
       "Create the chart data outside the render function or in useMemo, so a parent that renders often does not redraw it.",
-      "Put the answer in the card's number and one sentence. The chart is the evidence for it.",
+      "Put the answer in the card's number and keep the card to a title, that number and the chart. Add a note only when it says what neither shows.",
       "Give a series a color by what it means and keep it across charts. Use quiet for context and for what is left over.",
       "Set --re-chart-surface to the color behind the chart when it is not on a ChartCard, because pale tints are mixed with it.",
       "Pass null for a missing value and 0 only for a real zero.",
@@ -1559,6 +1559,12 @@ export const libraries: Library[] = [
             title: "Usage dashboard",
             lead: "Linked trends on top, spending below by day or as a running total against a limit. Reading one trend reads them all.",
             build: "a usage page with linked trends and spending by workload",
+          },
+          {
+            path: "examples/dashboard",
+            title: "Dashboard with filters",
+            lead: "A period, a comparison and two filters drive every number on the page. Pick a measure to draw it, or a row to filter by it.",
+            build: "a dashboard with a period, a comparison and filters",
           },
           {
             path: "examples/table",

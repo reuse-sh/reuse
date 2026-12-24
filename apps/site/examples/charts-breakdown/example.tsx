@@ -2,7 +2,6 @@
 import { donutChart, flowChart, shareChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import { amount } from "@/lib/chart-data";
 
 const outcomes = flowChart({
@@ -45,12 +44,9 @@ export function Example() {
         use="One amount and the places it goes"
       >
         <ChartCard
-          icon={<ChartIcon name="chat" />}
           title="How conversations end"
-          context="December"
           value="59%"
           unit="solved by AI"
-          note="The team solved half as many"
         >
           <Chart chart={outcomes} />
         </ChartCard>
@@ -59,24 +55,12 @@ export function Example() {
         name="Share line"
         use="Shares in one line, with exact values in the list"
       >
-        <ChartCard
-          icon={<ChartIcon name="pulse" />}
-          title="Traffic sources"
-          context="December"
-          value={amount(9600)}
-          unit="visits"
-          note="More than half come from search"
-        >
+        <ChartCard title="Traffic sources" value={amount(9600)} unit="visits">
           <Chart chart={sources} legend="rows" />
         </ChartCard>
       </ChartCase>
       <ChartCase name="Ring" use="A total made of two to five parts">
-        <ChartCard
-          icon={<ChartIcon name="target" />}
-          title="Licenses by plan"
-          context="Active"
-          note="Every second license is Personal"
-        >
+        <ChartCard title="Licenses by plan">
           <Chart chart={plans} legend="inline" />
         </ChartCard>
       </ChartCase>

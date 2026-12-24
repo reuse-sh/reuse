@@ -57,4 +57,12 @@ const wholeDollars = new Intl.NumberFormat("en-US", {
 export const money = (value: number) => dollars.format(value).replace("-", "−");
 export const wholeMoney = (value: number) =>
   wholeDollars.format(value).replace("-", "−");
+const shortDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+/** Money on an axis, such as $1.5K. */
+export const shortMoney = (value: number) => shortDollars.format(value);
 export const percent = (value: number) => `${Math.round(value)}%`;

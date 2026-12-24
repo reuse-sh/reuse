@@ -1,5 +1,5 @@
 "use client";
-import { barChart, donutChart, lineChart } from "@reuse-sh/charts";
+import { barChart, donutChart, sparkline } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import type { CSSProperties } from "react";
 import {
@@ -16,10 +16,12 @@ const next = seeded(29);
 const visits = series(23, (index) =>
   Math.round(300 + index * 14 + next() * 220),
 );
-const visitors = lineChart({
+const visitors = sparkline({
   label: "Visitors",
   labels: days("2026-12-01", 23),
   values: visits,
+  edge: true,
+  height: 84,
 });
 const orders = barChart({
   label: "Orders",
@@ -62,14 +64,14 @@ export function Example() {
           style={style}
         >
           <ChartCard
+            layout="edge"
             title={name}
             value={amount(sum(visits))}
-            context="Visitors"
             delta={{ value: "9%", trend: "up" }}
           >
             <Chart chart={visitors} />
           </ChartCard>
-          <ChartCard title="Orders" context="This week">
+          <ChartCard title="Orders">
             <Chart chart={orders} />
           </ChartCard>
           <ChartCard title="Licenses">

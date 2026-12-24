@@ -8,42 +8,42 @@ import {
   sparkline,
 } from "@reuse-sh/charts";
 import { Chart, ChartCard, ChartGroup } from "@reuse-sh/charts/react";
-import { ChartIcon } from "@/components/chart-icons";
-import {
-  days,
-  seeded,
-  series,
-  sum,
-  times,
-  week,
-  wholeMoney,
-} from "@/lib/chart-data";
+import { days, seeded, series, sum, times, wholeMoney } from "@/lib/chart-data";
 
 const sales = series(31, (index) =>
   Math.round(3100 * Math.max(0, Math.sin((index / 30) * Math.PI)) ** 1.35),
 );
 const clock = times(6, 31, 30);
-const peak = Math.max(...sales);
+const _peak = Math.max(...sales);
 const salesChart = lineChart({
   label: "Sales",
   labels: clock,
   values: sales,
   now: 23,
   peak: true,
-  height: 128,
+  height: 180,
   format: wholeMoney,
 });
 
+const channel = (seed: number, busy: number, quiet: number) => {
+  const next = seeded(seed);
+  // December 10 is a Thursday, so days 2 and 3 of each seven are the weekend.
+  return series(14, (index) =>
+    Math.round(
+      ([2, 3].includes(index % 7) ? quiet : busy) * (0.8 + next() * 0.4),
+    ),
+  );
+};
 const requests = [
-  { name: "Chat", values: [84, 92, 78, 96, 88, 31, 24] },
-  { name: "Email", values: [52, 48, 55, 50, 43, 20, 18] },
-  { name: "Forum", values: [18, 14, 22, 12, 16, 9, 7] },
+  { name: "Chat", values: channel(3, 88, 30) },
+  { name: "Email", values: channel(8, 50, 20) },
+  { name: "Forum", values: channel(21, 16, 8) },
 ];
 const requestsChart = barChart({
   label: "Requests",
-  labels: week,
+  labels: days("2026-12-10", 14),
   series: requests,
-  height: 150,
+  height: 168,
 });
 
 const plans = [
@@ -92,31 +92,23 @@ export function Example() {
     <div className="re-example grid w-full min-w-0 gap-4 sm:grid-cols-2">
       <ChartCard
         className="sm:col-span-2"
-        layout="side"
-        icon={<ChartIcon name="coin" />}
         color="amber"
         title="Sales today"
-        context="Per half hour"
         value={wholeMoney(sum(sales.slice(0, 24)))}
         delta={{ value: "12%", trend: "up" }}
-        note={`Best half hour: ${clock[sales.indexOf(peak)]}, with ${wholeMoney(peak)}`}
       >
         <Chart chart={salesChart} />
       </ChartCard>
       <ChartCard
-        icon={<ChartIcon name="chat" />}
         title="Requests"
-        context="This week"
-        value={String(sum(requests.map((item) => sum(item.values))))}
-        note="Quieter on the weekend, as usual"
+        value={sum(requests.map((item) => sum(item.values))).toLocaleString(
+          "en-US",
+        )}
+        delta={{ value: "6%", trend: "down", tone: "good" }}
       >
         <Chart chart={requestsChart} legend="inline" />
       </ChartCard>
-      <ChartCard
-        icon={<ChartIcon name="bars" />}
-        title="Licenses by plan"
-        context="Active"
-      >
+      <ChartCard title="Licenses">
         <Chart chart={plansChart} legend="rows" />
       </ChartCard>
       <ChartGroup className="sm:col-span-2">
@@ -129,6 +121,7 @@ export function Example() {
         ).map(([title, values, color, change, way]) => (
           <ChartCard
             key={title}
+            layout="edge"
             title={title}
             color={color}
             value={sum(values).toLocaleString("en-US")}
@@ -140,30 +133,22 @@ export function Example() {
                 label: title,
                 labels: month,
                 values,
-                height: 36,
+                color,
+                edge: true,
               })}
             />
           </ChartCard>
         ))}
       </ChartGroup>
-      <ChartCard
-        icon={<ChartIcon name="target" />}
-        color="teal"
-        title="This quarter"
-        value="1"
-        unit="of 3 goals met"
-        note="Six more help articles close the next one"
-      >
+      <ChartCard color="teal" title="This quarter">
         <Chart chart={goalsChart} />
       </ChartCard>
       <ChartCard
-        icon={<ChartIcon name="code" />}
         color="green"
         title="Issues closed"
         value={String(sum(closed))}
-        unit="since September"
       >
-        <Chart chart={closedChart} legend="inline" />
+        <Chart chart={closedChart} />
       </ChartCard>
     </div>
   );

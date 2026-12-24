@@ -11,6 +11,7 @@ const unframed = [
   "charts-number-cards",
   "charts-detailed-cards",
   "charts-usage",
+  "charts-dashboard",
   "charts-trends",
   "charts-forecasts",
   "charts-stacks",

@@ -2,7 +2,6 @@
 import { funnelChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 
 const checkout = funnelChart({
   label: "Visitors",
@@ -34,26 +33,16 @@ export function Example() {
         name="River"
         use="Three to five steps with short names, in a wide card. It turns to stairs where a name would be cut."
       >
-        <ChartCard
-          icon={<ChartIcon name="coin" />}
-          title="Visit to payment"
-          context="December"
-          value="9.7%"
-          unit="paid"
-          note="More than half leave before they see the prices"
-        >
+        <ChartCard title="Visit to payment" value="9.7%" unit="paid">
           <Chart chart={checkout} />
         </ChartCard>
       </ChartCase>
       <ChartCase name="Stairs" use="Longer names, more steps, or a narrow card">
         <ChartCard
-          icon={<ChartIcon name="zap" />}
           color="teal"
           title="Sign-up to subscription"
-          context="December"
           value="13%"
           unit="subscribed"
-          note="Most people stop before they invite a teammate"
         >
           <Chart chart={trial} />
         </ChartCard>

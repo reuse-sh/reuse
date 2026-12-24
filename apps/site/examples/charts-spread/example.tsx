@@ -2,7 +2,6 @@
 import { radarChart, scatterChart, swarmChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import { amount, percent, seeded, series } from "@/lib/chart-data";
 
 const names =
@@ -68,11 +67,7 @@ export function Example() {
         name="Bubbles"
         use="Whether two values move together, over ten items or more"
       >
-        <ChartCard
-          icon={<ChartIcon name="book" />}
-          title="Do popular articles help?"
-          note="Every article above 3,000 views helped at least three readers in four. The size of a bubble is its votes."
-        >
+        <ChartCard title="Do popular articles help?">
           <Chart chart={articles} legend="inline" />
         </ChartCard>
       </ChartCase>
@@ -81,13 +76,10 @@ export function Example() {
         use="Every value, where an average would hide some"
       >
         <ChartCard
-          icon={<ChartIcon name="clock" />}
           color="teal"
           title="Time to reply"
-          context="Minutes"
           value={String(middle(0))}
           unit="min in chat"
-          note={`Half the emails wait over ${middle(1)}, forum posts over ${middle(2)}`}
         >
           <Chart chart={replies} />
         </ChartCard>
@@ -96,13 +88,7 @@ export function Example() {
         name="Profile"
         use="Strong and weak sides over five to eight measures"
       >
-        <ChartCard
-          icon={<ChartIcon name="target" />}
-          color="violet"
-          title="Agent and team"
-          context="Out of 100"
-          note="The agent is faster, the team follows up better"
-        >
+        <ChartCard color="violet" title="Agent and team">
           <Chart chart={profile} legend="inline" />
         </ChartCard>
       </ChartCase>

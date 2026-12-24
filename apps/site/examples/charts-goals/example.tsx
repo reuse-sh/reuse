@@ -8,7 +8,6 @@ import {
 } from "@reuse-sh/charts";
 import { Chart, ChartCard, ChartLegend } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 
 const gigabytes = (value: number) => `${value} GB`;
 const storage = shareChart({
@@ -70,36 +69,22 @@ export function Example() {
         name="Quota ticks"
         use="How much of a limit is used, and by what"
       >
-        <ChartCard
-          icon={<ChartIcon name="bars" />}
-          title="Storage"
-          value="72"
-          unit="of 100 GB"
-          note="Media takes more than half of what is used"
-        >
+        <ChartCard title="Storage" value="72" unit="of 100 GB">
           <Chart chart={storage} legend="rows" />
         </ChartCard>
       </ChartCase>
       <ChartCase name="Goals" use="Two to six goals, each with its own target">
         <ChartCard
-          icon={<ChartIcon name="target" />}
           color="teal"
           title="This quarter"
           value="1"
           unit="of 3 goals met"
-          note="Six more help articles close the next one"
         >
           <Chart chart={goals} />
         </ChartCard>
       </ChartCase>
       <ChartCase name="Dial" use="One score out of a known maximum">
-        <ChartCard
-          icon={<ChartIcon name="pulse" />}
-          color="green"
-          title="Page speed"
-          context="Phone"
-          note="Three points short of the best grade"
-        >
+        <ChartCard color="green" title="Page speed">
           <Chart chart={score} />
           <ChartLegend
             rows
@@ -115,14 +100,11 @@ export function Example() {
         use="Whether a value is good, fine or bad, when each has agreed limits"
       >
         <ChartCard
-          icon={<ChartIcon name="clock" />}
           color="orange"
           title="Reply time"
-          context="Median"
           value="42"
           unit="min"
           delta={{ value: "5 min", trend: "down", tone: "good" }}
-          note="12 minutes away from fast"
         >
           <Chart chart={answer} />
           <ChartLegend
@@ -141,12 +123,10 @@ export function Example() {
         use="Names to rank, each beside its past or its plan"
       >
         <ChartCard
-          icon={<ChartIcon name="coin" />}
           title="Licenses sold"
           context="The mark is last month"
           value="1,204"
           delta={{ value: "7%", trend: "up" }}
-          note="Agency grew by half, Business lost 49"
         >
           <Chart chart={plan} />
         </ChartCard>

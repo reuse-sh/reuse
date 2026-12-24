@@ -2,7 +2,6 @@
 import { calendarChart, type StatusState, statusChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
 import { ChartCase } from "@/components/chart-case";
-import { ChartIcon } from "@/components/chart-icons";
 import { amount, days, seeded, series, sum } from "@/lib/chart-data";
 
 const noise = seeded(12);
@@ -53,12 +52,10 @@ export function Example() {
         use="Which days were busy, over months. A narrow card keeps the newest weeks."
       >
         <ChartCard
-          icon={<ChartIcon name="code" />}
           color="green"
           title="Issues closed"
           value={amount(sum(issues))}
           unit="in 2026"
-          note="Weekends stay quiet"
         >
           <Chart chart={year} legend="inline" width={640} />
         </ChartCard>
@@ -68,25 +65,20 @@ export function Example() {
         use="Whether something happened each day, when the amount does not matter"
       >
         <ChartCard
-          icon={<ChartIcon name="book" />}
           color="violet"
           title="Posts published"
           value={String(sum(posts))}
           unit="since September"
-          note={`On ${posts.filter(Boolean).length} of ${posts.length} days`}
         >
           <Chart chart={publishing} />
         </ChartCard>
       </ChartCase>
       <ChartCase name="Status" use="Whether a service held up, day by day">
         <ChartCard
-          icon={<ChartIcon name="pulse" />}
           color="green"
           title="API status"
-          context="90 days"
           value={String(states.filter((state) => state !== "down").length)}
           unit="days without an outage"
-          note={`Down once, on ${autumn[states.indexOf("down")]}`}
         >
           <Chart chart={uptime} legend="rows" />
         </ChartCard>

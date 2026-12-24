@@ -6,7 +6,6 @@ import {
   ChartGroup,
   ChartLegend,
 } from "@reuse-sh/charts/react";
-import { ChartIcon } from "@/components/chart-icons";
 import {
   amount,
   seeded,
@@ -122,21 +121,16 @@ export function Example() {
         />
       </ChartGroup>
       <ChartCard
-        icon={<ChartIcon name="pulse" />}
         color="orange"
         title="API latency"
-        context="Today"
         value={String(worst)}
         unit="ms at worst"
-        note={`Slowest at ${hours[latency.findIndex(([, high]) => high === worst)]}, during the import`}
       >
         <Chart chart={latencyChart} />
       </ChartCard>
       <ChartCard
-        icon={<ChartIcon name="coin" />}
         color="amber"
         title="Total sales"
-        context="This week"
         value={wholeMoney(sold)}
         delta={{ value: "2%", trend: "up" }}
       >
@@ -166,34 +160,26 @@ export function Example() {
         />
       </ChartCard>
       <ChartCard
-        icon={<ChartIcon name="bars" />}
         color="green"
         title="Activity"
-        context="Today"
         value={sum(events).toLocaleString("en-US")}
         unit="events"
         delta={{ value: "7%", trend: "up" }}
-        note="Online for 7h 18m, 83% answered"
       >
         <Chart chart={activityChart} />
       </ChartCard>
       <ChartCard
-        icon={<ChartIcon name="book" />}
         color="teal"
         title="Articles read"
-        context="This week"
         value={String(sum(read))}
         unit="so far"
-        note="Three days in, closer to 100 each day"
       >
         <Chart chart={readChart} />
       </ChartCard>
       <ChartCard
         className="sm:col-span-2"
-        icon={<ChartIcon name="zap" />}
         color="violet"
         title="Credits"
-        context="December"
         value={amount(used)}
         unit="used"
         note={

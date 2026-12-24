@@ -1,7 +1,6 @@
 "use client";
 import { barChart, lineChart } from "@reuse-sh/charts";
 import { Chart, ChartCard } from "@reuse-sh/charts/react";
-import { ChartIcon } from "@/components/chart-icons";
 import {
   percent,
   series,
@@ -89,10 +88,8 @@ export function Example() {
     <div className="re-example grid w-full min-w-0 gap-4">
       <ChartCard
         layout="side"
-        icon={<ChartIcon name="clock" />}
         color="teal"
         title="First response"
-        context="Today"
         value={(answered.at(-1) ?? 0).toFixed(1)}
         unit="min"
         delta={{ value: "0.3", trend: "down", tone: "good" }}
@@ -102,10 +99,8 @@ export function Example() {
       </ChartCard>
       <ChartCard
         layout="side"
-        icon={<ChartIcon name="zap" />}
         color="orange"
         title="Queue"
-        context="Today"
         value={String(queue[17])}
         unit="open tickets"
         delta={{
@@ -119,10 +114,8 @@ export function Example() {
       </ChartCard>
       <ChartCard
         layout="side"
-        icon={<ChartIcon name="target" />}
         color="violet"
         title="Solved by AI"
-        context="This week"
         value={percent(sum(solved) / solved.length)}
         delta={{ value: "6 points", trend: "up" }}
         note={`${solved.filter((value) => value >= 80).length} of 7 days on target`}
@@ -131,10 +124,8 @@ export function Example() {
       </ChartCard>
       <ChartCard
         layout="side"
-        icon={<ChartIcon name="chat" />}
         color="pink"
         title="Support replies"
-        context="This week"
         value={String(sum(replies))}
         note={`${Math.round(sum(replies) / 7)} a day on average`}
       >
@@ -142,10 +133,8 @@ export function Example() {
       </ChartCard>
       <ChartCard
         layout="side"
-        icon={<ChartIcon name="code" />}
         color="blue"
         title="Code review"
-        context="This week"
         value={String(credits[6])}
         unit="credits"
         note="82 more than last week"

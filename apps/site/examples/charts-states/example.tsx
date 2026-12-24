@@ -36,7 +36,7 @@ export function Example() {
         name="Loading"
         use="The last drawing stays, dimmed, until new data arrives"
       >
-        <ChartCard title="Sales" context="14 days">
+        <ChartCard title="Sales">
           <Chart chart={sales} />
           <div className="mt-4">
             <Button
@@ -52,7 +52,7 @@ export function Example() {
         </ChartCard>
       </ChartCase>
       <ChartCase name="Gaps" use="A missing day is a gap, never a zero">
-        <ChartCard title="Visitors" context="14 days">
+        <ChartCard title="Visitors">
           <Chart
             chart={lineChart({
               label: "Visitors",
@@ -79,7 +79,7 @@ export function Example() {
         </ChartCard>
       </ChartCase>
       <ChartCase name="No data" use="The axis stays, so the page does not jump">
-        <ChartCard title="Orders" context="14 days">
+        <ChartCard title="Orders">
           <Chart
             chart={barChart({
               label: "Orders",
@@ -91,7 +91,7 @@ export function Example() {
         </ChartCard>
       </ChartCase>
       <ChartCase name="First day" use="One point is drawn as a point">
-        <ChartCard title="Visitors" context="14 days">
+        <ChartCard title="Visitors">
           <Chart
             chart={lineChart({
               label: "Visitors",
@@ -114,7 +114,7 @@ export function Example() {
         </ChartCard>
       </ChartCase>
       <ChartCase name="Below zero" use="The axis covers both sides of zero">
-        <ChartCard title="Balance" context="14 days">
+        <ChartCard title="Balance">
           <Chart
             chart={barChart({
               label: "Balance",

@@ -161,6 +161,8 @@ export const searchDescriptions: Record<string, string> = {
     "Dashboard cards that carry more than a number: a range with its extremes, a line with its sources and a sentence with its breakdown.",
   "/charts/examples/usage":
     "A usage page with linked trends on top and spending by workload below, by day or as a running total against the included limit.",
+  "/charts/examples/dashboard":
+    "A sales dashboard with a period, a comparison with the one before, measures to switch and rows that filter every number. React and HTML.",
   "/charts/examples/table":
     "Trends the size of a word for table rows: a line for direction, bars for amounts and cells for how busy each day was. React and HTML.",
   "/charts/examples/trends":

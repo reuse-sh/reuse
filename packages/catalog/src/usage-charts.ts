@@ -106,7 +106,7 @@ function recipe(
 
 const start = recipe("getting-started", {
   usage:
-    "Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: one number, its change and one sentence.",
+    "Describe the chart with a function such as lineChart, then draw it. The card around it carries the answer: a title, one number and its change.",
   react: `"use client";
 
 import { lineChart } from "@reuse-sh/charts";
@@ -121,7 +121,7 @@ const sales = lineChart({
 
 export function SalesCard() {
   return (
-    <ChartCard layout="side" color="amber" title="Sales" context="This week" value="$3,390" delta={{ value: "12%", trend: "up" }} note="Sunday was the best day">
+    <ChartCard layout="side" color="amber" title="Sales" value="$3,390" delta={{ value: "12%", trend: "up" }}>
       <Chart chart={sales} />
     </ChartCard>
   );
@@ -129,7 +129,6 @@ export function SalesCard() {
   markup: `<div class="re-chart-card" style="--re-chart-accent: var(--re-chart-amber)">
   <div class="re-chart-card-head">
     <p class="re-chart-card-title">Sales</p>
-    <p class="re-chart-card-context">This week</p>
   </div>
   <div class="re-chart-card-body" data-layout="side">
     <div class="re-chart-card-text">
@@ -137,7 +136,6 @@ export function SalesCard() {
         <span class="re-chart-card-value">$3,390</span>
         <span class="re-chart-delta" data-trend="up" data-tone="good"><span class="re-chart-hidden">Up</span> 12%</span>
       </div>
-      <p class="re-chart-card-note">Sunday was the best day</p>
     </div>
     <div class="re-chart-card-plot"><div id="sales"></div></div>
   </div>
@@ -265,10 +263,10 @@ const solved = barChart({
 export function SupportCards() {
   return (
     <div className="grid gap-4">
-      <ChartCard layout="side" color="teal" title="First response" context="Today" value="2.3" unit="min" delta={{ value: "0.3", trend: "down", tone: "good" }} note="Within the target since 11:00">
+      <ChartCard layout="side" color="teal" title="First response" value="2.3" unit="min" delta={{ value: "0.3", trend: "down", tone: "good" }} note="Within the target since 11:00">
         <Chart chart={response} />
       </ChartCard>
-      <ChartCard layout="side" color="violet" title="Solved by AI" context="This week" value="80%" note="3 of 5 days on target">
+      <ChartCard layout="side" color="violet" title="Solved by AI" value="80%" note="3 of 5 days on target">
         <Chart chart={solved} />
       </ChartCard>
     </div>
@@ -277,7 +275,6 @@ export function SupportCards() {
     markup: `<div class="re-chart-card" style="--re-chart-accent: var(--re-chart-violet)">
   <div class="re-chart-card-head">
     <p class="re-chart-card-title">Solved by AI</p>
-    <p class="re-chart-card-context">This week</p>
   </div>
   <div class="re-chart-card-body" data-layout="side">
     <div class="re-chart-card-text">
@@ -324,7 +321,7 @@ export function Overview() {
         <ChartCard title="Revenue" value="$48.3k" delta={{ value: "12.5%", trend: "up" }} />
         <ChartCard title="Refunds" value="0.8%" delta={{ value: "0.2%", trend: "down", tone: "good" }} />
       </ChartGroup>
-      <ChartCard title="API latency" context="Today" value="156" unit="ms at worst">
+      <ChartCard title="API latency" value="156" unit="ms at worst">
         <Chart chart={latency} />
         <ChartLegend rows items={[{ name: "Reads", value: "74 ms", note: "−4%", tone: "good" }, { name: "Writes", value: "118 ms", note: "+9%", tone: "bad" }]} />
       </ChartCard>
@@ -383,7 +380,7 @@ export function Spending() {
     [total],
   );
   return (
-    <ChartCard title="Spending" context="December" value="$28.70" note="The included $40 runs out around Dec 6">
+    <ChartCard title="Spending" value="$28.70" note="The included $40 runs out around Dec 6">
       <Chart chart={chart} legend="rows" />
       <button type="button" aria-pressed={total} onClick={() => setTotal(!total)}>Running total</button>
     </ChartCard>
@@ -429,7 +426,71 @@ view.onclick = () => {
 };`,
     cleanup: "view.onclick = null;\nspending.destroy();",
     integration:
-      "Days that have not come yet are null, so the bars stop at today. Give the small trends at the top one group name, and reading one shows the same day in all of them. Work out the forecast in your own code: the chart only draws it.",
+      "Days that have not come yet are null, so the bars stop at today. Give the small trends at the top one group name, and one tooltip lists that day in all of them. sparkline with edge and layout edge lay a trend on the bottom of its card. Work out the forecast in your own code: the chart only draws it.",
+  }),
+  "charts/examples/dashboard": recipe("dashboard", {
+    usage:
+      "Keep the filters in your own state and build the chart from them. previous draws the period before as a dashed line on the same axis.",
+    react: `"use client";
+
+import { lineChart } from "@reuse-sh/charts";
+import { Chart, ChartCard } from "@reuse-sh/charts/react";
+import { useMemo, useState } from "react";
+
+const labels = ["Dec 17", "Dec 18", "Dec 19", "Dec 20", "Dec 21", "Dec 22", "Dec 23"];
+const sales = {
+  All: { now: [820, 910, 640, 600, 980, 1040, 1120], before: [760, 800, 610, 590, 850, 900, 940] },
+  Gallery: { now: [510, 560, 380, 350, 620, 640, 700], before: [440, 470, 350, 340, 500, 520, 560] },
+};
+
+export function Dashboard() {
+  const [product, setProduct] = useState<keyof typeof sales>("All");
+  const [compares, setCompares] = useState(true);
+  const { now, before } = sales[product];
+  const chart = useMemo(
+    () => lineChart({
+      label: "Revenue",
+      labels,
+      values: now,
+      previous: compares ? { values: before, label: "Week before" } : undefined,
+      format: (value) => \`$\${value}\`,
+      height: 240,
+    }),
+    [now, before, compares],
+  );
+  return (
+    <ChartCard title="Revenue" value={\`$\${now.reduce((sum, value) => sum + value, 0)}\`}>
+      <Chart chart={chart} />
+      <select aria-label="Product" value={product} onChange={(event) => setProduct(event.target.value as keyof typeof sales)}>
+        {Object.keys(sales).map((name) => <option key={name}>{name}</option>)}
+      </select>
+      <button type="button" aria-pressed={compares} onClick={() => setCompares(!compares)}>Compare</button>
+    </ChartCard>
+  );
+}`,
+    markup: `<div class="re-chart-card">
+  <div id="revenue"></div>
+  <button id="compare" type="button" aria-pressed="true">Compare</button>
+</div>`,
+    script: `import { createChart, lineChart } from "@reuse-sh/charts";
+
+const chart = (compares) => lineChart({
+  label: "Revenue",
+  labels: ["Dec 17", "Dec 18", "Dec 19", "Dec 20", "Dec 21", "Dec 22", "Dec 23"],
+  values: [820, 910, 640, 600, 980, 1040, 1120],
+  previous: compares ? { values: [760, 800, 610, 590, 850, 900, 940], label: "Week before" } : undefined,
+  height: 240,
+});
+const revenue = createChart(document.querySelector("#revenue"), chart(true));
+const compare = document.querySelector("#compare");
+compare.onclick = () => {
+  const compares = compare.getAttribute("aria-pressed") !== "true";
+  compare.setAttribute("aria-pressed", String(compares));
+  revenue.update(chart(compares));
+};`,
+    cleanup: "compare.onclick = null;\nrevenue.destroy();",
+    integration:
+      "Memoize the chart on the filters, so typing elsewhere on the page does not draw it again. When data comes from a server, hand over the last chart with loading: true until the new numbers arrive. Give both periods the same number of days, or the comparison is not fair.",
   }),
   "charts/examples/table": recipe("table", {
     usage:
