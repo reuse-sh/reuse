@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { framesUntilIdle, mount, swipe } from "./harness";
+import { framesUntilIdle, mount, swipe, traceStyleRecalcs } from "./harness";
 
 type Strip = {
   next(): void;
@@ -737,6 +737,106 @@ test.describe("carousel drag listeners", () => {
       }),
     );
     expect(added).toEqual([]);
+  });
+});
+
+test.describe("carousel under a held mouse", { tag: "@desktop" }, () => {
+  const words = (count: number) =>
+    `<div id="strip" style="width:600px;--re-carousel-gap:20px;font:20px monospace">${Array.from(
+      { length: count },
+      (_, index) =>
+        `<div data-carousel-slide style="flex:0 0 280px;height:200px${index === 1 ? ";cursor:zoom-in" : ""}">word${index} and more words</div>`,
+    ).join("")}</div>`;
+  const cursorAt = (page: Page, x: number, y: number) =>
+    page.evaluate(
+      ([left, top]) =>
+        getComputedStyle(document.elementFromPoint(left, top) as Element)
+          .cursor,
+      [x, y] as const,
+    );
+
+  test("a press and a release restyle a few elements, not every slide", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Styles are traced in Chromium.");
+    await setup(page, words(300));
+    await page.mouse.move(100, 100);
+    await page.waitForTimeout(100);
+    const tracing = await traceStyleRecalcs(page);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    expect(await cursorAt(page, 100, 100)).toBe("grabbing");
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const recalcs = await tracing.stop();
+    expect(recalcs.length).toBeGreaterThan(1);
+    expect(Math.max(...recalcs)).toBeLessThan(30);
+  });
+
+  // Chromium and Firefox show the cursor of the element that holds the pointer, WebKit the one
+  // of the element under the mouse.
+  for (const [place, x, idle, pressed] of [
+    ["a slide", 100, "grab", "grabbing"],
+    ["a gap", 290, "grab", "grabbing"],
+    ["a slide with its own cursor", 400, "zoom-in", "zoom-in"],
+  ] as const)
+    test(`the cursor over ${place} is ${pressed} on a press and grabbing in a drag`, async ({
+      page,
+    }) => {
+      await setup(page, words(8));
+      await page.evaluate(() =>
+        window.addEventListener("gotpointercapture", (event) => {
+          Object.assign(window, { holder: event.target });
+        }),
+      );
+      const held = () =>
+        page.evaluate(
+          () =>
+            getComputedStyle((window as unknown as { holder: Element }).holder)
+              .cursor,
+        );
+      await page.mouse.move(x, 100);
+      expect(await cursorAt(page, x, 100)).toBe(idle);
+      await page.mouse.down();
+      expect(await cursorAt(page, x, 100)).toBe(pressed);
+      await page.mouse.move(x - 8, 100);
+      await page.mouse.move(x - 12, 100);
+      expect(await held()).toBe("grabbing");
+      expect(await cursorAt(page, x - 12, 100)).toBe("grabbing");
+      await page.mouse.up();
+      expect(await held()).not.toBe("grabbing");
+    });
+
+  test("a drag ends when its slide leaves the page", async ({ page }) => {
+    await setup(page, words(8));
+    await page.mouse.move(100, 100);
+    await page.mouse.down();
+    await page.mouse.move(60, 100, { steps: 4 });
+    const strip = page.locator("#strip");
+    await expect(strip).toHaveAttribute("data-re-dragging");
+    await page.evaluate(() =>
+      document.querySelector("[data-carousel-slide]")?.remove(),
+    );
+    await page.mouse.move(50, 100);
+    await expect(strip).not.toHaveAttribute("data-re-dragging");
+    await page.mouse.up();
+  });
+
+  test("a drag past the first slide selects no text, and a double click still selects a word", async ({
+    page,
+  }) => {
+    await setup(page, words(8));
+    const selected = () => page.evaluate(() => String(getSelection()));
+    await page.mouse.move(60, 20);
+    await page.mouse.down();
+    await page.mouse.move(70, 20);
+    await page.mouse.move(420, 24, { steps: 12 });
+    expect(await selected()).toBe("");
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    await page.mouse.dblclick(30, 20);
+    expect((await selected()).trim()).toBe("word0");
   });
 });
 

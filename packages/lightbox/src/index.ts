@@ -995,6 +995,19 @@ function distance(points: Point[]) {
   return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
 }
 
+function within(
+  box: Pick<DOMRect, "left" | "top" | "right" | "bottom"> | undefined,
+  { x, y }: Point,
+) {
+  return (
+    box !== undefined &&
+    x >= box.left &&
+    x <= box.right &&
+    y >= box.top &&
+    y <= box.bottom
+  );
+}
+
 function midpoint(points: Point[]): Point {
   return {
     x: (points[0].x + points[1].x) / 2,
@@ -1509,10 +1522,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
   }
 
-  function view(s: Session): Size {
-    return s.box;
-  }
-
   function area(s: Session, scale: number): Area {
     return scale > 1 ? s.area : room(state.index, s);
   }
@@ -1536,7 +1545,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   function filling(aspect: number, s: Session): Size {
-    const { width, height } = view(s);
+    const { width, height } = s.box;
     return {
       width: Math.max(width, height * aspect),
       height: Math.max(height, width / aspect),
@@ -1577,7 +1586,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     for (const image of [s.loaded.get(index)?.image, tileImage(index)])
       if (image?.naturalWidth && image.naturalHeight)
         return filling(image.naturalWidth / image.naturalHeight, s);
-    return view(s);
+    return s.box;
   }
 
   function framed(index: number, s: Session) {
@@ -1588,7 +1597,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   function room(index: number, s: Session): Area {
-    return framed(index, s) ? s.window : view(s);
+    return framed(index, s) ? s.window : s.box;
   }
 
   function spacing(index: number, s: Session) {
@@ -3165,25 +3174,30 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.roving = index;
   }
 
-  function inRoom(s: Session, x: number, y: number) {
+  // The room the thumbnails, the panel and the theme keep beside the photo.
+  function inRoom(s: Session, point: Point) {
     const rect = s.viewport.getBoundingClientRect();
     return (
-      x < rect.left + s.room.left ||
-      x > rect.right - s.room.right ||
-      y > rect.bottom - s.room.bottom
+      overThumbnails(s, point) ||
+      point.x < rect.left + s.room.left ||
+      point.x > rect.right - s.room.right ||
+      point.y > rect.bottom - s.room.bottom
     );
   }
 
-  function overThumbnails(s: Session, x: number, y: number) {
+  function overThumbnails(s: Session, point: Point) {
     const first = s.thumbs[0]?.getBoundingClientRect();
     const last = s.thumbs.at(-1)?.getBoundingClientRect();
     const strip = s.thumbStrip?.getBoundingClientRect();
     if (!first || !last || !strip?.width) return false;
-    return (
-      x >= Math.max(strip.left, Math.min(first.left, last.left)) &&
-      x <= Math.min(strip.right, Math.max(first.right, last.right)) &&
-      y >= Math.max(strip.top, Math.min(first.top, last.top)) &&
-      y <= Math.min(strip.bottom, Math.max(first.bottom, last.bottom))
+    return within(
+      {
+        left: Math.max(strip.left, Math.min(first.left, last.left)),
+        right: Math.min(strip.right, Math.max(first.right, last.right)),
+        top: Math.max(strip.top, Math.min(first.top, last.top)),
+        bottom: Math.min(strip.bottom, Math.max(first.bottom, last.bottom)),
+      },
+      point,
     );
   }
 
@@ -3767,7 +3781,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       void close();
       if (state.isClosing || session !== s) return;
     }
-    const viewport = view(s);
+    const viewport = s.box;
     const reduced = prefersReducedMotion(s);
     let target: Zoom;
     if (scale < min)
@@ -3844,10 +3858,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const image = s.loaded.get(state.index)?.image;
     const source = image?.currentSrc || image?.src;
     const size = photoSize(state.index, s);
+    const paint = (picture: CanvasImageSource, width: number, height: number) =>
+      new Promise<Blob>((resolve, reject) => {
+        const canvas = doc.createElement("canvas");
+        canvas.width = Math.round(width);
+        canvas.height = Math.round(height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No canvas");
+        context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
+          "image/png",
+        );
+      });
     const draw = async (file: Blob) => {
-      const canvas = doc.createElement("canvas");
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No canvas");
       if (file.type.split(";")[0].trim() === "image/svg+xml") {
         const url = win.URL.createObjectURL(file);
         try {
@@ -3857,40 +3881,23 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             svg.onerror = reject;
             svg.src = url;
           });
-          canvas.width = Math.round(size.width);
-          canvas.height = Math.round(size.height);
-          context.drawImage(svg, 0, 0, canvas.width, canvas.height);
+          return await paint(svg, size.width, size.height);
         } finally {
           win.URL.revokeObjectURL(url);
         }
-      } else {
-        const bitmap = await win.createImageBitmap(file);
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        context.drawImage(bitmap, 0, 0);
-        bitmap.close();
       }
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
-      );
+      const bitmap = await win.createImageBitmap(file);
+      const png = await paint(bitmap, bitmap.width, bitmap.height);
+      bitmap.close();
+      return png;
     };
     const shown = () => {
       if (!image?.complete || !image.naturalWidth) throw new Error("No image");
-      const canvas = doc.createElement("canvas");
       const svg = formatOf(source ?? "", doc.baseURI) === "svg";
-      canvas.width = Math.round(svg ? size.width : image.naturalWidth);
-      canvas.height = Math.round(svg ? size.height : image.naturalHeight);
-      canvas
-        .getContext("2d")
-        ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (result) => (result ? resolve(result) : reject(new Error("No blob"))),
-          "image/png",
-        ),
+      return paint(
+        image,
+        svg ? size.width : image.naturalWidth,
+        svg ? size.height : image.naturalHeight,
       );
     };
     // Only a tainted canvas fetches the file, since a page's connect-src may refuse data: and blob:.
@@ -4060,7 +4067,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               s.viewport.setPointerCapture?.(event.pointerId);
             }
             if (gesture.axis === "y") {
-              gesture.half = view(s).height / 2;
+              gesture.half = s.box.height / 2;
               gesture.reducedMotion = prefersReducedMotion(s);
               setPhase(s, "dragging");
             }
@@ -4153,24 +4160,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         const now = Date.now();
         s.suppressClickUntil = now + 400;
         const current = pointerSample(event);
-        const box = photoRect(s);
-        const onPhoto =
-          box !== undefined &&
-          current.x >= box.left &&
-          current.x <= box.right &&
-          current.y >= box.top &&
-          current.y <= box.bottom;
+        const onPhoto = within(photoRect(s), current);
         const previous = s.lastTap;
         const pending = s.tapTimer !== undefined;
         clearTimeout(s.tapTimer);
         s.tapTimer = undefined;
         s.lastTap = undefined;
-        if (
-          !onPhoto &&
-          (overThumbnails(s, current.x, current.y) ||
-            inRoom(s, current.x, current.y))
-        )
-          return;
+        if (!onPhoto && inRoom(s, current)) return;
         const doubleTap =
           settings.imageClick !== "close" &&
           settings.doubleTapZoom !== false &&
@@ -4265,25 +4261,17 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         )
           return;
         // A pan captures the pointer, which retargets its click to the viewport.
-        const box = photoRect(s);
-        const onPhoto =
-          target.closest(".re-lightbox-frame") !== null ||
-          (box !== undefined &&
-            event.clientX >= box.left &&
-            event.clientX <= box.right &&
-            event.clientY >= box.top &&
-            event.clientY <= box.bottom);
-        if (!onPhoto) {
-          if (
-            !overThumbnails(s, event.clientX, event.clientY) &&
-            !inRoom(s, event.clientX, event.clientY)
-          )
-            void close();
+        const point = { x: event.clientX, y: event.clientY };
+        if (
+          !target.closest(".re-lightbox-frame") &&
+          !within(photoRect(s), point)
+        ) {
+          if (!inRoom(s, point)) void close();
           return;
         }
         if (settings.imageClick === "close") void close();
         else if (settings.imageClick !== "none" && isSettled(s))
-          toggleZoom(focus({ x: event.clientX, y: event.clientY }));
+          toggleZoom(focus(point));
       },
       { signal },
     );
@@ -4325,7 +4313,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             event.deltaMode === 1
               ? 16
               : event.deltaMode === 2
-                ? view(s).height
+                ? s.box.height
                 : 1;
           updateState({
             zoom: bound(s, {
@@ -5307,7 +5295,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           (state.zoom.scale > 1 || (pan[0] === 0 && tall(state.index, s)))
         ) {
           event.preventDefault();
-          panBy(s, pan[0] * view(s).width, pan[1] * view(s).height);
+          panBy(s, pan[0] * s.box.width, pan[1] * s.box.height);
         } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           const rtl =

@@ -1024,12 +1024,15 @@ test("a narrow annotated screenshot drops the pointer label gutter", async ({
   const image = figure.locator("[data-annot-media] img");
   await expect(image).toBeVisible();
   await expect(figure.locator("[data-annot-drawing]")).toBeHidden();
-  const [shown, frame] = await Promise.all([
-    image.boundingBox(),
-    figure.boundingBox(),
-  ]);
-  expect(frame?.width).toBeGreaterThan(300);
-  expect(shown?.width).toBe(frame?.width);
+  // Hydration replaces the figure, which leaves a measurement in progress without a box.
+  await expect(async () => {
+    const [shown, frame] = await Promise.all([
+      image.boundingBox(),
+      figure.boundingBox(),
+    ]);
+    expect(frame?.width).toBeGreaterThan(300);
+    expect(shown?.width).toBe(frame?.width);
+  }).toPass();
 });
 
 test("only the press to grab example shrinks its slides during a mouse drag", async ({
