@@ -40,6 +40,8 @@ export interface Scene {
   row?: number;
   /** The first point there is room to draw, when older ones are left out. */
   first?: number;
+  /** The grid fills what the data leaves, so it swaps at once when the number of marks changes. */
+  fills?: boolean;
 }
 
 /** One moment of a chart that moves with the clock. The next one is made from it. */
@@ -460,6 +462,7 @@ export function createChart(
       return;
     }
     patch(layers[2], []);
+    const swaps = scene.fills && from[1].length !== to[1].length;
     const start = view.performance.now();
     const step = (now: number) => {
       const time = Math.min(1, Math.max(0, now - start) / TRAVEL);
@@ -470,7 +473,11 @@ export function createChart(
         return;
       }
       const eased = 1 - (1 - time) ** 3;
-      paintLayers(to.map((marks, index) => between(from[index], marks, eased)));
+      paintLayers(
+        swaps
+          ? to
+          : to.map((marks, index) => between(from[index], marks, eased)),
+      );
       // The mark of the point being read travels with its line.
       if (active !== null)
         paintLive(
