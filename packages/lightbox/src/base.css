@@ -500,12 +500,18 @@
   );
   display: grid;
   flex: none;
+  align-self: flex-start;
   width: var(--re-lightbox-spinner-disc);
   height: var(--re-lightbox-spinner-disc);
+  /* Centered on the buttons' line, and no height of its own, so it leaves a slot beside it in place. */
   margin-block: calc(
-    (var(--re-lightbox-button-size, 44px) - var(--re-lightbox-spinner-disc)) /
-    2
-  );
+      (var(--re-lightbox-button-size, 44px) - var(--re-lightbox-spinner-disc)) /
+      2
+    )
+    calc(
+      (var(--re-lightbox-button-size, 44px) + var(--re-lightbox-spinner-disc)) /
+      -2
+    );
   place-items: center;
   border-radius: 50%;
   pointer-events: none;
@@ -519,16 +525,13 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* The room the spinner adds is taken back, so it never pushes the buttons off a narrow screen. */
+/* The spinner never pushes the buttons off a narrow screen: the counter's extra room is taken back,
+   and a slot beside the disc makes room for it. */
 .re-lightbox[data-spinner="counter"] .re-lightbox-toolbar-start {
   margin-inline-end: calc(-6px - var(--re-lightbox-spinner-size, 14px));
 }
 .re-lightbox[data-spinner="corner"] .re-lightbox-toolbar-start {
-  margin-inline-end: calc(
-    -12px -
-    var(--re-lightbox-spinner-size, 14px) -
-    var(--re-lightbox-gap, 10px)
-  );
+  min-width: 0;
 }
 .re-lightbox[data-spinner="corner"] .re-lightbox-loading::before,
 .re-lightbox-toolbar-start > .re-lightbox-counter::after {
@@ -544,27 +547,55 @@
   border-radius: 50%;
   vertical-align: middle;
 }
-/* At rest the ring takes no room, so the counter widens and narrows around it. */
+/* The margins start and end at a ring without width, so the counter widens and narrows around it. */
 .re-lightbox-toolbar-start > .re-lightbox-counter::after {
-  margin-inline: 0 calc(-1 * var(--re-lightbox-spinner-size, 14px));
+  --re-lightbox-spinner-near: 0px;
+  --re-lightbox-spinner-far: calc(-1 * var(--re-lightbox-spinner-size, 14px));
+  display: none;
+  margin-inline: var(--re-lightbox-spinner-near) var(--re-lightbox-spinner-far);
   opacity: 0;
 }
 .re-lightbox[data-spinner="counter"]
   .re-lightbox-toolbar-start
   > .re-lightbox-counter::after {
-  margin-inline: 8px -2px;
+  --re-lightbox-spinner-near: 8px;
+  --re-lightbox-spinner-far: -2px;
+  display: inline-block;
   opacity: 1;
 }
+/* The counter grows away from its corner, so its digits stay where they are. */
+.re-lightbox-toolbar-start:dir(rtl) > .re-lightbox-counter:dir(ltr)::after {
+  order: -1;
+  margin-inline: var(--re-lightbox-spinner-far) var(--re-lightbox-spinner-near);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .re-lightbox-toolbar-start > .re-lightbox-counter::after {
+  .re-lightbox:not([data-spinner="corner"]) .re-lightbox-toolbar-start {
     transition: margin 150ms ease;
+  }
+  .re-lightbox-toolbar-start > .re-lightbox-counter::after {
+    transition:
+      margin 150ms ease,
+      display 150ms allow-discrete;
   }
   .re-lightbox[data-spinner="counter"]
     .re-lightbox-toolbar-start
     > .re-lightbox-counter::after {
     transition:
       margin 150ms ease,
-      opacity 150ms ease;
+      opacity 150ms ease,
+      display 150ms allow-discrete;
+  }
+  @starting-style {
+    .re-lightbox[data-spinner="counter"]
+      .re-lightbox-toolbar-start
+      > .re-lightbox-counter::after {
+      --re-lightbox-spinner-near: 0px;
+      --re-lightbox-spinner-far: calc(
+        -1 *
+        var(--re-lightbox-spinner-size, 14px)
+      );
+      opacity: 0;
+    }
   }
   .re-lightbox[data-spinner="corner"] .re-lightbox-loading::before,
   .re-lightbox[data-spinner="counter"]
@@ -662,7 +693,7 @@
   --re-lightbox-chrome-opacity: 0;
 }
 /* The start of the top bar stays while the spinner shows there, so the end hides on its own. Without
-   the spinner it follows the whole bar: gone once the bar has faded, back before the bar returns. */
+   the spinner it fades with the bar, and only leaves once no phase can still be fading the bar. */
 .re-lightbox[data-spinner][data-chrome="hidden"]:not(
     [data-phase="entering"],
     [data-phase="closing"]
@@ -672,7 +703,7 @@
 }
 .re-lightbox[data-chrome="hidden"] .re-lightbox-toolbar-end {
   opacity: 0;
-  transition: opacity 0s 300ms;
+  transition: opacity 0s 1s;
 }
 .re-lightbox[data-spinner] .re-lightbox-toolbar-end {
   transition: opacity 300ms ease;

@@ -191,6 +191,7 @@
   height: var(--re-lightbox-button-size);
   padding: var(--re-lightbox-counter-padding);
   align-items: center;
+  color: var(--re-lightbox-counter-foreground, inherit);
   border-radius: var(--re-lightbox-counter-radius);
   background: var(--re-lightbox-control);
   box-shadow: var(--re-lightbox-ring);
@@ -289,6 +290,7 @@
     linear-gradient(var(--re-lightbox-control) 0 0),
     var(--re-lightbox-background);
   box-shadow: var(--re-lightbox-ring);
+  color: var(--re-lightbox-counter-foreground, inherit);
 }
 .re-lightbox-error {
   padding: var(--re-lightbox-error-padding);

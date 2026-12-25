@@ -210,6 +210,27 @@ test("shows the spinner only after 300ms of loading, and never for a cached file
   expect(await page.evaluate(() => (window as Window).marks.spinner)).toBe(0);
 });
 
+// marks.rise becomes the most the buttons at the end of the bar regain on any frame from here on.
+const recordButtons = (page: Page) =>
+  page.evaluate(() => {
+    const marks = (window as Window).marks;
+    marks.rise = 0;
+    const [bar, end] = ["toolbar", "toolbar-end"].map((name) =>
+      getComputedStyle(
+        document.querySelector(`.re-lightbox-${name}`) as Element,
+      ),
+    );
+    const read = () => Number(bar.opacity) * Number(end.opacity);
+    let last = read();
+    const sample = () => {
+      const now = read();
+      marks.rise = Math.max(marks.rise, now - last);
+      last = now;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+
 const slowItems = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
     src: `/img/slow${index}-1200x800.jpg`,
@@ -243,17 +264,17 @@ test("the counter widens around the spinner, which stays while the other control
       );
       return {
         counter: Math.round(find("counter").getBoundingClientRect().width),
-        ring: [ring.width, ring.opacity, ring.animationName],
+        ring: [ring.display, ring.width, ring.opacity, ring.animationName],
         bar: getComputedStyle(find("toolbar")).opacity,
         end: getComputedStyle(find("toolbar-end")).opacity,
       };
     });
   const rest = await read();
-  expect(rest.ring).toEqual(["14px", "0", "none"]);
+  expect(rest.ring).toEqual(["none", "14px", "0", "none"]);
   await expect(dialog).toHaveAttribute("data-spinner", "counter");
   await expect.poll(read).toEqual({
     counter: rest.counter + 20,
-    ring: ["14px", "1", "re-lightbox-spin"],
+    ring: ["block", "14px", "1", "re-lightbox-spin"],
     bar: "1",
     end: "1",
   });
@@ -267,32 +288,39 @@ test("the counter widens around the spinner, which stays while the other control
   await expect.poll(read).toMatchObject({ bar: "1", end: "0" });
 
   // The bar fades out with the spinner, and the hidden buttons in it must not flash meanwhile.
-  await page.evaluate(() => {
-    const marks = (window as Window).marks;
-    marks.flash = 0;
-    const [bar, end] = ["toolbar", "toolbar-end"].map((name) =>
-      getComputedStyle(
-        document.querySelector(`.re-lightbox-${name}`) as Element,
-      ),
-    );
-    const sample = () => {
-      marks.flash = Math.max(
-        marks.flash,
-        Number(bar.opacity) * Number(end.opacity),
-      );
-      requestAnimationFrame(sample);
-    };
-    sample();
-  });
+  await recordButtons(page);
   release();
   await expect(dialog).not.toHaveAttribute("data-spinner");
   await expect.poll(read).toEqual({
     counter: rest.counter,
-    ring: ["14px", "0", "none"],
+    ring: ["none", "14px", "0", "none"],
     bar: "0",
     end: "0",
   });
-  expect(await page.evaluate(() => (window as Window).marks.flash)).toBe(0);
+  expect(await page.evaluate(() => (window as Window).marks.rise)).toBe(0);
+});
+
+test("a spinner that starts while the controls fade out does not bring the buttons back", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages(() => ({ delay: 60_000 }));
+  // The spinner comes at 300ms, about halfway through the fade.
+  await create(page, { autoHide: 150 });
+  await page.addStyleTag({
+    content: ".re-lightbox { --re-lightbox-open-duration: 0ms !important; }",
+  });
+  await open(page, slowItems(3));
+  const dialog = page.locator("dialog");
+  await expect(dialog).toHaveAttribute("data-chrome", "hidden");
+  await recordButtons(page);
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await expect(page.locator(".re-lightbox-toolbar")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".re-lightbox-toolbar-end")).toHaveCSS(
+    "opacity",
+    "0",
+  );
+  expect(await page.evaluate(() => (window as Window).marks.rise)).toBe(0);
 });
 
 test("without a counter in the corner the spinner stands there alone, after the page's own slot", async ({
@@ -342,11 +370,57 @@ test("without a counter in the corner the spinner stands there alone, after the 
   });
   await open(page, slowItems(3));
   await expect(dialog).toHaveAttribute("data-spinner", "corner");
-  const title = await page.locator(".title").boundingBox();
+  const title = page.locator(".title");
+  const right = (box: { x: number; width: number } | null) =>
+    (box?.x ?? 0) + (box?.width ?? 0);
   expect((await spinner.boundingBox())?.x).toBeCloseTo(
-    (title?.x ?? 0) + (title?.width ?? 0) + 8,
+    right(await title.boundingBox()) + 8,
     0,
   );
+  await title.evaluate((node) => {
+    node.textContent = "Wednesday, 25 September 2026, in Santa Margherita";
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(right(await spinner.boundingBox())).toBeLessThanOrEqual(
+    (await page.locator(".re-lightbox-zoom").boundingBox())?.x ?? 0,
+  );
+});
+
+test("the spinner leaves a counter that a narrower screen hides", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    "<style>@media (max-width:400px){.re-lightbox-counter{display:none}}</style>",
+    ["lightbox/base.css", "lightbox/theme.css"],
+  );
+  serveImages(() => ({ delay: 60_000 }));
+  await create(page);
+  await open(page, slowItems(3));
+  const dialog = page.locator("dialog");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(dialog).toHaveAttribute("data-spinner", "corner");
+});
+
+test("the counter's digits stay in place beside the spinner on a right-to-left page", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages(() => ({ delay: 60_000 }));
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await create(page);
+  await open(page, slowItems(3));
+  const digits = page.locator(".re-lightbox-counter-number").first();
+  const rest = await digits.boundingBox();
+  await expect(page.locator("dialog")).toHaveAttribute(
+    "data-spinner",
+    "counter",
+  );
+  await page.waitForTimeout(200);
+  expect((await digits.boundingBox())?.x).toBeCloseTo(rest?.x ?? 0, 0);
 });
 
 test("the spinner never moves the buttons on a 320px screen", async ({
@@ -358,15 +432,30 @@ test("the spinner never moves the buttons on a 320px screen", async ({
   await create(page, {
     controls: { download: true, fullscreen: true, slideshow: true },
   });
-  await open(page, slowItems(3));
-  const close = page.locator(".re-lightbox-close");
-  const rest = await close.boundingBox();
-  await expect(page.locator("dialog")).toHaveAttribute(
-    "data-spinner",
-    "counter",
+  await open(page, [
+    ...slowItems(1),
+    { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
+  ]);
+  const dialog = page.locator("dialog");
+  const travel = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const close = document.querySelector(".re-lightbox-close") as Element;
+        const seen: number[] = [];
+        const start = performance.now();
+        const sample = () => {
+          seen.push(close.getBoundingClientRect().x);
+          if (performance.now() - start < 2000) requestAnimationFrame(sample);
+          else resolve(Math.max(...seen) - Math.min(...seen));
+        };
+        sample();
+      }),
   );
-  await page.waitForTimeout(200);
-  expect(await close.boundingBox()).toEqual(rest);
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+  expect(await travel).toBeLessThan(0.5);
 });
 
 test("the spinner follows the current photo and shows while it is zoomed", async ({

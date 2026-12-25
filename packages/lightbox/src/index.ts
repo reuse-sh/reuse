@@ -2438,6 +2438,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       });
     applyZoom(s, false);
     ringThumb(s, false);
+    showSpinner(s);
     if (!sameZoom(before, state.zoom)) publish({});
   }
 
@@ -2546,6 +2547,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       s.spinner.setAttribute("role", "status");
       setLabel(s.spinner, s.strings.loading);
       start?.append(s.spinner);
+      // The bar returns for the spinner, so buttons that were still fading out with it leave now.
+      if (state.chrome === "hidden")
+        for (const fade of s.toolbar.lastElementChild?.getAnimations?.() ?? [])
+          fade.finish();
     }
     const counter = s.counters.find((node) => node.parentElement === start);
     s.dialog.dataset.spinner = counter?.getClientRects().length

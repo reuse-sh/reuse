@@ -11,4 +11,5 @@
 .re-lightbox[data-chrome="hidden"] {
   --re-lightbox-background: #000;
   --re-lightbox-foreground: #8e8e93;
+  --re-lightbox-counter-foreground: #1d1d1f;
 }
