@@ -4205,7 +4205,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       if (gesture.moved) s.suppressClickUntil = Date.now() + 400;
       // Chrome on macOS reports a button released in motion as a lost capture, and its pointerup
       // comes later or never. A lost capture has no reliable position of its own.
-      const released = event.type !== "pointercancel";
+      const released =
+        event.type === "pointerup" ||
+        (event.type === "lostpointercapture" && event.pointerType === "mouse");
       const end =
         event.type === "lostpointercapture"
           ? { ...last, time: event.timeStamp }
