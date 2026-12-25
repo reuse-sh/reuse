@@ -1570,6 +1570,10 @@ export function createCarousel(
     const nearest = nearestIndex(current);
     const rest = targetAt(nearest, current);
     const heading = stroke.to < stroke.from !== rtl ? 1 : -1;
+    // A drag taken back can overshoot the press a little.
+    const takenBack =
+      stroke.from * stroke.to < 0 &&
+      Math.abs(stroke.to) <= Math.abs(stroke.from);
     if (
       moved &&
       snap &&
@@ -1582,17 +1586,18 @@ export function createCarousel(
     } else if (
       moved &&
       snap &&
-      velocity * heading < FLICK_VELOCITY &&
+      (takenBack || velocity * heading < FLICK_VELOCITY) &&
       widths[nearest] > snapport / 2
     ) {
       // Half of a slide that fills the strip is a long way for a mouse, so where the hand was
       // heading decides, not the nearest slide or the recoil at the release.
       const past = (current - rest) * heading + Math.abs(stroke.to - stroke.at);
       if (
+        !takenBack &&
         past >
-        (velocity * heading > PAGE_VELOCITY
-          ? PAGE_FLICK_DISTANCE
-          : PAGE_DISTANCE)
+          (velocity * heading > PAGE_VELOCITY
+            ? PAGE_FLICK_DISTANCE
+            : PAGE_DISTANCE)
       )
         goTo(indexAhead(heading), "smooth", heading, speed, current);
       else goTo(nearest, "smooth", undefined, speed, current);

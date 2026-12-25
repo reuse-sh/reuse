@@ -3840,7 +3840,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       target = bound(s, zoomAround(state.zoom, max, gesture.focus));
     else {
       const speed =
-        reduced || !released || gesture.axis === "x"
+        reduced || !released || gesture.axis === "x" || gesture.axis === "done"
           ? identity
           : velocity(gesture.samples, pointerSample(event));
       target = bound(s, {
@@ -4376,7 +4376,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       (event) => {
         const zooming = event.ctrlKey || event.metaKey;
         // A finger that slides on the mouse during a vertical drag does not scroll the strip.
-        if (s.gesture?.axis === "y") {
+        if (s.gesture?.axis === "y" || s.gesture?.axis === "done") {
           event.preventDefault();
           return;
         }
