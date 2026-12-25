@@ -528,6 +528,54 @@ for (const fades of [true, false])
     await finishClose(page);
   });
 
+test("a tall photo closed during a held drag keeps its window around it", async ({
+  page,
+}) => {
+  await tilePage(
+    page,
+    `<div style="padding:100px;margin-top:3000px">${tile(0)}${tile(1)}</div>`,
+  );
+  await page.evaluate(() => {
+    const { items } = window as unknown as {
+      items: { width: number; height: number }[];
+    };
+    Object.assign(items[0], { width: 800, height: 2800 });
+  });
+  await openAt(page, 0);
+  const slide = page.locator('.re-lightbox-slide[aria-hidden="false"]');
+  await expect(slide).toHaveAttribute("data-framed", "rest");
+  // The window on screen: the slide's box less its clip.
+  const seen = () =>
+    slide.evaluate((node) => {
+      const [top, right = top, bottom = top, left = right] = getComputedStyle(
+        node,
+      )
+        .clipPath.slice(6, -1)
+        .split(" ")
+        .map(Number.parseFloat);
+      const box = node.getBoundingClientRect();
+      return [
+        box.left + left,
+        box.top + top,
+        box.right - right,
+        box.bottom - bottom,
+      ].map(Math.round);
+    });
+  await expect.poll(async () => (await seen())[1]).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const rest = await seen();
+  const x = (rest[0] + rest[2]) / 2;
+  await page.mouse.move(x, 300);
+  await page.mouse.down();
+  await page.mouse.move(x - 150, 300, { steps: 8 });
+  await expect.poll(async () => (await seen())[0]).toBeLessThan(rest[0] - 100);
+  const dragged = await seen();
+  await closeAtLastFrame(page);
+  expect(await seen()).toEqual(dragged);
+  await finishClose(page);
+  await page.mouse.up();
+});
+
 test("a tile the page renders again in beforeclose stays hidden for the flight and shows after it", async ({
   page,
 }) => {

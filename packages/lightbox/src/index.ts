@@ -474,6 +474,8 @@ type Session = {
   restoreScroll: () => void;
   hiddenOrigin?: { element: HTMLElement; visibility: string; mask?: Animation };
   landing?: HTMLElement;
+  /** The clip-path of a tall photo's window as the close began. */
+  closingWindow?: string;
   counters: HTMLSpanElement[];
   counterText: string;
   status: HTMLDivElement;
@@ -2092,6 +2094,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
     const shift = slide ? slide.left - box.left : 0;
+    // A tall photo that fades in place keeps the window it is seen through. A flight opens it.
+    const keepWindow = (moved: number) => {
+      const node = s.slides[state.index];
+      if (!closing || !node || !s.closingWindow?.startsWith("inset(")) return;
+      const [top, right = top, bottom = top, left = right] = s.closingWindow
+        .slice(6, -1)
+        .split(" ")
+        .map(Number.parseFloat);
+      node.style.clipPath = `inset(${top}px ${right - moved}px ${bottom}px ${left + moved}px)`;
+      node.style.transition = "none";
+    };
+    let moved = 0;
     // Disabling ends a held mouse drag and a touch fling, and keeps the strip still while it flies.
     if (closing) quietly(() => s.carousel.setEnabled(false));
     if (closing && Math.abs(shift) > 1) {
@@ -2101,13 +2115,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.carousel.setEnabled(false);
       });
       slide = s.slides[state.index]?.getBoundingClientRect();
-      if (slide && Math.abs(slide.left - box.left) <= 1)
+      if (slide && Math.abs(slide.left - box.left) <= 1) {
+        moved = shift;
         live.transform = `translate(${shift}px, 0px) ${live.transform}`;
+      }
     }
     const size = fit(state.index, s);
     const duration = flightDuration(s, closing);
     const ease = s.timing.ease;
-    if (item.type === "iframe" || prefersReducedMotion(s))
+    if (item.type === "iframe" || prefersReducedMotion(s)) {
+      keepWindow(0);
       return animate(
         s,
         entry.frame,
@@ -2117,6 +2134,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         duration,
         "ease",
       );
+    }
     const crop =
       rect &&
       slide &&
@@ -2124,6 +2142,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       Math.abs(slide.right - box.right) <= 1 &&
       visibleCrop(origin, rect, win);
     if (!crop || (item.type && !entry.image.getAttribute("src"))) {
+      keepWindow(moved);
       return animate(
         s,
         entry.frame,
@@ -2145,7 +2164,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         ease,
       );
     }
-    s.slides[state.index]?.style.removeProperty("clip-path");
     const roomOf = (box: DOMRect) => ({
       left: box.left + s.inset.left,
       top: box.top,
@@ -5568,13 +5586,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     for (const entry of s.loaded.values()) entry.media?.mounted?.pause?.();
     s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
     const slide = s.slides[state.index];
-    // A tall photo that fades in place keeps the window it is seen through. A flight opens it.
     if (slide?.hasAttribute("data-framed"))
-      Object.assign(slide.style, {
-        clipPath:
-          s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath,
-        transition: "none",
-      });
+      s.closingWindow =
+        s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath;
     setPhase(s, "closing");
     const open = s.dialog.getBoundingClientRect();
     s.restoreScroll();
