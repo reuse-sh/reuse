@@ -313,6 +313,31 @@ describe("createChart", () => {
     chart.destroy();
   });
 
+  it("swaps what is left of a quota together with another number of parts", () => {
+    const root = host();
+    const quota = (...values: number[]) =>
+      shareChart({
+        label: "Quota",
+        whole: 100,
+        items: values.map((value, index) => ({ name: `Part ${index}`, value })),
+      });
+    const boxes = () =>
+      [...root.querySelectorAll("rect")].map((node) => [
+        node.getAttribute("x"),
+        node.getAttribute("width"),
+      ]);
+    const chart = createChart(root, quota(100));
+    resize(300, 8);
+    for (const next of [quota(50, 30), quota(60), quota(70, 30), quota(100)]) {
+      chart.update(next);
+      advance(60);
+      const early = boxes();
+      advance(400);
+      expect(early).toEqual(boxes());
+    }
+    chart.destroy();
+  });
+
   it("swaps at once under reduced motion, and rests when nothing changed", () => {
     const root = host();
     const chart = createChart(root, line([0, 100, 0]));

@@ -294,6 +294,7 @@ export function shareChart(options: ShareOptions): Chart {
               ]
             : [],
           marks: items.map((_, index) => part(index)),
+          fills: true,
           quiet: "others",
           row: 1,
           find: (at) =>
