@@ -99,6 +99,27 @@ for (const [width, trigger] of [
   });
 }
 
+test("a click on a framework reached by Tab shows no outline on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/carousel");
+  const trigger = page.locator('[data-slot="docs-disclosure"] > summary');
+  const menu = page.locator(".re-framework:visible");
+  await trigger.press("Enter");
+  await menu.locator("summary").press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const link = menu.getByRole("link", {
+    name: "HTML + JavaScript",
+    exact: true,
+  });
+  await expect(link).toBeFocused();
+  await link.click();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS("outline-style", "none");
+});
+
 test("framework menu opens with its background on the chosen row", async ({
   page,
 }) => {
