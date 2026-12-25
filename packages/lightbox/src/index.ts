@@ -516,7 +516,7 @@ type Session = {
     focus: Point;
     moved: boolean;
     touch: boolean;
-    mouseOnPhoto?: boolean;
+    dismisses?: boolean;
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
@@ -863,11 +863,7 @@ const ZOOM_EASE = "cubic-bezier(.16,1,.3,1)";
 const NUDGE_DURATION = 220;
 const DOUBLE_TAP_TIME = 300;
 const DOUBLE_TAP_DISTANCE = 30;
-const DISMISS_DISTANCE = 120;
-const FLICK_SPEED = 0.4;
-const FLICK_STRETCH = 50;
-const FLICK_TIME = 200;
-const TURN_DISTANCE = 20;
+const DISMISS_DISTANCE = 50;
 const PAGE_DISTANCE = 30;
 const SPEED_WINDOW = 80;
 const GLIDE_TIME = 180;
@@ -3741,7 +3737,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
 
   function dismissDrag(
     s: Session,
-    dx: number,
     dy: number,
     gesture: NonNullable<Session["gesture"]>,
   ) {
@@ -3750,7 +3745,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const { scale, x, y } = state.zoom;
     const shrink = gesture.reducedMotion ? 1 : 1 - progress * 0.25;
     if (frame)
-      frame.style.transform = `translate(${x * shrink + dx}px, ${y * shrink + dy}px) scale(${scale * shrink})`;
+      frame.style.transform = `translate(${x * shrink}px, ${y * shrink + dy}px) scale(${scale * shrink})`;
     s.backdrop.style.opacity = String(1 - progress);
     s.dialog.style.setProperty(
       "--re-lightbox-chrome-opacity",
@@ -3792,7 +3787,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function settle(
     s: Session,
     gesture: NonNullable<Session["gesture"]>,
-    event: PointerEvent,
+    end: Sample,
     released: boolean,
   ) {
     const pinched = gesture.pinched;
@@ -3813,14 +3808,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const speed =
         reduced || !released || gesture.axis === "x"
           ? identity
-          : velocity(gesture.samples, pointerSample(event));
+          : velocity(gesture.samples, end);
       target = bound(s, {
         scale,
         x: state.zoom.x + speed.x * GLIDE_TIME,
         y: state.zoom.y + speed.y * GLIDE_TIME,
       });
-      const dx = event.clientX - gesture.start.x;
-      const dy = event.clientY - gesture.start.y;
+      const dx = end.x - gesture.start.x;
+      const dy = end.y - gesture.start.y;
       const pinned = gesture.pinned;
       if (
         pinned &&
@@ -4002,10 +3997,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         // A press that catches the strip between two photos only pages.
         gesture.paged = !isSettled(s);
         gesture.touch = event.pointerType !== "mouse";
-        gesture.mouseOnPhoto =
-          !gesture.touch &&
-          !items[state.index]?.type &&
-          event.target === s.loaded.get(state.index)?.image;
+        // A mouse keeps its own use of a player and of what a host draws over the photo.
+        gesture.dismisses =
+          gesture.touch ||
+          (!items[state.index]?.type &&
+            (event.target === s.loaded.get(state.index)?.image ||
+              !(event.target as Element).closest(".re-lightbox-frame")));
         const pinned = s.pinned;
         if (
           s.pointers.size === 1 &&
@@ -4038,10 +4035,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         const dy = sample.y - gesture.start.y;
         if (Math.hypot(dx, dy) > 8 || pinching) gesture.moved = true;
         gesture.samples.push(sample);
-        while (
-          gesture.samples[0].time <
-          sample.time - SPEED_WINDOW - FLICK_TIME
-        )
+        while (gesture.samples[0].time < sample.time - SPEED_WINDOW)
           gesture.samples.shift();
         if (pinching && gesture.distance > 0) {
           event.preventDefault();
@@ -4073,13 +4067,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               (gesture.axis === "x" &&
                 !gesture.paged &&
                 vertical > 2 * horizontal)) &&
+            gesture.dismisses &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
-            (gesture.touch || gesture.axis
-              ? Math.hypot(dx, dy) >= 10
-              : gesture.mouseOnPhoto && Math.max(horizontal, vertical) >= 5)
+            (Math.hypot(dx, dy) >= 10 ||
+              (!gesture.touch && horizontal >= 5 && horizontal >= vertical))
           ) {
-            // The strip gives back the pixels it moved sideways, which the photo carries now.
-            if (gesture.axis) s.carousel.goTo(state.index, "instant");
             const range = panRange(
               gesture.zoom.scale,
               fit(state.index, s),
@@ -4094,6 +4086,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
                   : "y";
             if (gesture.axis !== "x") {
               gesture.moved = true;
+              // The photo leaves straight up or down, so a strip that has moved goes back in place.
+              s.carousel.goTo(state.index, "instant");
               s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
@@ -4118,7 +4112,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             });
             applyZoom(s, false);
           } else if (gesture.axis === "y") {
-            dismissDrag(s, dx, dy, gesture);
+            dismissDrag(s, dy, gesture);
             if (
               gesture.touch &&
               !gesture.buzzed &&
@@ -4139,42 +4133,30 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         swapHeld(s);
     };
     const lift = (event: PointerEvent) => {
-      if (!s.pointers.delete(event.pointerId)) return;
+      const last = s.pointers.get(event.pointerId);
+      if (!last) return;
+      s.pointers.delete(event.pointerId);
       const gesture = s.gesture;
       delete s.dialog.dataset.panning;
       if (!gesture) return;
       if (gesture.moved) s.suppressClickUntil = Date.now() + 400;
-      const released = event.type === "pointerup";
+      // Chrome on macOS reports a mouse button released in motion as a lost capture, and its
+      // pointerup comes later or never. A lost capture has no reliable position of its own.
+      const lost = event.type === "lostpointercapture";
+      const released =
+        event.type === "pointerup" || (lost && event.pointerType === "mouse");
+      const end = lost
+        ? { ...last, time: event.timeStamp }
+        : pointerSample(event);
       if (gesture.axis === "y") {
         s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
-        const end = pointerSample(event);
-        gesture.samples.push(end);
-        // Distances from the start, so a drag taken back a little past it is no flick the other way.
-        const samples = gesture.samples.map((sample) => ({
-          ...sample,
-          y: Math.abs(sample.y - gesture.start.y),
-        }));
-        const out = Math.abs(end.y - gesture.start.y);
-        const since = end.time - FLICK_TIME;
-        const turned = (from: number) =>
-          samples.some(
-            (sample) => sample.time > from && sample.y - out > TURN_DISTANCE,
-          );
+        const dy = end.y - gesture.start.y;
+        // Where the photo would glide to. A stretch shorter than the window counts as that long,
+        // so a twitch of a few pixels is no swipe.
+        const stop =
+          dy + velocity(gesture.samples, end, SPEED_WINDOW).y * GLIDE_TIME;
         s.gesture = undefined;
-        if (
-          released &&
-          !turned(since) &&
-          (out > DISMISS_DISTANCE ||
-            // A hand slows down before it lets go, so the fastest stretch shortly before the
-            // release tells a flick, not the speed at the release. A jerk out and back can look
-            // like one across its peak.
-            samples.some(
-              (sample) =>
-                sample.time > since &&
-                velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED &&
-                !turned(sample.time - SPEED_WINDOW),
-            ))
-        ) {
+        if (released && stop * Math.sign(dy) > DISMISS_DISTANCE) {
           void close();
           if (state.isClosing || session !== s) return;
         }
@@ -4190,14 +4172,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       ) {
         const now = Date.now();
         s.suppressClickUntil = now + 400;
-        const current = pointerSample(event);
-        const onPhoto = within(photoRect(s), current);
+        const onPhoto = within(photoRect(s), end);
         const previous = s.lastTap;
         const pending = s.tapTimer !== undefined;
         clearTimeout(s.tapTimer);
         s.tapTimer = undefined;
         s.lastTap = undefined;
-        if (!onPhoto && inRoom(s, current)) return;
+        if (!onPhoto && inRoom(s, end)) return;
         const doubleTap =
           settings.imageClick !== "close" &&
           settings.doubleTapZoom !== false &&
@@ -4209,18 +4190,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           doubleTap &&
           previous &&
           now - previous.time < DOUBLE_TAP_TIME &&
-          Math.hypot(
-            current.x - previous.point.x,
-            current.y - previous.point.y,
-          ) < DOUBLE_TAP_DISTANCE
+          Math.hypot(end.x - previous.point.x, end.y - previous.point.y) <
+            DOUBLE_TAP_DISTANCE
         ) {
-          toggleZoom(focus(current));
+          toggleZoom(focus(end));
           s.gesture = undefined;
           return;
         } else {
           if (pending) chromeInput(s, { type: "tap" });
           if (doubleTap) {
-            s.lastTap = { time: now, point: current };
+            s.lastTap = { time: now, point: end };
             s.tapTimer = setTimeout(() => {
               s.tapTimer = undefined;
               s.lastTap = undefined;
@@ -4237,7 +4216,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.lastTap = undefined;
         return;
       }
-      settle(s, gesture, event, released);
+      settle(s, gesture, end, released);
       s.gesture = undefined;
       if (gesture.axis === "pan" && session === s) applyZoom(s, false);
     };
@@ -4252,7 +4231,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.viewport.addEventListener(
       "lostpointercapture",
       (event) => {
-        if (event.target === s.viewport) release(event);
+        // The photo of a touch and the carousel of a mouse lose the capture when the viewport takes it.
+        if (
+          event.target === s.viewport ||
+          (event.pointerType === "mouse" &&
+            !s.viewport.hasPointerCapture?.(event.pointerId))
+        )
+          release(event);
       },
       { signal },
     );
