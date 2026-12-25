@@ -2100,9 +2100,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       if (!closing || !node || !s.closingWindow?.startsWith("inset(")) return;
       const [top, right = top, bottom = top, left = right] = s.closingWindow
         .slice(6, -1)
-        .split(" ")
-        .map(Number.parseFloat);
-      node.style.clipPath = `inset(${top}px ${right - moved}px ${bottom}px ${left + moved}px)`;
+        .split(" ");
+      node.style.clipPath = `inset(${top} calc(${right} - ${moved}px) ${bottom} calc(${left} + ${moved}px))`;
       node.style.transition = "none";
     };
     let moved = 0;
