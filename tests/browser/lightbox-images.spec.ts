@@ -231,6 +231,24 @@ const recordButtons = (page: Page) =>
     requestAnimationFrame(sample);
   });
 
+// How far an element moves sideways over the next two seconds.
+const travelOf = (page: Page, selector: string) =>
+  page.evaluate(
+    (name) =>
+      new Promise<number>((resolve) => {
+        const element = document.querySelector(name) as Element;
+        const seen: number[] = [];
+        const start = performance.now();
+        const sample = () => {
+          seen.push(element.getBoundingClientRect().x);
+          if (performance.now() - start < 2000) requestAnimationFrame(sample);
+          else resolve(Math.max(...seen) - Math.min(...seen));
+        };
+        sample();
+      }),
+    selector,
+  );
+
 const slowItems = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
     src: `/img/slow${index}-1200x800.jpg`,
@@ -264,17 +282,17 @@ test("the counter widens around the spinner, which stays while the other control
       );
       return {
         counter: Math.round(find("counter").getBoundingClientRect().width),
-        ring: [ring.display, ring.width, ring.opacity, ring.animationName],
+        ring: [ring.content, ring.width, ring.animationName],
         bar: getComputedStyle(find("toolbar")).opacity,
         end: getComputedStyle(find("toolbar-end")).opacity,
       };
     });
   const rest = await read();
-  expect(rest.ring).toEqual(["none", "14px", "0", "none"]);
+  expect(rest.ring[0]).toBe("none");
   await expect(dialog).toHaveAttribute("data-spinner", "counter");
   await expect.poll(read).toEqual({
     counter: rest.counter + 20,
-    ring: ["block", "14px", "1", "re-lightbox-spin, re-lightbox-ring-in"],
+    ring: ['""', "14px", "re-lightbox-spin, re-lightbox-ring-in"],
     bar: "1",
     end: "1",
   });
@@ -293,7 +311,7 @@ test("the counter widens around the spinner, which stays while the other control
   await expect(dialog).not.toHaveAttribute("data-spinner");
   await expect.poll(read).toEqual({
     counter: rest.counter,
-    ring: ["none", "14px", "0", "none"],
+    ring: rest.ring,
     bar: "0",
     end: "0",
   });
@@ -415,20 +433,22 @@ test("the counter's digits stay in place beside the spinner on a right-to-left p
   page,
 }) => {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
-  serveImages(() => ({ delay: 60_000 }));
+  serveImages((path) => ({ delay: path.includes("slow") ? 60_000 : 0 }));
   await page.evaluate(() => {
     document.documentElement.dir = "rtl";
   });
   await create(page);
-  await open(page, slowItems(3));
-  const digits = page.locator(".re-lightbox-counter-number").first();
-  const rest = await digits.boundingBox();
-  await expect(page.locator("dialog")).toHaveAttribute(
-    "data-spinner",
-    "counter",
-  );
-  await page.waitForTimeout(200);
-  expect((await digits.boundingBox())?.x).toBeCloseTo(rest?.x ?? 0, 0);
+  await open(page, [
+    ...slowItems(1),
+    { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
+  ]);
+  const dialog = page.locator("dialog");
+  const travel = travelOf(page, ".re-lightbox-counter-number:last-child");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+  expect(await travel).toBeLessThan(0.5);
 });
 
 test("the spinner never moves the buttons on a 320px screen", async ({
@@ -445,20 +465,7 @@ test("the spinner never moves the buttons on a 320px screen", async ({
     { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
   ]);
   const dialog = page.locator("dialog");
-  const travel = page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const close = document.querySelector(".re-lightbox-close") as Element;
-        const seen: number[] = [];
-        const start = performance.now();
-        const sample = () => {
-          seen.push(close.getBoundingClientRect().x);
-          if (performance.now() - start < 2000) requestAnimationFrame(sample);
-          else resolve(Math.max(...seen) - Math.min(...seen));
-        };
-        sample();
-      }),
-  );
+  const travel = travelOf(page, ".re-lightbox-close");
   await expect(dialog).toHaveAttribute("data-spinner", "counter");
   await page.waitForTimeout(300);
   await page.evaluate(() => (window as Window).lightbox.next());
