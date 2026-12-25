@@ -130,18 +130,6 @@ function report(error: unknown) {
     });
 }
 
-// The last stretch a hand moved in one direction. A hand recoils as it lets go, so it turns only
-// once it comes back by more than a quarter of the stretch, and at least 20px.
-function follow(stroke: { from: number; to: number; at: number }, at: number) {
-  const back = (at - stroke.to) * Math.sign(stroke.from - stroke.to);
-  stroke.at = at;
-  if (back <= 0) stroke.to = at;
-  else if (back > Math.max(20, Math.abs(stroke.to - stroke.from) / 4)) {
-    stroke.from = stroke.to;
-    stroke.to = at;
-  }
-}
-
 function clamp(value: number, max: number): number {
   return Math.max(0, Math.min(value, max));
 }
@@ -155,11 +143,6 @@ const STRETCH = 0.55;
 // The furthest a strip stretches past an end, in px, close to trackpad overscroll.
 const STRETCH_LIMIT = 120;
 const RELEASE_SAMPLE_WINDOW = 80;
-// How far a mouse drag goes past a slide that fills the strip to move on to the next, in px, and
-// how far it goes when it is still moving faster than PAGE_VELOCITY at the release.
-const PAGE_DISTANCE = 50;
-const PAGE_FLICK_DISTANCE = 20;
-const PAGE_VELOCITY = 0.15;
 const MAX_SPRING_STEP = 64;
 const REST_DISTANCE = 0.5;
 const MOVE_DURATION = 500;
@@ -427,7 +410,6 @@ export function createCarousel(
     position: number;
     moved: boolean;
     caught: boolean;
-    stroke: { from: number; to: number; at: number };
     samples: { time: number; position: number }[];
   } | null = null;
   let grabbedTouch: number | undefined;
@@ -1555,7 +1537,7 @@ export function createCarousel(
 
   function endDrag(snap: boolean, time = window.performance.now()) {
     if (!pointer) return;
-    const { moved, caught, stroke, samples } = pointer;
+    const { moved, caught, samples } = pointer;
     const last = samples.at(-1)?.time ?? 0;
     const velocity = time - last <= 80 ? meanVelocity(samples, last - 100) : 0;
     const speed = meanVelocity(samples, time - RELEASE_SAMPLE_WINDOW);
@@ -1567,13 +1549,6 @@ export function createCarousel(
     const stop = current + speed * GLIDE;
     const projected = nearestIndex(stop);
     const direction = velocity > 0 ? 1 : -1;
-    const nearest = nearestIndex(current);
-    const rest = targetAt(nearest, current);
-    const heading = stroke.to < stroke.from !== rtl ? 1 : -1;
-    // A drag taken back can overshoot the press a little.
-    const takenBack =
-      stroke.from * stroke.to < 0 &&
-      Math.abs(stroke.to) <= Math.abs(stroke.from);
     if (
       moved &&
       snap &&
@@ -1583,24 +1558,6 @@ export function createCarousel(
     ) {
       const end = span ? stop : clamp(stop, max);
       travel(nearestIndex(end), end, "smooth", speed, true);
-    } else if (
-      moved &&
-      snap &&
-      (takenBack || velocity * heading < FLICK_VELOCITY) &&
-      widths[nearest] > snapport / 2
-    ) {
-      // Half of a slide that fills the strip is a long way for a mouse, so where the hand was
-      // heading decides, not the nearest slide or the recoil at the release.
-      const past = (current - rest) * heading + Math.abs(stroke.to - stroke.at);
-      if (
-        !takenBack &&
-        past >
-          (velocity * heading > PAGE_VELOCITY
-            ? PAGE_FLICK_DISTANCE
-            : PAGE_DISTANCE)
-      )
-        goTo(indexAhead(heading), "smooth", heading, speed, current);
-      else goTo(nearest, "smooth", undefined, speed, current);
     } else if (moved && snap && Math.abs(velocity) >= FLICK_VELOCITY) {
       const end = targetAt(projected, stop);
       const blocked = firstStop(current, end, direction);
@@ -1609,7 +1566,7 @@ export function createCarousel(
         goTo(projected, "smooth", undefined, speed, stop);
       else goTo(indexAhead(direction), "smooth", direction, speed, current);
     } else if (moved && snap)
-      goTo(nearest, "smooth", undefined, speed, current);
+      goTo(nearestIndex(current), "smooth", undefined, speed, current);
     else if (moved || snap || stretch) settle();
     else if (!taken) viewport.style.scrollSnapType = previousSnap;
     publish();
@@ -1860,10 +1817,7 @@ export function createCarousel(
     const input = event as PointerEvent;
     if (input.pointerId !== pointer?.id) return;
     const delta = input.clientX - pointer.x;
-    follow(pointer.stroke, delta);
     if (!pointer.moved) {
-      // The page takes this move for a gesture of its own, such as the lightbox's vertical drag.
-      if (input.defaultPrevented) return;
       if (Math.abs(delta) < 5) return;
       // A driver or a move from code that started during the press moved the strip, so the drag starts from there.
       if (taken || pendingIndex !== undefined) {
@@ -1910,13 +1864,6 @@ export function createCarousel(
     // click after a release to the page if the shield leaves before it, so the shield waits for this task.
     for (const type of ["pointerup", "lostpointercapture", "pointercancel"])
       listen(window, type, (event) => {
-        // A page that captured the pointer on the viewport loses it to the shield as a drag starts.
-        if (
-          type === "lostpointercapture" &&
-          event.target === viewport &&
-          pointer?.moved
-        )
-          return;
         if ((event as PointerEvent).pointerId === pointer?.id)
           endDrag(type !== "pointercancel", event.timeStamp);
         clearTimeout(shieldTimer);
@@ -2122,7 +2069,6 @@ export function createCarousel(
       position: position() + (stretch && undoRubberBand(stretch)),
       moved: false,
       caught,
-      stroke: { from: 0, to: 0, at: 0 },
       samples: [],
     };
     // A slide with a cursor of its own keeps it until the drag starts.

@@ -213,63 +213,6 @@ test("a percentage scroll padding places the slide at the padded edge", async ({
   expect(result).toEqual({ scrollLeft: 600, edge: 100, index: 2, children: 6 });
 });
 
-for (const [name, steps] of [
-  ["slowly", 24],
-  ["with a flick", 3],
-] as const)
-  test(`a drag taken back ${name} to 25px past the press stays on its full-width slide`, async ({
-    page,
-  }) => {
-    await setup(page);
-    await page.evaluate(() => {
-      const strip = document.getElementById("strip") as HTMLElement;
-      for (const slide of strip.children as HTMLCollectionOf<HTMLElement>)
-        slide.style.flex = "0 0 600px";
-      const { carousel } = window as unknown as {
-        carousel: {
-          refresh(): void;
-          goTo(index: number, behavior: "instant"): void;
-        };
-      };
-      carousel.refresh();
-      carousel.goTo(2, "instant");
-    });
-    await page.waitForTimeout(300);
-    await page.mouse.move(300, 100);
-    await page.mouse.down();
-    await page.mouse.move(200, 100, { steps: 8 });
-    await page.mouse.move(325, 100, { steps });
-    const frames = framesUntilIdle(page, scrollLeft);
-    await page.mouse.up();
-    expect((await frames).at(-1)).toBe(1200);
-  });
-
-for (const [name, width, end] of [
-  ["full-width slides moves on", 600, 600],
-  ["pages of two slides returns", 300, 0],
-] as const)
-  test(`a slow 70px drag with a 15px recoil on ${name}`, async ({ page }) => {
-    await setup(page);
-    await page.evaluate((size) => {
-      const strip = document.getElementById("strip") as HTMLElement;
-      for (const slide of strip.children as HTMLCollectionOf<HTMLElement>)
-        slide.style.flex = `0 0 ${size}px`;
-      const { carousel } = window as unknown as {
-        carousel: { setOptions(options: object): void; refresh(): void };
-      };
-      carousel.setOptions({ group: "page" });
-      carousel.refresh();
-    }, width);
-    await page.mouse.move(400, 100);
-    await page.mouse.down();
-    await page.mouse.move(330, 100, { steps: 8 });
-    await page.mouse.move(345, 100, { steps: 3 });
-    await page.waitForTimeout(150);
-    const frames = framesUntilIdle(page, scrollLeft);
-    await page.mouse.up();
-    expect((await frames).at(-1)).toBe(end);
-  });
-
 test("a drag past the end stretches the slides, keeps the scroll edge, and springs back", async ({
   page,
 }) => {
