@@ -474,6 +474,144 @@ test("a tile scrolled out of its own clipping container fades in place", async (
   await finishClose(page);
 });
 
+for (const [name, tileStyle, parentStyle] of [
+  ["a tile", "opacity:0", ""],
+  ["a tile inside a slide", "", "opacity:0"],
+])
+  test(`${name} at opacity 0 fades in place`, async ({ page }) => {
+    await tilePage(
+      page,
+      `<div style="padding:100px;${parentStyle}">${tile(0, tileStyle)}</div>`,
+    );
+    await openAt(page, 0);
+    const frame = await page.locator(".re-lightbox-frame").boundingBox();
+    const landing = await closeAtLastFrame(page);
+    expect(landing.copy).toBeNull();
+    expect(landing.frame).toEqual(frame);
+    expect(landing.frameOpacity).toBe(0);
+    await expect(page.locator(".tile")).toHaveCSS("visibility", "visible");
+    await finishClose(page);
+  });
+
+for (const fades of [true, false])
+  test(`a tall photo ${fades ? "keeps its window as it fades in place" : "leaves its window as it flies to its tile"}`, async ({
+    page,
+  }) => {
+    await tilePage(
+      page,
+      `<div style="padding:100px${fades ? ";margin-top:3000px" : ""}">${tile(0)}</div>`,
+    );
+    await page.evaluate(() => {
+      const { items } = window as unknown as {
+        items: { width: number; height: number }[];
+      };
+      Object.assign(items[0], { width: 800, height: 2800 });
+    });
+    await openAt(page, 0);
+    const slide = page.locator(".re-lightbox-slide");
+    await expect(slide).toHaveAttribute("data-framed", "rest");
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document
+            .getAnimations()
+            .every(({ playState }) => playState === "finished"),
+        ),
+      )
+      .toBe(true);
+    const clip = () =>
+      slide.evaluate((node) => getComputedStyle(node).clipPath);
+    const window = await clip();
+    expect(window).not.toBe("inset(0px)");
+    const landing = await closeAtLastFrame(page);
+    expect(landing.copy === null).toBe(fades);
+    expect(await clip()).toBe(fades ? window : "inset(0px)");
+    await finishClose(page);
+  });
+
+test("a tall photo closed while it zooms back out keeps its window", async ({
+  page,
+}) => {
+  await tilePage(
+    page,
+    `<div style="padding:100px;margin-top:3000px">${tile(0)}</div>`,
+  );
+  await page.evaluate(() => {
+    const { items } = window as unknown as {
+      items: { width: number; height: number }[];
+    };
+    Object.assign(items[0], { width: 800, height: 2800 });
+  });
+  await openAt(page, 0);
+  await expect(page.locator(".re-lightbox-slide")).toHaveAttribute(
+    "data-framed",
+    "rest",
+  );
+  await page.keyboard.press("+");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("0");
+  await page.waitForTimeout(60);
+  const [before, after] = await page.evaluate(() => {
+    const win = window as Window;
+    const slide = document.querySelector(".re-lightbox-slide") as Element;
+    const clip = () => getComputedStyle(slide).clipPath;
+    const before = clip();
+    win.closing = win.lightbox.close();
+    return [before, clip()];
+  });
+  expect(before).not.toBe("inset(0px)");
+  expect(after).toBe(before);
+  await finishClose(page);
+});
+
+test("a tall photo closed during a held drag keeps its window around it", async ({
+  page,
+}) => {
+  await tilePage(
+    page,
+    `<div style="padding:100px;margin-top:3000px">${tile(0)}${tile(1)}</div>`,
+  );
+  await page.evaluate(() => {
+    const { items } = window as unknown as {
+      items: { width: number; height: number }[];
+    };
+    Object.assign(items[0], { width: 800, height: 2800 });
+  });
+  await openAt(page, 0);
+  const slide = page.locator('.re-lightbox-slide[aria-hidden="false"]');
+  await expect(slide).toHaveAttribute("data-framed", "rest");
+  // The window on screen: the slide's box less its clip.
+  const seen = () =>
+    slide.evaluate((node) => {
+      const [top, right = top, bottom = top, left = right] = getComputedStyle(
+        node,
+      )
+        .clipPath.slice(6, -1)
+        .split(" ")
+        .map(Number.parseFloat);
+      const box = node.getBoundingClientRect();
+      return [
+        box.left + left,
+        box.top + top,
+        box.right - right,
+        box.bottom - bottom,
+      ].map(Math.round);
+    });
+  await expect.poll(async () => (await seen())[1]).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const rest = await seen();
+  const x = (rest[0] + rest[2]) / 2;
+  await page.mouse.move(x, 300);
+  await page.mouse.down();
+  await page.mouse.move(x - 150, 300, { steps: 8 });
+  await expect.poll(async () => (await seen())[0]).toBeLessThan(rest[0] - 100);
+  const dragged = await seen();
+  await closeAtLastFrame(page);
+  expect(await seen()).toEqual(dragged);
+  await finishClose(page);
+  await page.mouse.up();
+});
+
 test("a tile the page renders again in beforeclose stays hidden for the flight and shows after it", async ({
   page,
 }) => {
@@ -1271,6 +1409,35 @@ test.describe("focus after close", { tag: "@desktop" }, () => {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator("dialog")).toHaveCount(0);
   }
+
+  for (const [name, tileStyle, parentStyle] of [
+    ["a tile", "opacity:0", ""],
+    ["a tile inside a slide", "", "opacity:0"],
+  ])
+    test(`${name} at opacity 0 has the focus back while the photo fades`, async ({
+      page,
+    }) => {
+      await tilePage(
+        page,
+        `<div style="padding:100px;${parentStyle}">${tile(0, tileStyle)}</div><button>After</button>`,
+      );
+      await page.locator(".tile").evaluate((node: HTMLElement) => {
+        node.tabIndex = 0;
+        node.focus();
+      });
+      await openAt(page, 0);
+      const closing = await page.evaluate(() => {
+        const win = window as Window;
+        win.closing = win.lightbox.close();
+        return [
+          document.querySelector("dialog")?.dataset.phase,
+          document.activeElement?.className,
+        ];
+      });
+      expect(closing).toEqual(["closing", "tile"]);
+      await finishClose(page);
+      await expect(page.locator(".tile")).toBeFocused();
+    });
 
   test("a mouse open focuses the close button without a ring", async ({
     page,

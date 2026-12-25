@@ -474,6 +474,8 @@ type Session = {
   restoreScroll: () => void;
   hiddenOrigin?: { element: HTMLElement; visibility: string; mask?: Animation };
   landing?: HTMLElement;
+  /** The clip-path of a tall photo's window as the close began. */
+  closingWindow?: string;
   counters: HTMLSpanElement[];
   counterText: string;
   status: HTMLDivElement;
@@ -1754,6 +1756,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.hiddenOrigin = undefined;
   }
 
+  const isUnseen = (tile: HTMLElement | null) =>
+    tile?.checkVisibility?.({ opacityProperty: true }) === false;
+
   function hideOrigin(s: Session) {
     restoreOrigin(s);
     if (items[state.index]?.type === "iframe") return;
@@ -2082,11 +2087,24 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           : "inset(0px round 0px)",
       opacity: current.opacity || "1",
     };
-    const origin = originOf(state.index);
+    const tile = originOf(state.index);
+    // On a tile at opacity 0 the photo would land where nothing shows.
+    const origin = closing && isUnseen(tile) ? undefined : tile;
     const rect = origin && rendered(origin);
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
     const shift = slide ? slide.left - box.left : 0;
+    // A tall photo that fades in place keeps the window it is seen through. A flight opens it.
+    const keepWindow = (moved: number) => {
+      const node = s.slides[state.index];
+      if (!closing || !node || !s.closingWindow?.startsWith("inset(")) return;
+      const [top, right = top, bottom = top, left = right] = s.closingWindow
+        .slice(6, -1)
+        .split(" ");
+      node.style.clipPath = `inset(${top} calc(${right} - ${moved}px) ${bottom} calc(${left} + ${moved}px))`;
+      node.style.transition = "none";
+    };
+    let moved = 0;
     // Disabling ends a held mouse drag and a touch fling, and keeps the strip still while it flies.
     if (closing) quietly(() => s.carousel.setEnabled(false));
     if (closing && Math.abs(shift) > 1) {
@@ -2096,13 +2114,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.carousel.setEnabled(false);
       });
       slide = s.slides[state.index]?.getBoundingClientRect();
-      if (slide && Math.abs(slide.left - box.left) <= 1)
+      if (slide && Math.abs(slide.left - box.left) <= 1) {
+        moved = shift;
         live.transform = `translate(${shift}px, 0px) ${live.transform}`;
+      }
     }
     const size = fit(state.index, s);
     const duration = flightDuration(s, closing);
     const ease = s.timing.ease;
-    if (item.type === "iframe" || prefersReducedMotion(s))
+    if (item.type === "iframe" || prefersReducedMotion(s)) {
+      keepWindow(0);
       return animate(
         s,
         entry.frame,
@@ -2112,6 +2133,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         duration,
         "ease",
       );
+    }
     const crop =
       rect &&
       slide &&
@@ -2119,6 +2141,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       Math.abs(slide.right - box.right) <= 1 &&
       visibleCrop(origin, rect, win);
     if (!crop || (item.type && !entry.image.getAttribute("src"))) {
+      keepWindow(moved);
       return animate(
         s,
         entry.frame,
@@ -5547,6 +5570,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session !== s || closePromise) return closePromise ?? Promise.resolve();
     const landing = s.phase !== "entering" && s.phase !== "opening";
     if (fromHistory) s.input = "pointer";
+    // Read before a running zoom stops, which opens the window.
+    const slide = s.slides[state.index];
+    if (slide?.hasAttribute("data-framed"))
+      s.closingWindow =
+        s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath;
     cancelAnimations(s);
     clearStands(s);
     clearTimeout(s.tapTimer);
@@ -5554,8 +5582,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.pointers.clear();
     s.gesture = undefined;
     delete s.dialog.dataset.panning;
-    // beforeclose may have rendered the tile again.
-    hideOrigin(s);
+    // beforeclose may have rendered the tile again. Hiding one that nobody sees would only keep
+    // clicks and the returning focus from it.
+    if (isUnseen(originOf(state.index))) restoreOrigin(s);
+    else hideOrigin(s);
     chromeInput(s, { type: "close" });
     publish({ isClosing: true });
     leaveFullscreen(s);
