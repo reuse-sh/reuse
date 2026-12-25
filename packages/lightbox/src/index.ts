@@ -1439,7 +1439,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const strip = s.thumbStrip?.getBoundingClientRect();
     const layout =
       strip?.width && strip.height ? s.dialog.dataset.thumbnails : undefined;
-    const rtl = s.viewport.matches(":dir(rtl)");
+    const rtl = win?.getComputedStyle(s.viewport).direction === "rtl";
     const inset = { left: 0, right: 0, bottom: 0 };
     if (strip && layout === "bottom")
       inset.bottom = Math.max(0, rect.bottom - strip.top);
