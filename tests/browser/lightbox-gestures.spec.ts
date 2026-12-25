@@ -395,13 +395,13 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
     expect(Math.abs(after.backdrop - before.backdrop)).toBeLessThan(0.02);
   });
 
-  test("a slow 100px drag puts the photo back", async ({ page }) => {
+  test("a slow 30px drag puts the photo back", async ({ page }) => {
     await open(page);
     await page.waitForTimeout(500);
     const before = await page
       .locator('.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame')
       .boundingBox();
-    await swipe(page, center, { x: 195, y: 522 }, { speed: 0.2 });
+    await swipe(page, center, { x: 195, y: 452 }, { speed: 0.1 });
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
     expect((await state(page)).isOpen).toBe(true);
     const after = await page
@@ -535,8 +535,20 @@ test.describe("lightbox dismiss by the hand's movement", {
       30,
       true,
     ],
-    ["a 100px pull over 500ms", [[100, 500]], 0, false],
-    ["a 100px swipe held for 300ms", [[100, 100]], 300, false],
+    ["a 100px pull over 500ms", [[100, 500]], 0, true],
+    ["a 100px swipe held for 300ms", [[100, 100]], 300, true],
+    ["a 40px swipe over 200ms", [[40, 200]], 0, true],
+    ["a 40px swipe held for 300ms", [[40, 100]], 300, false],
+    ["a 30px pull over 500ms", [[30, 500]], 0, false],
+    [
+      "a 250px swipe that recoils 40px",
+      [
+        [250, 200],
+        [210, 80],
+      ],
+      20,
+      true,
+    ],
     [
       "a 100px swipe taken back to 40px",
       [
@@ -666,10 +678,10 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(from.x - 6, from.y);
-    await page.mouse.move(from.x - 10, from.y + 80, { steps: 8 });
+    await page.mouse.move(from.x - 10, from.y + 40, { steps: 8 });
     const held = await photoCenter(page);
     expect(held.x - from.x).toBeCloseTo(-10, 0);
-    expect(held.y - from.y).toBeCloseTo(80, 0);
+    expect(held.y - from.y).toBeCloseTo(40, 0);
     await page.waitForTimeout(300);
     await page.mouse.up();
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
@@ -717,7 +729,7 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     expect((await state(page)).isOpen).toBe(true);
   });
 
-  test("a drag that has paged 60px sideways keeps paging when it turns down", async ({
+  test("a drag that has paged 70px sideways keeps paging when it turns down", async ({
     page,
   }) => {
     await open(page);
@@ -725,8 +737,8 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     const from = await photoCenter(page);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(from.x - 60, from.y, { steps: 6 });
-    await page.mouse.move(from.x - 60, from.y + 200, { steps: 8 });
+    await page.mouse.move(from.x - 70, from.y, { steps: 6 });
+    await page.mouse.move(from.x - 70, from.y + 200, { steps: 8 });
     expect((await photoCenter(page)).y).toBeCloseTo(from.y, 0);
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
     await page.mouse.up();
@@ -766,6 +778,97 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
       await expect(page.locator("dialog")).toHaveCount(0);
     });
 
+  test("a swipe whose first 45px arc sideways closes", async ({ page }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 45, from.y - 20, { steps: 4 });
+    await page.mouse.move(from.x + 60, from.y - 250, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator("dialog")).toHaveCount(0);
+  });
+
+  test("a sideways swipe whose first 12px go up pages with the strip under the mouse", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 3, from.y - 12, { steps: 3 });
+    await expect(page.locator("dialog")).toHaveAttribute(
+      "data-phase",
+      "dragging",
+    );
+    await page.mouse.move(from.x - 200, from.y - 20, { steps: 8 });
+    await page.waitForTimeout(100);
+    expect(
+      await page
+        .locator(".re-lightbox-viewport")
+        .evaluate((el) => el.scrollLeft),
+    ).toBeCloseTo(200, 0);
+    expect(await opacity(page, ".re-lightbox-backdrop")).toBe(1);
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    expect((await state(page)).isOpen).toBe(true);
+  });
+
+  test("a swipe that starts beside the photo closes", async ({ page }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const { x } = await photoCenter(page);
+    await page.mouse.move(x, 12);
+    await page.mouse.down();
+    await page.mouse.move(x, 160, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator("dialog")).toHaveCount(0);
+  });
+
+  test("an arrow key during a vertical drag pages and the release keeps the new photo", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    const from = await photoCenter(page);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x, from.y - 100, { steps: 6 });
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    await page.waitForTimeout(600);
+    await page.mouse.move(from.x, from.y - 140, { steps: 3 });
+    await page.mouse.up();
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    expect((await state(page)).isClosing).toBe(false);
+    expect((await photoCenter(page)).y).toBeCloseTo(from.y, 0);
+  });
+
+  for (const [name, back, hold, index] of [
+    ["held still pages", 0, 300, 1],
+    ["that recoils 40px pages", 40, 0, 1],
+    ["taken back 125px returns", 125, 300, 0],
+  ] as const)
+    test(`a 300px sideways drag ${name}`, async ({ page }) => {
+      await open(page);
+      await expect(page.locator("dialog")).toHaveAttribute(
+        "data-phase",
+        "open",
+      );
+      const from = await photoCenter(page);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x - 300, from.y, { steps: 12 });
+      if (back)
+        await page.mouse.move(from.x - 300 + back, from.y, { steps: 8 });
+      await page.waitForTimeout(hold);
+      await page.mouse.up();
+      await page.waitForTimeout(700);
+      expect((await state(page)).index).toBe(index);
+    });
+
   test("a short pull returns the photo and the next horizontal drag can page", async ({
     page,
   }) => {
@@ -779,9 +882,9 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     const from = await photoCenter(page);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(from.x, from.y + 75, { steps: 10 });
+    await page.mouse.move(from.x, from.y + 40, { steps: 10 });
     expect((await frame.boundingBox())?.width).toBe(before?.width);
-    expect((await photoCenter(page)).y - from.y).toBeCloseTo(75, 0);
+    expect((await photoCenter(page)).y - from.y).toBeCloseTo(40, 0);
     await page.waitForTimeout(300);
     await page.mouse.up();
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");

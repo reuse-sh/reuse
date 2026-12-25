@@ -385,7 +385,7 @@ test.describe("lightbox native drag across engines", {
 });
 
 test.describe("lightbox dismiss vibration", { tag: "@touch" }, () => {
-  test("a dismiss drag vibrates once when it first passes 120px, also when it goes back and passes again", async ({
+  test("a dismiss drag vibrates once when it first passes 50px, also when it goes back and passes again", async ({
     page,
   }) => {
     await open(page);

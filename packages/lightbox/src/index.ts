@@ -516,11 +516,15 @@ type Session = {
     focus: Point;
     moved: boolean;
     touch: boolean;
-    mouseOnPhoto?: boolean;
+    draggable?: boolean;
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
-    paged?: boolean;
+    /** The drag keeps its axis, or takes none when it has none yet. */
+    fixed?: boolean;
+    /** How far the photo was from its place when the press caught the strip. */
+    offset: number;
+    stroke: Stroke;
     reducedMotion: boolean;
     buzzed?: boolean;
     samples: Sample[];
@@ -863,12 +867,12 @@ const ZOOM_EASE = "cubic-bezier(.16,1,.3,1)";
 const NUDGE_DURATION = 220;
 const DOUBLE_TAP_TIME = 300;
 const DOUBLE_TAP_DISTANCE = 30;
-const DISMISS_DISTANCE = 120;
-const FLICK_SPEED = 0.4;
+const DISMISS_DISTANCE = 50;
+const FLICK_SPEED = 0.15;
+const FLICK_DISTANCE = 20;
 const FLICK_STRETCH = 50;
 const FLICK_TIME = 200;
-const TURN_DISTANCE = 20;
-const PAGE_DISTANCE = 30;
+const TURN_LIMIT = { x: 60, y: 30 };
 const SPEED_WINDOW = 80;
 const GLIDE_TIME = 180;
 const GLIDE_DURATION = 400;
@@ -881,6 +885,8 @@ const LOADING_DELAY = 300;
 const ZOOM_IDLE = 150;
 const LANDING_HANDOFF = 0.7;
 const MAX_THUMB_RATIO = 3;
+
+type Stroke = { from: number; to: number; since: number };
 
 type Pinned = { index: number; zoom: Zoom; left: boolean; right: boolean };
 
@@ -1010,6 +1016,18 @@ function matches(element: Element, selector: string) {
 
 function distance(points: Point[]) {
   return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+}
+
+// The last stretch a hand moved in one direction. A hand recoils as it lets go, so it turns only
+// once it comes back by more than a quarter of the stretch, and at least 20px.
+function follow(stroke: Stroke, { time, y }: Sample) {
+  const back = (y - stroke.to) * (stroke.to < stroke.from ? 1 : -1);
+  if (back <= 0) stroke.to = y;
+  else if (back > Math.max(20, Math.abs(stroke.to - stroke.from) / 4)) {
+    stroke.from = stroke.to;
+    stroke.to = y;
+    stroke.since = time;
+  }
 }
 
 function midpoint(points: Point[]): Point {
@@ -2926,7 +2944,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
     // A press held through a change of photo cannot turn into a dismissal of the new one.
-    if (s.gesture) s.gesture.paged = true;
+    if (s.gesture) {
+      s.gesture.fixed = true;
+      if (s.gesture.axis === "y") {
+        s.gesture.axis = "x";
+        interruptImageMotion(s);
+      }
+    }
     s.backdrop.style.opacity = "";
     const old = s.loaded.get(state.index);
     if (old) {
@@ -3970,6 +3994,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         moved: false,
         touch: s.gesture?.touch ?? true,
         pinched: false,
+        offset: 0,
+        stroke: { from: points[0].y, to: points[0].y, since: 0 },
         reducedMotion: prefersReducedMotion(s),
         samples,
       };
@@ -3999,13 +4025,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         const sample = pointerSample(event);
         s.pointers.set(event.pointerId, sample);
         const gesture = startGesture([sample]);
-        // A press that catches the strip between two photos only pages.
-        gesture.paged = !isSettled(s);
+        if (!isSettled(s)) {
+          const slide = s.slides[state.index].getBoundingClientRect();
+          gesture.offset = slide.left - s.viewport.getBoundingClientRect().left;
+          // A press that catches the strip far from the photo only pages.
+          gesture.fixed = Math.abs(gesture.offset) > slide.width / 2;
+        }
         gesture.touch = event.pointerType !== "mouse";
-        gesture.mouseOnPhoto =
-          !gesture.touch &&
-          !items[state.index]?.type &&
-          event.target === s.loaded.get(state.index)?.image;
+        // A mouse keeps its own use of a player and of what a host draws over the photo.
+        gesture.draggable =
+          gesture.touch ||
+          event.target === s.loaded.get(state.index)?.image ||
+          !(event.target as Element).closest(".re-lightbox-frame");
         const pinned = s.pinned;
         if (
           s.pointers.size === 1 &&
@@ -4034,9 +4065,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.pointers.set(event.pointerId, sample);
         const pinching = s.pointers.size > 1;
         const gesture = s.gesture;
-        const dx = sample.x - gesture.start.x;
+        let dx = sample.x - gesture.start.x;
         const dy = sample.y - gesture.start.y;
         if (Math.hypot(dx, dy) > 8 || pinching) gesture.moved = true;
+        follow(gesture.stroke, sample);
         gesture.samples.push(sample);
         while (
           gesture.samples[0].time <
@@ -4062,24 +4094,25 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         } else {
           const horizontal = Math.abs(dx);
           const vertical = Math.abs(dy);
-          gesture.paged ||= horizontal > PAGE_DISTANCE;
+          const { axis } = gesture;
+          if (axis === "x") gesture.fixed ||= horizontal > TURN_LIMIT.x;
+          if (axis === "y") gesture.fixed ||= vertical > TURN_LIMIT.y;
           if (
             !pinching &&
+            gesture.draggable &&
             gesture.zoom.scale <= 1 &&
             !gesture.pinched &&
-            // The first pixels of a vertical drag can go sideways, so a drag that has not paged far
-            // still turns once it is clearly vertical.
-            (!gesture.axis ||
-              (gesture.axis === "x" &&
-                !gesture.paged &&
-                vertical > 2 * horizontal)) &&
+            !gesture.fixed &&
+            // The first pixels of a drag can go astray, so it turns once it clearly goes the other
+            // way. The browser itself decides when a touch scrolls the strip sideways.
+            (!axis ||
+              (axis === "x" && vertical > 2 * horizontal) ||
+              (axis === "y" &&
+                !gesture.touch &&
+                horizontal > 1.5 * vertical)) &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
-            (gesture.touch || gesture.axis
-              ? Math.hypot(dx, dy) >= 10
-              : gesture.mouseOnPhoto && Math.max(horizontal, vertical) >= 5)
+            (Math.hypot(dx, dy) >= 10 || (!gesture.touch && horizontal >= 5))
           ) {
-            // The strip gives back the pixels it moved sideways, which the photo carries now.
-            if (gesture.axis) s.carousel.goTo(state.index, "instant");
             const range = panRange(
               gesture.zoom.scale,
               fit(state.index, s),
@@ -4092,9 +4125,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
                     !(dy > 0 && gesture.zoom.y >= range.max - 0.5)
                   ? "pan"
                   : "y";
-            if (gesture.axis !== "x") {
+            if (gesture.axis === "x") {
+              // The carousel takes the drag over from here, from where it was pressed.
+              if (axis) interruptImageMotion(s);
+            } else {
               gesture.moved = true;
-              s.carousel.setEnabled(false);
+              // The photo carries what the strip moved sideways, so the strip goes back in place.
+              if (axis || gesture.offset)
+                s.carousel.goTo(state.index, "instant");
+              if (gesture.offset) gesture.fixed = true;
+              gesture.start.x -= gesture.offset;
+              dx += gesture.offset;
+              // A mouse drag can still turn sideways, so the carousel keeps waiting for it.
+              if (gesture.touch || gesture.axis === "pan")
+                s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
             if (gesture.axis === "y") setPhase(s, "dragging");
@@ -4149,31 +4193,29 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
         const end = pointerSample(event);
         gesture.samples.push(end);
+        const { stroke, start } = gesture;
+        follow(stroke, end);
         // Distances from the start, so a drag taken back a little past it is no flick the other way.
         const samples = gesture.samples.map((sample) => ({
           ...sample,
-          y: Math.abs(sample.y - gesture.start.y),
+          y: Math.abs(sample.y - start.y),
         }));
-        const out = Math.abs(end.y - gesture.start.y);
-        const since = end.time - FLICK_TIME;
-        const turned = (from: number) =>
-          samples.some(
-            (sample) => sample.time > from && sample.y - out > TURN_DISTANCE,
-          );
+        const out = Math.abs(end.y - start.y);
+        const since = Math.max(end.time - FLICK_TIME, stroke.since);
         s.gesture = undefined;
         if (
           released &&
-          !turned(since) &&
+          // The hand was last heading away from the start.
+          (stroke.to - stroke.from) * (end.y - start.y) > 0 &&
           (out > DISMISS_DISTANCE ||
             // A hand slows down before it lets go, so the fastest stretch shortly before the
-            // release tells a flick, not the speed at the release. A jerk out and back can look
-            // like one across its peak.
-            samples.some(
-              (sample) =>
-                sample.time > since &&
-                velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED &&
-                !turned(sample.time - SPEED_WINDOW),
-            ))
+            // release tells a swipe from a pull that stopped, not the speed at the release.
+            (out > FLICK_DISTANCE &&
+              samples.some(
+                (sample) =>
+                  sample.time > since &&
+                  velocity(samples, sample, FLICK_STRETCH).y > FLICK_SPEED,
+              )))
         ) {
           void close();
           if (state.isClosing || session !== s) return;
@@ -4317,6 +4359,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       "wheel",
       (event) => {
         const zooming = event.ctrlKey || event.metaKey;
+        // A finger that slides on the mouse during a vertical drag does not scroll the strip.
+        if (s.gesture?.axis === "y") {
+          event.preventDefault();
+          return;
+        }
         if (
           !zooming &&
           (state.isClosing ||
