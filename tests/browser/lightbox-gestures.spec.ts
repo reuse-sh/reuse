@@ -850,6 +850,20 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     await expect(page.locator("dialog")).toHaveCount(0);
   });
 
+  test("a click beside the photo closes although the hand moves 7px", async ({
+    page,
+  }) => {
+    await open(page);
+    const dialog = page.locator("dialog");
+    await expect(dialog).toHaveAttribute("data-phase", "open");
+    const { x } = await photoCenter(page);
+    await page.mouse.move(x, 12);
+    await page.mouse.down();
+    await page.mouse.move(x, 19, { steps: 3 });
+    await page.mouse.up();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("a swipe right after a change of photo closes from the middle", async ({
     page,
   }) => {

@@ -516,7 +516,7 @@ type Session = {
     focus: Point;
     moved: boolean;
     touch: boolean;
-    mouseDismisses?: boolean;
+    dismisses?: boolean;
     pinched: boolean;
     pinned?: Pinned;
     axis?: "x" | "y" | "pan";
@@ -3998,11 +3998,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         gesture.paged = !isSettled(s);
         gesture.touch = event.pointerType !== "mouse";
         // A mouse keeps its own use of a player and of what a host draws over the photo.
-        gesture.mouseDismisses =
-          !gesture.touch &&
-          !items[state.index]?.type &&
-          (event.target === s.loaded.get(state.index)?.image ||
-            !(event.target as Element).closest(".re-lightbox-frame"));
+        gesture.dismisses =
+          gesture.touch ||
+          (!items[state.index]?.type &&
+            (event.target === s.loaded.get(state.index)?.image ||
+              !(event.target as Element).closest(".re-lightbox-frame")));
         const pinned = s.pinned;
         if (
           s.pointers.size === 1 &&
@@ -4067,10 +4067,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               (gesture.axis === "x" &&
                 !gesture.paged &&
                 vertical > 2 * horizontal)) &&
+            gesture.dismisses &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
-            (gesture.touch || gesture.axis
-              ? Math.hypot(dx, dy) >= 10
-              : gesture.mouseDismisses && Math.max(horizontal, vertical) >= 5)
+            (Math.hypot(dx, dy) >= 10 ||
+              (!gesture.touch && horizontal >= 5 && horizontal >= vertical))
           ) {
             const range = panRange(
               gesture.zoom.scale,
