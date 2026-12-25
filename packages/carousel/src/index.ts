@@ -132,8 +132,9 @@ function report(error: unknown) {
 
 // The last stretch a hand moved in one direction. A hand recoils as it lets go, so it turns only
 // once it comes back by more than a quarter of the stretch, and at least 20px.
-function follow(stroke: { from: number; to: number }, at: number) {
-  const back = (at - stroke.to) * (stroke.to < stroke.from ? 1 : -1);
+function follow(stroke: { from: number; to: number; at: number }, at: number) {
+  const back = (at - stroke.to) * Math.sign(stroke.from - stroke.to);
+  stroke.at = at;
   if (back <= 0) stroke.to = at;
   else if (back > Math.max(20, Math.abs(stroke.to - stroke.from) / 4)) {
     stroke.from = stroke.to;
@@ -426,7 +427,7 @@ export function createCarousel(
     position: number;
     moved: boolean;
     caught: boolean;
-    stroke: { from: number; to: number };
+    stroke: { from: number; to: number; at: number };
     samples: { time: number; position: number }[];
   } | null = null;
   let grabbedTouch: number | undefined;
@@ -1569,7 +1570,6 @@ export function createCarousel(
     const nearest = nearestIndex(current);
     const rest = targetAt(nearest, current);
     const heading = stroke.to < stroke.from !== rtl ? 1 : -1;
-    const ahead = indexAhead(heading);
     if (
       moved &&
       snap &&
@@ -1583,18 +1583,18 @@ export function createCarousel(
       moved &&
       snap &&
       velocity * heading < FLICK_VELOCITY &&
-      Math.abs(targetAt(ahead, current) - rest) > snapport / 2
+      widths[nearest] > snapport / 2
     ) {
       // Half of a slide that fills the strip is a long way for a mouse, so where the hand was
       // heading decides, not the nearest slide or the recoil at the release.
-      const past = (current - rest) * heading;
+      const past = (current - rest) * heading + Math.abs(stroke.to - stroke.at);
       if (
         past >
         (velocity * heading > PAGE_VELOCITY
           ? PAGE_FLICK_DISTANCE
           : PAGE_DISTANCE)
       )
-        goTo(ahead, "smooth", heading, speed, current);
+        goTo(indexAhead(heading), "smooth", heading, speed, current);
       else goTo(nearest, "smooth", undefined, speed, current);
     } else if (moved && snap && Math.abs(velocity) >= FLICK_VELOCITY) {
       const end = targetAt(projected, stop);
@@ -2112,7 +2112,7 @@ export function createCarousel(
       position: position() + (stretch && undoRubberBand(stretch)),
       moved: false,
       caught,
-      stroke: { from: 0, to: 0 },
+      stroke: { from: 0, to: 0, at: 0 },
       samples: [],
     };
     // A slide with a cursor of its own keeps it until the drag starts.

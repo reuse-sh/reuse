@@ -519,7 +519,10 @@ type Session = {
     draggable?: boolean;
     pinched: boolean;
     pinned?: Pinned;
-    axis?: "x" | "y" | "pan";
+    /** "done" once a change of photo has ended a vertical drag that is still held. */
+    axis?: "x" | "y" | "pan" | "done";
+    /** A tall photo closes only downward. */
+    downward?: boolean;
     /** The drag keeps its axis, or takes none when it has none yet. */
     fixed?: boolean;
     /** How far the photo was from its place when the press caught the strip. */
@@ -873,6 +876,7 @@ const FLICK_DISTANCE = 20;
 const FLICK_STRETCH = 50;
 const FLICK_TIME = 200;
 const TURN_LIMIT = { x: 60, y: 30 };
+const TURN_DISTANCE = 30;
 const SPEED_WINDOW = 80;
 const GLIDE_TIME = 180;
 const GLIDE_DURATION = 400;
@@ -886,7 +890,7 @@ const ZOOM_IDLE = 150;
 const LANDING_HANDOFF = 0.7;
 const MAX_THUMB_RATIO = 3;
 
-type Stroke = { from: number; to: number; since: number };
+type Stroke = { from: number; to: number; time: number; since: number };
 
 type Pinned = { index: number; zoom: Zoom; left: boolean; right: boolean };
 
@@ -1021,13 +1025,14 @@ function distance(points: Point[]) {
 // The last stretch a hand moved in one direction. A hand recoils as it lets go, so it turns only
 // once it comes back by more than a quarter of the stretch, and at least 20px.
 function follow(stroke: Stroke, { time, y }: Sample) {
-  const back = (y - stroke.to) * (stroke.to < stroke.from ? 1 : -1);
-  if (back <= 0) stroke.to = y;
-  else if (back > Math.max(20, Math.abs(stroke.to - stroke.from) / 4)) {
+  const back = (y - stroke.to) * Math.sign(stroke.from - stroke.to);
+  if (back > 0) {
+    if (back <= Math.max(20, Math.abs(stroke.to - stroke.from) / 4)) return;
     stroke.from = stroke.to;
-    stroke.to = y;
-    stroke.since = time;
+    stroke.since = stroke.time;
   }
+  stroke.to = y;
+  stroke.time = time;
 }
 
 function midpoint(points: Point[]): Point {
@@ -2947,7 +2952,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (s.gesture) {
       s.gesture.fixed = true;
       if (s.gesture.axis === "y") {
-        s.gesture.axis = "x";
+        s.gesture.axis = "done";
         interruptImageMotion(s);
       }
     }
@@ -3995,7 +4000,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         touch: s.gesture?.touch ?? true,
         pinched: false,
         offset: 0,
-        stroke: { from: points[0].y, to: points[0].y, since: 0 },
+        stroke: { from: points[0].y, to: points[0].y, time: 0, since: 0 },
         reducedMotion: prefersReducedMotion(s),
         samples,
       };
@@ -4035,7 +4040,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         // A mouse keeps its own use of a player and of what a host draws over the photo.
         gesture.draggable =
           gesture.touch ||
-          event.target === s.loaded.get(state.index)?.image ||
+          (event.target as Element).matches(".re-lightbox-image") ||
           !(event.target as Element).closest(".re-lightbox-frame");
         const pinned = s.pinned;
         if (
@@ -4065,6 +4070,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.pointers.set(event.pointerId, sample);
         const pinching = s.pointers.size > 1;
         const gesture = s.gesture;
+        if (gesture.axis === "done") {
+          event.preventDefault();
+          return;
+        }
         let dx = sample.x - gesture.start.x;
         const dy = sample.y - gesture.start.y;
         if (Math.hypot(dx, dy) > 8 || pinching) gesture.moved = true;
@@ -4109,7 +4118,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
               (axis === "x" && vertical > 2 * horizontal) ||
               (axis === "y" &&
                 !gesture.touch &&
-                horizontal > 1.5 * vertical)) &&
+                horizontal >= TURN_DISTANCE &&
+                horizontal > 2 * vertical)) &&
             // The carousel starts a mouse drag at 5px horizontally, on the same event at window.
             (Math.hypot(dx, dy) >= 10 || (!gesture.touch && horizontal >= 5))
           ) {
@@ -4141,7 +4151,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
                 s.carousel.setEnabled(false);
               s.viewport.setPointerCapture?.(event.pointerId);
             }
-            if (gesture.axis === "y") setPhase(s, "dragging");
+            if (gesture.axis === "y") {
+              gesture.downward = range.max - range.min > 1;
+              setPhase(s, "dragging");
+            }
           }
           if (
             gesture.zoom.scale > 1 ||
@@ -4200,13 +4213,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           ...sample,
           y: Math.abs(sample.y - start.y),
         }));
-        const out = Math.abs(end.y - start.y);
+        // The furthest point of the stretch, so the recoil at the release takes nothing away.
+        const out = Math.abs(stroke.to - start.y);
         const since = Math.max(end.time - FLICK_TIME, stroke.since);
         s.gesture = undefined;
         if (
           released &&
-          // The hand was last heading away from the start.
-          (stroke.to - stroke.from) * (end.y - start.y) > 0 &&
+          // The hand was last heading away from the start. One that crossed it on the way back goes
+          // further out than it came from.
+          out > Math.abs(stroke.from - start.y) &&
+          (!gesture.downward || stroke.to > start.y) &&
           (out > DISMISS_DISTANCE ||
             // A hand slows down before it lets go, so the fastest stretch shortly before the
             // release tells a swipe from a pull that stopped, not the speed at the release.

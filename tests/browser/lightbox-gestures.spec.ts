@@ -538,6 +538,25 @@ test.describe("lightbox dismiss by the hand's movement", {
     ["a 100px pull over 500ms", [[100, 500]], 0, true],
     ["a 100px swipe held for 300ms", [[100, 100]], 300, true],
     ["a 40px swipe over 200ms", [[40, 200]], 0, true],
+    ["a 24px flick", [[24, 120]], 0, true],
+    [
+      "a slow 60px pull that recoils 16px",
+      [
+        [60, 600],
+        [44, 150],
+      ],
+      0,
+      true,
+    ],
+    [
+      "a 60px pull taken back 30px past the start",
+      [
+        [60, 100],
+        [-30, 150],
+      ],
+      0,
+      false,
+    ],
     ["a 40px swipe held for 300ms", [[40, 100]], 300, false],
     ["a 30px pull over 500ms", [[30, 500]], 0, false],
     [
@@ -835,15 +854,47 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     const from = await photoCenter(page);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(from.x, from.y - 100, { steps: 6 });
+    await page.mouse.move(from.x - 10, from.y - 100, { steps: 6 });
     await page.keyboard.press("ArrowRight");
     await expect.poll(async () => (await state(page)).index).toBe(1);
-    await page.waitForTimeout(600);
-    await page.mouse.move(from.x, from.y - 140, { steps: 3 });
+    await page.mouse.move(from.x - 10, from.y - 140, { steps: 3 });
     await page.mouse.up();
+    await page.waitForTimeout(700);
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
-    expect((await state(page)).isClosing).toBe(false);
+    expect((await state(page)).index).toBe(1);
     expect((await photoCenter(page)).y).toBeCloseTo(from.y, 0);
+  });
+
+  test("a tall photo pulled down from its top and then up past the press stays open", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate(() =>
+      (
+        window as unknown as { lightbox: { setItems(items: unknown[]): void } }
+      ).lightbox.setItems([
+        {
+          src: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="8000"><rect width="1170" height="8000" fill="teal"/></svg>')}`,
+          width: 1170,
+          height: 8000,
+          alt: "Tall",
+        },
+      ]),
+    );
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+    await page.waitForTimeout(500);
+    await page.mouse.move(500, 300);
+    await page.mouse.down();
+    await page.mouse.move(500, 315, { steps: 4 });
+    await expect(page.locator("dialog")).toHaveAttribute(
+      "data-phase",
+      "dragging",
+    );
+    await page.mouse.move(500, 235, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    expect((await state(page)).isClosing).toBe(false);
+    expect((await state(page)).isOpen).toBe(true);
   });
 
   for (const [name, back, hold, index] of [
