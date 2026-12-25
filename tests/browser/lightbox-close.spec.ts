@@ -1410,6 +1410,35 @@ test.describe("focus after close", { tag: "@desktop" }, () => {
     await expect(page.locator("dialog")).toHaveCount(0);
   }
 
+  for (const [name, tileStyle, parentStyle] of [
+    ["a tile", "opacity:0", ""],
+    ["a tile inside a slide", "", "opacity:0"],
+  ])
+    test(`${name} at opacity 0 has the focus back while the photo fades`, async ({
+      page,
+    }) => {
+      await tilePage(
+        page,
+        `<div style="padding:100px;${parentStyle}">${tile(0, tileStyle)}</div><button>After</button>`,
+      );
+      await page.locator(".tile").evaluate((node: HTMLElement) => {
+        node.tabIndex = 0;
+        node.focus();
+      });
+      await openAt(page, 0);
+      const closing = await page.evaluate(() => {
+        const win = window as Window;
+        win.closing = win.lightbox.close();
+        return [
+          document.querySelector("dialog")?.dataset.phase,
+          document.activeElement?.className,
+        ];
+      });
+      expect(closing).toEqual(["closing", "tile"]);
+      await finishClose(page);
+      await expect(page.locator(".tile")).toBeFocused();
+    });
+
   test("a mouse open focuses the close button without a ring", async ({
     page,
   }) => {

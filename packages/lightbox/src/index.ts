@@ -1756,6 +1756,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.hiddenOrigin = undefined;
   }
 
+  const isUnseen = (tile: HTMLElement | null) =>
+    tile?.checkVisibility?.({ opacityProperty: true }) === false;
+
   function hideOrigin(s: Session) {
     restoreOrigin(s);
     if (items[state.index]?.type === "iframe") return;
@@ -2086,11 +2089,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
     const tile = originOf(state.index);
     // On a tile at opacity 0 the photo would land where nothing shows.
-    const isUnseen =
-      closing && tile?.checkVisibility?.({ opacityProperty: true }) === false;
-    // Hiding it as well would only keep clicks from it.
-    if (isUnseen) restoreOrigin(s);
-    const origin = isUnseen ? undefined : tile;
+    const origin = closing && isUnseen(tile) ? undefined : tile;
     const rect = origin && rendered(origin);
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
@@ -5583,8 +5582,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.pointers.clear();
     s.gesture = undefined;
     delete s.dialog.dataset.panning;
-    // beforeclose may have rendered the tile again.
-    hideOrigin(s);
+    // beforeclose may have rendered the tile again. Hiding one that nobody sees would only keep
+    // clicks and the returning focus from it.
+    if (isUnseen(originOf(state.index))) restoreOrigin(s);
+    else hideOrigin(s);
     chromeInput(s, { type: "close" });
     publish({ isClosing: true });
     leaveFullscreen(s);
