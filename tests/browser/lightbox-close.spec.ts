@@ -474,6 +474,60 @@ test("a tile scrolled out of its own clipping container fades in place", async (
   await finishClose(page);
 });
 
+for (const [name, tileStyle, parentStyle] of [
+  ["a tile", "opacity:0", ""],
+  ["a tile inside a slide", "", "opacity:0"],
+])
+  test(`${name} at opacity 0 fades in place`, async ({ page }) => {
+    await tilePage(
+      page,
+      `<div style="padding:100px;${parentStyle}">${tile(0, tileStyle)}</div>`,
+    );
+    await openAt(page, 0);
+    const frame = await page.locator(".re-lightbox-frame").boundingBox();
+    const landing = await closeAtLastFrame(page);
+    expect(landing.copy).toBeNull();
+    expect(landing.frame).toEqual(frame);
+    expect(landing.frameOpacity).toBe(0);
+    await finishClose(page);
+  });
+
+for (const fades of [true, false])
+  test(`a tall photo ${fades ? "keeps its window as it fades in place" : "leaves its window as it flies to its tile"}`, async ({
+    page,
+  }) => {
+    await tilePage(
+      page,
+      `<div style="padding:100px${fades ? ";margin-top:3000px" : ""}">${tile(0)}</div>`,
+    );
+    await page.evaluate(() => {
+      const { items } = window as unknown as {
+        items: { width: number; height: number }[];
+      };
+      Object.assign(items[0], { width: 800, height: 2800 });
+    });
+    await openAt(page, 0);
+    const slide = page.locator(".re-lightbox-slide");
+    await expect(slide).toHaveAttribute("data-framed", "rest");
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document
+            .getAnimations()
+            .every(({ playState }) => playState === "finished"),
+        ),
+      )
+      .toBe(true);
+    const clip = () =>
+      slide.evaluate((node) => getComputedStyle(node).clipPath);
+    const window = await clip();
+    expect(window).not.toBe("inset(0px)");
+    const landing = await closeAtLastFrame(page);
+    expect(landing.copy === null).toBe(fades);
+    expect(await clip()).toBe(fades ? window : "inset(0px)");
+    await finishClose(page);
+  });
+
 test("a tile the page renders again in beforeclose stays hidden for the flight and shows after it", async ({
   page,
 }) => {

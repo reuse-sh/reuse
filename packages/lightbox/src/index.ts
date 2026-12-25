@@ -2082,7 +2082,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           : "inset(0px round 0px)",
       opacity: current.opacity || "1",
     };
-    const origin = originOf(state.index);
+    const tile = originOf(state.index);
+    // On a tile at opacity 0 the photo would land where nothing shows.
+    const origin =
+      closing && tile?.checkVisibility?.({ opacityProperty: true }) === false
+        ? undefined
+        : tile;
     const rect = origin && rendered(origin);
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
@@ -2140,6 +2145,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         ease,
       );
     }
+    s.slides[state.index]?.style.removeProperty("clip-path");
     const roomOf = (box: DOMRect) => ({
       left: box.left + s.inset.left,
       top: box.top,
@@ -5561,6 +5567,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     leaveFullscreen(s);
     for (const entry of s.loaded.values()) entry.media?.mounted?.pause?.();
     s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
+    const slide = s.slides[state.index];
+    // A tall photo that fades in place keeps the window it is seen through. A flight opens it.
+    if (slide?.hasAttribute("data-framed"))
+      Object.assign(slide.style, {
+        clipPath:
+          s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath,
+        transition: "none",
+      });
     setPhase(s, "closing");
     const open = s.dialog.getBoundingClientRect();
     s.restoreScroll();
