@@ -210,6 +210,302 @@ test("shows the spinner only after 300ms of loading, and never for a cached file
   expect(await page.evaluate(() => (window as Window).marks.spinner)).toBe(0);
 });
 
+// marks.rise becomes the most the buttons at the end of the bar regain on any frame from here on.
+const recordButtons = (page: Page) =>
+  page.evaluate(() => {
+    const marks = (window as Window).marks;
+    marks.rise = 0;
+    const [bar, end] = ["toolbar", "toolbar-end"].map((name) =>
+      getComputedStyle(
+        document.querySelector(`.re-lightbox-${name}`) as Element,
+      ),
+    );
+    const read = () => Number(bar.opacity) * Number(end.opacity);
+    let last = read();
+    const sample = () => {
+      const now = read();
+      marks.rise = Math.max(marks.rise, now - last);
+      last = now;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+
+// How far an element moves sideways over the next two seconds.
+const travelOf = (page: Page, selector: string) =>
+  page.evaluate(
+    (name) =>
+      new Promise<number>((resolve) => {
+        const element = document.querySelector(name) as Element;
+        const seen: number[] = [];
+        const start = performance.now();
+        const sample = () => {
+          seen.push(element.getBoundingClientRect().x);
+          if (performance.now() - start < 2000) requestAnimationFrame(sample);
+          else resolve(Math.max(...seen) - Math.min(...seen));
+        };
+        sample();
+      }),
+    selector,
+  );
+
+const slowItems = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    src: `/img/slow${index}-1200x800.jpg`,
+    width: 1200,
+    height: 800,
+  }));
+
+test("the counter widens around the spinner, which stays while the other controls hide", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  serveImages(() => ({}));
+  route(async ({ pathname }) => {
+    if (pathname.startsWith("/img/slow")) await arrived;
+    return undefined;
+  });
+  await create(page, { autoHide: 2000 });
+  await open(page, slowItems(3));
+  const dialog = page.locator("dialog");
+  const read = () =>
+    page.evaluate(() => {
+      const find = (name: string) =>
+        document.querySelector(`.re-lightbox-${name}`) as HTMLElement;
+      const ring = getComputedStyle(
+        find("toolbar-start > .re-lightbox-counter"),
+        "::after",
+      );
+      return {
+        counter: Math.round(find("counter").getBoundingClientRect().width),
+        ring: [ring.content, ring.width, ring.animationName],
+        bar: getComputedStyle(find("toolbar")).opacity,
+        end: getComputedStyle(find("toolbar-end")).opacity,
+      };
+    });
+  const rest = await read();
+  expect(rest.ring[0]).toBe("none");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await expect.poll(read).toEqual({
+    counter: rest.counter + 20,
+    ring: ['""', "14px", "re-lightbox-spin, re-lightbox-ring-in"],
+    bar: "1",
+    end: "1",
+  });
+  await expect(
+    page.locator(".re-lightbox-frame .re-lightbox-loading"),
+  ).toHaveCount(0);
+
+  await page.mouse.move(400, 300);
+  await page.mouse.move(440, 340);
+  await expect(dialog).toHaveAttribute("data-chrome", "hidden");
+  await expect.poll(read).toMatchObject({ bar: "1", end: "0" });
+
+  // The bar fades out with the spinner, and the hidden buttons in it must not flash meanwhile.
+  await recordButtons(page);
+  release();
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+  await expect.poll(read).toEqual({
+    counter: rest.counter,
+    ring: rest.ring,
+    bar: "0",
+    end: "0",
+  });
+  expect(await page.evaluate(() => (window as Window).marks.rise)).toBe(0);
+});
+
+test("a spinner that starts while the controls fade out does not bring the buttons back", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages(() => ({ delay: 60_000 }));
+  // The spinner comes at 300ms, about halfway through the fade.
+  await create(page, { autoHide: 150 });
+  await page.addStyleTag({
+    content: ".re-lightbox { --re-lightbox-open-duration: 0ms !important; }",
+  });
+  await open(page, slowItems(3));
+  const dialog = page.locator("dialog");
+  await expect(dialog).toHaveAttribute("data-chrome", "hidden");
+  await recordButtons(page);
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await expect(page.locator(".re-lightbox-toolbar")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".re-lightbox-toolbar-end")).toHaveCSS(
+    "opacity",
+    "0",
+  );
+  expect(await page.evaluate(() => (window as Window).marks.rise)).toBe(0);
+});
+
+test("without a counter in the corner the spinner stands there alone, after the page's own slot", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    "<style>.no-counter .re-lightbox-counter{display:none}</style>",
+    ["lightbox/base.css", "lightbox/theme.css"],
+  );
+  serveImages(() => ({ delay: 60_000 }));
+  const dialog = page.locator("dialog");
+  const spinner = page.getByRole("status", { name: "Loading" });
+  const cases: [Record<string, unknown>, number][] = [
+    [{ controls: { counter: false } }, 3],
+    [{ className: "no-counter" }, 3],
+    [{}, 1],
+  ];
+  for (const [options, count] of cases) {
+    await create(page, options);
+    await open(page, slowItems(count));
+    await expect(dialog).toHaveAttribute("data-spinner", "corner");
+    expect(await spinner.boundingBox()).toEqual({
+      x: 16,
+      y: 23,
+      width: 26,
+      height: 26,
+    });
+    await page.evaluate(() => (window as Window).lightbox.close());
+  }
+
+  await page.evaluate(async () => {
+    const { createLightbox } = await import("/modules/lightbox/index.js");
+    const lightbox = createLightbox({
+      history: false,
+      controls: { counter: false },
+      slots: {
+        toolbarStart: ({ document }: { document: Document }) => {
+          const node = document.createElement("p");
+          node.className = "title";
+          node.textContent = "Monday";
+          return { node };
+        },
+      },
+    });
+    Object.assign(window, { lightbox });
+  });
+  await open(page, slowItems(3));
+  await expect(dialog).toHaveAttribute("data-spinner", "corner");
+  const title = page.locator(".title");
+  const right = (box: { x: number; width: number } | null) =>
+    (box?.x ?? 0) + (box?.width ?? 0);
+  expect((await spinner.boundingBox())?.x).toBeCloseTo(
+    right(await title.boundingBox()) + 8,
+    0,
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  const zoom = page.locator(".re-lightbox-zoom");
+  for (const whiteSpace of ["normal", "nowrap"]) {
+    await title.evaluate((node, value) => {
+      node.textContent = "Monday, 25 September 2026";
+      node.style.whiteSpace = value;
+    }, whiteSpace);
+    const disc = await spinner.boundingBox();
+    const text = await title.boundingBox();
+    const button = await zoom.boundingBox();
+    expect(right(disc)).toBeLessThanOrEqual(button?.x ?? 0);
+    expect(disc?.y).toBeGreaterThanOrEqual(
+      (text?.y ?? 0) + (text?.height ?? 0),
+    );
+  }
+});
+
+test("the spinner leaves a counter that a narrower screen hides", async ({
+  page,
+}) => {
+  await mount(
+    page,
+    "<style>@media (max-width:400px){.re-lightbox-counter{display:none}}</style>",
+    ["lightbox/base.css", "lightbox/theme.css"],
+  );
+  serveImages(() => ({ delay: 60_000 }));
+  await create(page);
+  await open(page, slowItems(3));
+  const dialog = page.locator("dialog");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(dialog).toHaveAttribute("data-spinner", "corner");
+});
+
+test("the counter's digits stay in place beside the spinner on a right-to-left page", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages((path) => ({ delay: path.includes("slow") ? 60_000 : 0 }));
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await create(page);
+  await open(page, [
+    ...slowItems(1),
+    { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
+  ]);
+  const dialog = page.locator("dialog");
+  const travel = travelOf(page, ".re-lightbox-counter-number:last-child");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+  expect(await travel).toBeLessThan(0.5);
+});
+
+test("the spinner never moves the buttons on a 320px screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages(() => ({ delay: 60_000 }));
+  await create(page, {
+    controls: { download: true, fullscreen: true, slideshow: true },
+  });
+  await open(page, [
+    ...slowItems(1),
+    { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
+  ]);
+  const dialog = page.locator("dialog");
+  const travel = travelOf(page, ".re-lightbox-close");
+  await expect(dialog).toHaveAttribute("data-spinner", "counter");
+  await page.waitForTimeout(300);
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+  expect(await travel).toBeLessThan(0.5);
+});
+
+test("the spinner follows the current photo and shows while it is zoomed", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  serveImages((path) => ({ delay: path.includes("slow") ? 60_000 : 0 }));
+  await create(page);
+  await open(page, [
+    { src: "/img/quick-1200x800.jpg", width: 1200, height: 800 },
+    ...slowItems(1),
+  ]);
+  const dialog = page.locator("dialog");
+  const spinner = page.getByRole("status", { name: "Loading" });
+  await expect.poll(() => shown(page)).toBe("/img/quick-1200x800.jpg");
+  await page.waitForTimeout(500);
+  await expect(spinner).toHaveCount(0);
+
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect(spinner).toHaveCount(1);
+  await page.evaluate(() => (window as Window).lightbox.zoomTo(2));
+  await expect(dialog).toHaveAttribute("data-zoomed", "true");
+  await page.waitForTimeout(400);
+  await expect(page.locator(".re-lightbox-counter")).toBeVisible();
+  await expect(page.locator(".re-lightbox-toolbar-start")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await page.evaluate(() => (window as Window).lightbox.zoomTo(1));
+
+  await page.evaluate(() => (window as Window).lightbox.goTo(0));
+  await expect(spinner).toHaveCount(0);
+  await expect(dialog).not.toHaveAttribute("data-spinner");
+});
+
 test("a failed image offers a retry that loads the same file, while paging goes on", async ({
   page,
 }) => {

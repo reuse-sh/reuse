@@ -32,7 +32,6 @@ export function lightboxImages(): World {
       if (!this.className) requests.push(this);
     },
   );
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   const items = Array.from({ length: count }, (_, index) => ({
     src: `https://example.test/full-${index}.jpg`,
     previewSrc:
@@ -85,14 +84,17 @@ export function lightboxImages(): World {
             frame.querySelectorAll(".re-lightbox-error").length ===
               Number(frame.hasAttribute("data-error")),
         ),
-      "a spinner shows only on a loading frame, at most one": () =>
-        frames().every((frame) => {
-          const spinners = frame.querySelectorAll(".re-lightbox-loading");
-          return (
-            spinners.length === 0 ||
-            (spinners.length === 1 && frame.hasAttribute("data-loading"))
-          );
-        }),
+      "a spinner shows only while the current frame loads, at most one": () => {
+        const spinners = document.querySelectorAll(".re-lightbox-loading");
+        const marked = document.querySelector("dialog[data-spinner]") !== null;
+        return (
+          spinners.length === Number(marked) &&
+          (!marked ||
+            document.querySelector(
+              '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame[data-loading]',
+            ) !== null)
+        );
+      },
       "a shown frame shows its full file": () =>
         frames().every(
           (frame) =>
@@ -114,10 +116,11 @@ export function lightboxImages(): World {
         index,
         requests.length,
         vi.getTimerCount(),
+        document.querySelectorAll(".re-lightbox-loading").length,
         frames()
           .map(
             (frame) =>
-              `${frame.getAttribute("data-loading")}${frame.getAttribute("data-error")}${frame.querySelectorAll(".re-lightbox-loading").length}${frame.querySelector("img")?.getAttribute("src")}`,
+              `${frame.getAttribute("data-loading")}${frame.getAttribute("data-error")}${frame.querySelector("img")?.getAttribute("src")}`,
           )
           .join(","),
       ].join("|");

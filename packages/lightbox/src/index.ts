@@ -1,6 +1,5 @@
 import { type Carousel, createCarousel } from "@reuse-sh/carousel";
 import type { CarouselInternals } from "@reuse-sh/carousel/internal";
-import { createThinkingDots } from "@reuse-sh/loaders";
 import {
   type ChromeInput,
   type ChromeModel,
@@ -394,6 +393,8 @@ type LoadedSlide = {
   /** The pixel width of the file on screen, once the full file shows. */
   natural?: number;
   status: "idle" | "loading" | "settled" | "failed";
+  /** Loading for longer than LOADING_DELAY, so the spinner shows while this slide is current. */
+  slow?: boolean;
   load: (priority: "high" | "low") => void;
   /** The full file's swap, held until the open flight has landed or the gesture on it ends. */
   commit?: () => void;
@@ -441,6 +442,7 @@ type Session = {
   openingFocus: HTMLElement | null;
   zoomed: boolean;
   toolbar: HTMLDivElement;
+  spinner?: HTMLSpanElement;
   footer: HTMLDivElement;
   /** What the footer slot added, whose height the photo leaves room for. */
   footerSlots: Element[];
@@ -877,7 +879,6 @@ const EDGE_PAGE = 0.3;
 const KEY_PAN = 0.1;
 const LOADING_DELAY = 300;
 const ZOOM_IDLE = 150;
-const SPINNER_SIZE = 32;
 const LANDING_HANDOFF = 0.7;
 const MAX_THUMB_RATIO = 3;
 
@@ -1985,10 +1986,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (!entry.media) {
       copy = entry.frame.cloneNode(true) as HTMLElement;
       copy.querySelector(".re-lightbox-image")?.replaceWith(photo);
-      for (const part of copy.querySelectorAll(
-        ".re-lightbox-loading, .re-lightbox-error",
-      ))
-        part.remove();
+      copy.querySelector(".re-lightbox-error")?.remove();
     }
     copy.classList.add("re-lightbox-landing");
     copy.setAttribute("aria-hidden", "true");
@@ -2440,6 +2438,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       });
     applyZoom(s, false);
     ringThumb(s, false);
+    showSpinner(s);
     if (!sameZoom(before, state.zoom)) publish({});
   }
 
@@ -2519,24 +2518,44 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     element?.setAttribute("aria-label", label);
   }
 
-  function spin(s: Session, frame: HTMLElement) {
-    const doc = s.dialog.ownerDocument;
-    const status = doc.createElement("span");
-    status.className = "re-lightbox-loading";
-    status.setAttribute("role", "status");
-    setLabel(status, s.strings.loading);
-    const canvas = doc.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    status.append(canvas);
-    frame.append(status);
-    let dots: ReturnType<typeof createThinkingDots> | undefined;
-    try {
-      dots = createThinkingDots(canvas, { size: SPINNER_SIZE });
-    } catch {}
-    return () => {
-      dots?.destroy();
-      status.remove();
+  function awaitLoad(s: Session, entry: LoadedSlide) {
+    const mark = (slow: boolean) => {
+      entry.slow = slow;
+      showSpinner(s);
     };
+    const wait = setTimeout(() => mark(true), LOADING_DELAY);
+    return () => {
+      clearTimeout(wait);
+      if (entry.slow) mark(false);
+    };
+  }
+
+  // The counter in the corner draws the spinner; without one there, the status draws its own.
+  // The counter is hidden from screen readers, so the status is a separate element in both cases.
+  function showSpinner(s: Session) {
+    if (session !== s) return;
+    if (!s.loaded.get(state.index)?.slow) {
+      s.spinner?.remove();
+      s.spinner = undefined;
+      delete s.dialog.dataset.spinner;
+      return;
+    }
+    const start = s.toolbar.firstElementChild;
+    if (!s.spinner) {
+      s.spinner = s.dialog.ownerDocument.createElement("span");
+      s.spinner.className = "re-lightbox-loading";
+      s.spinner.setAttribute("role", "status");
+      setLabel(s.spinner, s.strings.loading);
+      start?.append(s.spinner);
+      // The bar returns for the spinner, so buttons that were still fading out with it leave now.
+      if (state.chrome === "hidden")
+        for (const fade of s.toolbar.lastElementChild?.getAnimations?.() ?? [])
+          fade.finish();
+    }
+    const counter = s.counters.find((node) => node.parentElement === start);
+    s.dialog.dataset.spinner = counter?.getClientRects().length
+      ? "counter"
+      : "corner";
   }
 
   // A player mounts in its own layer above the poster, which stays under it.
@@ -2569,16 +2588,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     }
     if (mounted.ready) {
       entry.frame.dataset.loading = "true";
-      const wait = setTimeout(() => {
-        stop = spin(s, entry.frame);
-      }, LOADING_DELAY);
-      let stop = () => clearTimeout(wait);
+      const stop = awaitLoad(s, entry);
       const settle = () => {
         if (media.abort !== abort) return;
         stop();
         entry.frame.removeAttribute("data-loading");
       };
-      abort.signal.addEventListener("abort", () => stop());
+      abort.signal.addEventListener("abort", stop);
       void mounted.ready.then(settle, settle);
     }
     layout(s);
@@ -2671,19 +2687,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       }
       let alive = true;
       let cleanup: undefined | (() => void);
-      let wait: ReturnType<typeof setTimeout> | undefined;
-      let spinner: undefined | (() => void);
+      let stopWaiting: undefined | (() => void);
       frame.append(image);
       s.slides[index].append(frame);
-      const stopWaiting = () => {
-        clearTimeout(wait);
-        wait = undefined;
-        spinner?.();
-        spinner = undefined;
-      };
-      const showSpinner = () => {
-        if (alive && session === s) spinner = spin(s, frame);
-      };
       const fetcher = (url: string, init?: RequestInit) =>
         (doc.defaultView ?? globalThis).fetch(url, init);
       let shown = "";
@@ -2784,11 +2790,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         loader.setAttribute("fetchpriority", priority);
         entry.loader = loader;
         entry.status = "loading";
-        wait = setTimeout(showSpinner, LOADING_DELAY);
+        stopWaiting = awaitLoad(s, entry);
         const settle = (status: "settled" | "failed") => {
           if (entry.status !== "loading") return;
           entry.status = status;
-          stopWaiting();
+          stopWaiting?.();
           startLoads(s);
         };
         loader.onload = () => {
@@ -2867,7 +2873,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         load,
         cancel: () => {
           alive = false;
-          stopWaiting();
+          stopWaiting?.();
           entry.commit = undefined;
           if (entry.loader) {
             entry.loader.onload = null;
@@ -3179,6 +3185,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     centerThumb(s);
     ringThumb(s, true);
     applyZoom(s);
+    showSpinner(s);
   }
 
   function rove(s: Session, index: number) {
@@ -4751,8 +4758,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     setLabel(s.thumbStrip, strings.thumbnails);
     for (const [index, thumb] of s.thumbs.entries())
       setLabel(thumb, strings.thumbnail(index, items.length));
-    for (const node of s.stage.querySelectorAll(".re-lightbox-loading"))
-      setLabel(node, strings.loading);
+    setLabel(s.spinner, strings.loading);
     for (const node of s.stage.querySelectorAll(".re-lightbox-error p"))
       node.textContent = strings.error;
     for (const node of s.stage.querySelectorAll(".re-lightbox-retry"))

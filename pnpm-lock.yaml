@@ -403,9 +403,6 @@ importers:
       '@reuse-sh/carousel':
         specifier: workspace:*
         version: link:../carousel
-      '@reuse-sh/loaders':
-        specifier: workspace:*
-        version: link:../loaders
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
