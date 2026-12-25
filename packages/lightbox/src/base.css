@@ -526,11 +526,12 @@
   clip-path: inset(50%);
 }
 /* The spinner never pushes the buttons off a narrow screen: the counter's extra room is taken back,
-   and a slot beside the disc makes room for it. */
+   and a disc without room beside a slot goes below it. */
 .re-lightbox[data-spinner="counter"] .re-lightbox-toolbar-start {
   margin-inline-end: calc(-6px - var(--re-lightbox-spinner-size, 14px));
 }
 .re-lightbox[data-spinner="corner"] .re-lightbox-toolbar-start {
+  flex-wrap: wrap;
   min-width: 0;
 }
 .re-lightbox[data-spinner="corner"] .re-lightbox-loading::before,
@@ -549,59 +550,58 @@
 }
 /* The margins start and end at a ring without width, so the counter widens and narrows around it. */
 .re-lightbox-toolbar-start > .re-lightbox-counter::after {
-  --re-lightbox-spinner-near: 0px;
-  --re-lightbox-spinner-far: calc(-1 * var(--re-lightbox-spinner-size, 14px));
   display: none;
-  margin-inline: var(--re-lightbox-spinner-near) var(--re-lightbox-spinner-far);
+  margin-inline: calc(var(--re-lightbox-spinner-size, 14px) / -2);
   opacity: 0;
 }
 .re-lightbox[data-spinner="counter"]
   .re-lightbox-toolbar-start
   > .re-lightbox-counter::after {
-  --re-lightbox-spinner-near: 8px;
-  --re-lightbox-spinner-far: -2px;
   display: inline-block;
+  margin-inline: 8px -2px;
   opacity: 1;
 }
 /* The counter grows away from its corner, so its digits stay where they are. */
-.re-lightbox-toolbar-start:dir(rtl) > .re-lightbox-counter:dir(ltr)::after {
+.re-lightbox[data-spinner="counter"]
+  .re-lightbox-toolbar-start:dir(rtl)
+  > .re-lightbox-counter:dir(ltr)::after {
   order: -1;
-  margin-inline: var(--re-lightbox-spinner-far) var(--re-lightbox-spinner-near);
+  margin-inline: -2px 8px;
+}
+@keyframes re-lightbox-ring-in {
+  from {
+    margin-inline: calc(var(--re-lightbox-spinner-size, 14px) / -2);
+    opacity: 0;
+  }
+}
+@keyframes re-lightbox-room-in {
+  from {
+    margin-inline-end: 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .re-lightbox:not([data-spinner="corner"]) .re-lightbox-toolbar-start {
+  .re-lightbox[data-spinner="counter"] .re-lightbox-toolbar-start {
+    animation: re-lightbox-room-in 150ms ease;
+  }
+  .re-lightbox:not([data-spinner]) .re-lightbox-toolbar-start {
     transition: margin 150ms ease;
   }
-  .re-lightbox-toolbar-start > .re-lightbox-counter::after {
-    transition:
-      margin 150ms ease,
-      display 150ms allow-discrete;
-  }
-  .re-lightbox[data-spinner="counter"]
+  .re-lightbox:not([data-spinner])
     .re-lightbox-toolbar-start
     > .re-lightbox-counter::after {
     transition:
       margin 150ms ease,
-      opacity 150ms ease,
       display 150ms allow-discrete;
   }
-  @starting-style {
-    .re-lightbox[data-spinner="counter"]
-      .re-lightbox-toolbar-start
-      > .re-lightbox-counter::after {
-      --re-lightbox-spinner-near: 0px;
-      --re-lightbox-spinner-far: calc(
-        -1 *
-        var(--re-lightbox-spinner-size, 14px)
-      );
-      opacity: 0;
-    }
-  }
-  .re-lightbox[data-spinner="corner"] .re-lightbox-loading::before,
-  .re-lightbox[data-spinner="counter"]
-    .re-lightbox-toolbar-start
-    > .re-lightbox-counter::after {
+  .re-lightbox[data-spinner="corner"] .re-lightbox-loading::before {
     animation: re-lightbox-spin 800ms linear infinite;
+  }
+  .re-lightbox[data-spinner="counter"]
+    .re-lightbox-toolbar-start
+    > .re-lightbox-counter::after {
+    animation:
+      re-lightbox-spin 800ms linear infinite,
+      re-lightbox-ring-in 150ms ease;
   }
 }
 @keyframes re-lightbox-spin {

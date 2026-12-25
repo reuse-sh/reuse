@@ -274,7 +274,7 @@ test("the counter widens around the spinner, which stays while the other control
   await expect(dialog).toHaveAttribute("data-spinner", "counter");
   await expect.poll(read).toEqual({
     counter: rest.counter + 20,
-    ring: ["block", "14px", "1", "re-lightbox-spin"],
+    ring: ["block", "14px", "1", "re-lightbox-spin, re-lightbox-ring-in"],
     bar: "1",
     end: "1",
   });
@@ -377,13 +377,21 @@ test("without a counter in the corner the spinner stands there alone, after the 
     right(await title.boundingBox()) + 8,
     0,
   );
-  await title.evaluate((node) => {
-    node.textContent = "Wednesday, 25 September 2026, in Santa Margherita";
-  });
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(right(await spinner.boundingBox())).toBeLessThanOrEqual(
-    (await page.locator(".re-lightbox-zoom").boundingBox())?.x ?? 0,
-  );
+  const zoom = page.locator(".re-lightbox-zoom");
+  for (const whiteSpace of ["normal", "nowrap"]) {
+    await title.evaluate((node, value) => {
+      node.textContent = "Monday, 25 September 2026";
+      node.style.whiteSpace = value;
+    }, whiteSpace);
+    const disc = await spinner.boundingBox();
+    const text = await title.boundingBox();
+    const button = await zoom.boundingBox();
+    expect(right(disc)).toBeLessThanOrEqual(button?.x ?? 0);
+    expect(disc?.y).toBeGreaterThanOrEqual(
+      (text?.y ?? 0) + (text?.height ?? 0),
+    );
+  }
 });
 
 test("the spinner leaves a counter that a narrower screen hides", async ({
