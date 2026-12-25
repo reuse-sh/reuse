@@ -25,6 +25,7 @@
   --re-lightbox-counter-font-size: 13px;
   --re-lightbox-counter-padding: 0 14px;
   --re-lightbox-counter-radius: 999px;
+  --re-lightbox-spinner-size: 14px;
   --re-lightbox-caption-padding: 0px;
   --re-lightbox-caption-radius: 0px;
   --re-lightbox-inset: 16px;
@@ -282,6 +283,12 @@
 }
 .re-lightbox-frame:is([data-loading], [data-error]) {
   background: var(--re-lightbox-placeholder) content-box;
+}
+.re-lightbox-loading {
+  background:
+    linear-gradient(var(--re-lightbox-control) 0 0),
+    var(--re-lightbox-background);
+  box-shadow: var(--re-lightbox-ring);
 }
 .re-lightbox-error {
   padding: var(--re-lightbox-error-padding);

@@ -85,8 +85,7 @@
     "@types/react": "catalog:"
   },
   "dependencies": {
-    "@reuse-sh/carousel": "workspace:*",
-    "@reuse-sh/loaders": "workspace:*"
+    "@reuse-sh/carousel": "workspace:*"
   },
   "publishConfig": {
     "access": "public"
