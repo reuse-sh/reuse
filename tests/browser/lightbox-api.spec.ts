@@ -416,6 +416,36 @@ test("in RTL an aside keeps the arrow and the footer beside it, and the active t
   ).toBeLessThan(2);
 });
 
+for (const dir of ["ltr", "rtl"])
+  test(`a browser without the :dir() selector opens the photo beside ${dir} side thumbnails`, async ({
+    page,
+  }) => {
+    await page.addInitScript((direction) => {
+      // Chrome before 120 and Safari before 16.4 throw for :dir().
+      const matches = Element.prototype.matches;
+      Object.assign(Element.prototype, {
+        matches(this: Element, selector: string) {
+          if (selector.includes(":dir("))
+            throw new DOMException("Not a valid selector", "SyntaxError");
+          return matches.call(this, selector);
+        },
+      });
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.dir = direction;
+      });
+    }, dir);
+    await open(page, 3, 0, { thumbnails: "side" });
+    await page.waitForTimeout(300);
+    const box = await current(page).boundingBox();
+    const strip = await page
+      .getByRole("group", { name: "Choose image" })
+      .boundingBox();
+    if (!box || !strip) throw new Error("Missing photo or thumbnails");
+    expect(strip.x > 500).toBe(dir === "ltr");
+    if (dir === "ltr") expect(box.x + box.width).toBeLessThanOrEqual(strip.x);
+    else expect(box.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+  });
+
 test("inside a frame the lightbox leaves the page's history alone unless history is set", async ({
   page,
 }) => {
