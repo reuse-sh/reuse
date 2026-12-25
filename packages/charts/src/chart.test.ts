@@ -293,6 +293,7 @@ describe("createChart", () => {
         parts: at(last, "x") + at(last, "width"),
         rest: at(rest, "x"),
         end: at(rest, "x") + at(rest, "width"),
+        corner: at(rest, "rx"),
       };
     };
     const chart = createChart(root, quota(60, 40));
@@ -301,10 +302,11 @@ describe("createChart", () => {
       chart.update(next);
       for (let step = 0; step < 4; step += 1) {
         advance(60);
-        const { parts, rest, end } = ends();
+        const { parts, rest, end, corner } = ends();
         expect(rest).toBeGreaterThan(parts);
         expect(rest - parts).toBeLessThanOrEqual(2);
         expect(end).toBeCloseTo(300);
+        expect(corner).toBe(4);
       }
       advance(400);
     }
