@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.14
+
+### Patch Changes
+
+- 2e49649: Show loading as a small ring inside the counter instead of dots over the photo. Without a counter in the corner the ring stands there alone. It stays while the controls hide, and `--re-lightbox-spinner-size` sets its size. The package no longer depends on `@reuse-sh/loaders`.
+
 ## 0.4.13
 
 ### Patch Changes
