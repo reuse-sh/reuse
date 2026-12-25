@@ -9,6 +9,7 @@ import {
   gaugeChart,
   lineChart,
   liveChart,
+  shareChart,
 } from "./index.js";
 
 type Entry = {
@@ -272,6 +273,41 @@ describe("createChart", () => {
     expect(names()).toHaveLength(before.length);
     expect(names()).not.toEqual(before);
     expect(during).toEqual(names());
+    chart.destroy();
+  });
+
+  it("moves what is left of a quota beside its parts, also to and from a full one", () => {
+    const root = host();
+    const quota = (...values: number[]) =>
+      shareChart({
+        label: "Quota",
+        whole: 100,
+        items: values.map((value, index) => ({ name: `Part ${index}`, value })),
+      });
+    const ends = () => {
+      const [rest] = root.querySelectorAll(".re-chart-grid rect");
+      const last = [...root.querySelectorAll(".re-chart-marks rect")].at(-1);
+      const at = (node: Element | undefined, name: string) =>
+        Number(node?.getAttribute(name));
+      return {
+        parts: at(last, "x") + at(last, "width"),
+        rest: at(rest, "x"),
+        end: at(rest, "x") + at(rest, "width"),
+      };
+    };
+    const chart = createChart(root, quota(60, 40));
+    resize(300, 8);
+    for (const next of [quota(50, 30), quota(60, 40)]) {
+      chart.update(next);
+      for (let step = 0; step < 4; step += 1) {
+        advance(60);
+        const { parts, rest, end } = ends();
+        expect(rest).toBeGreaterThan(parts);
+        expect(rest - parts).toBeLessThanOrEqual(2);
+        expect(end).toBeCloseTo(300);
+      }
+      advance(400);
+    }
     chart.destroy();
   });
 

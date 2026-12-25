@@ -279,17 +279,18 @@ export function shareChart(options: ShareOptions): Chart {
           );
         const rest = x * scale;
         return {
-          grid: isFull
-            ? []
-            : [
+          // A used up quota has a track without width, so what is left moves beside the parts.
+          grid: isNumber(options.whole)
+            ? [
                 bar(
-                  Math.min(rest, width - 4),
+                  isFull ? width : Math.min(rest, width - 4),
                   0,
-                  Math.max(4, width - rest),
+                  isFull ? 0 : Math.max(4, width - rest),
                   height,
                   "var(--re-chart-track)",
                 ),
-              ],
+              ]
+            : [],
           marks: items.map((_, index) => part(index)),
           quiet: "others",
           row: 1,
