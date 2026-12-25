@@ -83,7 +83,9 @@ function Menu({ framework, pathname }: ChooserProps) {
                 '[data-slot="docs-disclosure"]',
               );
               if (mobile) mobile.open = false;
-              (mobile ?? root.current)?.querySelector("summary")?.focus();
+              (mobile ?? root.current)
+                ?.querySelector("summary")
+                ?.focus({ focusVisible: quietFocus === undefined });
             }}
           >
             <Icon
