@@ -835,6 +835,67 @@ test.describe("lightbox dismiss with a mouse", { tag: "@desktop" }, () => {
     expect((await state(page)).isOpen).toBe(true);
   });
 
+  // Chrome on macOS loses the capture before the pointerup of a button released in motion, and
+  // sometimes sends no pointerup at all.
+  for (const [name, up] of [
+    ["before the pointerup", true],
+    ["without a pointerup", false],
+  ] as const)
+    test(`a capture lost ${name} releases the drag`, async ({ page }) => {
+      await page.addInitScript((keep) => {
+        window.addEventListener(
+          "pointerdown",
+          (event) => Object.assign(window, { pressed: event.pointerId }),
+          { capture: true },
+        );
+        if (keep) return;
+        for (const type of ["pointerup", "click"])
+          window.addEventListener(
+            type,
+            (event) => event.stopImmediatePropagation(),
+            { capture: true },
+          );
+      }, up);
+      await open(page);
+      const dialog = page.locator("dialog");
+      await expect(dialog).toHaveAttribute("data-phase", "open");
+      const from = await photoCenter(page);
+      const release = async () => {
+        await page.evaluate(() =>
+          document
+            .querySelector(".re-lightbox-viewport")
+            ?.releasePointerCapture(
+              (window as unknown as { pressed: number }).pressed,
+            ),
+        );
+        await page.mouse.up();
+      };
+      // A short pull that stops returns, and the free mouse then moves nothing.
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, from.y - 30, { steps: 5 });
+      await page.waitForTimeout(300);
+      await release();
+      await expect(dialog).toHaveAttribute("data-phase", "open");
+      await page.mouse.move(from.x - 200, from.y - 40, { steps: 8 });
+      await page.mouse.move(from.x - 200, from.y + 200, { steps: 8 });
+      expect(
+        await page
+          .locator(".re-lightbox-viewport")
+          .evaluate((el) => el.scrollLeft),
+      ).toBe(0);
+      const rest = await photoCenter(page);
+      expect(rest.x).toBeCloseTo(from.x, 0);
+      expect(rest.y).toBeCloseTo(from.y, 0);
+
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, from.y - 200, { steps: 8 });
+      await release();
+      await page.mouse.move(from.x, from.y - 260, { steps: 3 });
+      await expect(dialog).toHaveCount(0);
+    });
+
   test("a swipe that starts beside the photo closes", async ({ page }) => {
     await open(page);
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");

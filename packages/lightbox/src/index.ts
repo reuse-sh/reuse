@@ -3821,7 +3821,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function settle(
     s: Session,
     gesture: NonNullable<Session["gesture"]>,
-    event: PointerEvent,
+    end: Sample,
     released: boolean,
   ) {
     const pinched = gesture.pinched;
@@ -3842,14 +3842,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       const speed =
         reduced || !released || gesture.axis === "x" || gesture.axis === "done"
           ? identity
-          : velocity(gesture.samples, pointerSample(event));
+          : velocity(gesture.samples, end);
       target = bound(s, {
         scale,
         x: state.zoom.x + speed.x * GLIDE_TIME,
         y: state.zoom.y + speed.y * GLIDE_TIME,
       });
-      const dx = event.clientX - gesture.start.x;
-      const dy = event.clientY - gesture.start.y;
+      const dx = end.x - gesture.start.x;
+      const dy = end.y - gesture.start.y;
       const pinned = gesture.pinned;
       if (
         pinned &&
@@ -4196,15 +4196,22 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         swapHeld(s);
     };
     const lift = (event: PointerEvent) => {
-      if (!s.pointers.delete(event.pointerId)) return;
+      const last = s.pointers.get(event.pointerId);
+      if (!last) return;
+      s.pointers.delete(event.pointerId);
       const gesture = s.gesture;
       delete s.dialog.dataset.panning;
       if (!gesture) return;
       if (gesture.moved) s.suppressClickUntil = Date.now() + 400;
-      const released = event.type === "pointerup";
+      // Chrome on macOS reports a button released in motion as a lost capture, and its pointerup
+      // comes later or never. A lost capture has no reliable position of its own.
+      const released = event.type !== "pointercancel";
+      const end =
+        event.type === "lostpointercapture"
+          ? { ...last, time: event.timeStamp }
+          : pointerSample(event);
       if (gesture.axis === "y") {
         s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
-        const end = pointerSample(event);
         gesture.samples.push(end);
         const { stroke, start } = gesture;
         follow(stroke, end);
@@ -4248,7 +4255,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       ) {
         const now = Date.now();
         s.suppressClickUntil = now + 400;
-        const current = pointerSample(event);
+        const current = end;
         const onPhoto = within(photoRect(s), current);
         const previous = s.lastTap;
         const pending = s.tapTimer !== undefined;
@@ -4295,7 +4302,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.lastTap = undefined;
         return;
       }
-      settle(s, gesture, event, released);
+      settle(s, gesture, end, released);
       s.gesture = undefined;
       if (gesture.axis === "pan" && session === s) applyZoom(s, false);
     };
@@ -4310,7 +4317,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.viewport.addEventListener(
       "lostpointercapture",
       (event) => {
-        if (event.target === s.viewport) release(event);
+        // The photo of a touch and the carousel of a mouse lose the capture when the viewport takes it.
+        if (
+          event.target === s.viewport ||
+          (event.pointerType === "mouse" &&
+            !s.viewport.hasPointerCapture?.(event.pointerId))
+        )
+          release(event);
       },
       { signal },
     );

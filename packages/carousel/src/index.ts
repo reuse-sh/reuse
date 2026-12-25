@@ -1911,7 +1911,12 @@ export function createCarousel(
     for (const type of ["pointerup", "lostpointercapture", "pointercancel"])
       listen(window, type, (event) => {
         // A page that captured the pointer on the viewport loses it to the shield as a drag starts.
-        if (type === "lostpointercapture" && event.target === viewport) return;
+        if (
+          type === "lostpointercapture" &&
+          event.target === viewport &&
+          pointer?.moved
+        )
+          return;
         if ((event as PointerEvent).pointerId === pointer?.id)
           endDrag(type !== "pointercancel", event.timeStamp);
         clearTimeout(shieldTimer);
