@@ -83,10 +83,9 @@ function Menu({ framework, pathname }: ChooserProps) {
                 '[data-slot="docs-disclosure"]',
               );
               if (mobile) mobile.open = false;
-              // A click by key has no count. The outline is for keys only.
               (mobile ?? root.current)
                 ?.querySelector("summary")
-                ?.focus({ focusVisible: event.detail === 0 });
+                ?.focus({ focusVisible: quietFocus === undefined });
             }}
           >
             <Icon
