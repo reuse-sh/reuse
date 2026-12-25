@@ -489,6 +489,7 @@ for (const [name, tileStyle, parentStyle] of [
     expect(landing.copy).toBeNull();
     expect(landing.frame).toEqual(frame);
     expect(landing.frameOpacity).toBe(0);
+    await expect(page.locator(".tile")).toHaveCSS("visibility", "visible");
     await finishClose(page);
   });
 
@@ -527,6 +528,41 @@ for (const fades of [true, false])
     expect(await clip()).toBe(fades ? window : "inset(0px)");
     await finishClose(page);
   });
+
+test("a tall photo closed while it zooms back out keeps its window", async ({
+  page,
+}) => {
+  await tilePage(
+    page,
+    `<div style="padding:100px;margin-top:3000px">${tile(0)}</div>`,
+  );
+  await page.evaluate(() => {
+    const { items } = window as unknown as {
+      items: { width: number; height: number }[];
+    };
+    Object.assign(items[0], { width: 800, height: 2800 });
+  });
+  await openAt(page, 0);
+  await expect(page.locator(".re-lightbox-slide")).toHaveAttribute(
+    "data-framed",
+    "rest",
+  );
+  await page.keyboard.press("+");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("0");
+  await page.waitForTimeout(60);
+  const [before, after] = await page.evaluate(() => {
+    const win = window as Window;
+    const slide = document.querySelector(".re-lightbox-slide") as Element;
+    const clip = () => getComputedStyle(slide).clipPath;
+    const before = clip();
+    win.closing = win.lightbox.close();
+    return [before, clip()];
+  });
+  expect(before).not.toBe("inset(0px)");
+  expect(after).toBe(before);
+  await finishClose(page);
+});
 
 test("a tall photo closed during a held drag keeps its window around it", async ({
   page,

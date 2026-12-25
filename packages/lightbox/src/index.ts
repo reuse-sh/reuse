@@ -2086,10 +2086,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     };
     const tile = originOf(state.index);
     // On a tile at opacity 0 the photo would land where nothing shows.
-    const origin =
-      closing && tile?.checkVisibility?.({ opacityProperty: true }) === false
-        ? undefined
-        : tile;
+    const isUnseen =
+      closing && tile?.checkVisibility?.({ opacityProperty: true }) === false;
+    // Hiding it as well would only keep clicks from it.
+    if (isUnseen) restoreOrigin(s);
+    const origin = isUnseen ? undefined : tile;
     const rect = origin && rendered(origin);
     const box = s.viewport.getBoundingClientRect();
     let slide = s.slides[state.index]?.getBoundingClientRect();
@@ -5570,6 +5571,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session !== s || closePromise) return closePromise ?? Promise.resolve();
     const landing = s.phase !== "entering" && s.phase !== "opening";
     if (fromHistory) s.input = "pointer";
+    // Read before a running zoom stops, which opens the window.
+    const slide = s.slides[state.index];
+    if (slide?.hasAttribute("data-framed"))
+      s.closingWindow =
+        s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath;
     cancelAnimations(s);
     clearStands(s);
     clearTimeout(s.tapTimer);
@@ -5584,10 +5590,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     leaveFullscreen(s);
     for (const entry of s.loaded.values()) entry.media?.mounted?.pause?.();
     s.dialog.style.removeProperty("--re-lightbox-chrome-opacity");
-    const slide = s.slides[state.index];
-    if (slide?.hasAttribute("data-framed"))
-      s.closingWindow =
-        s.dialog.ownerDocument.defaultView?.getComputedStyle(slide).clipPath;
     setPhase(s, "closing");
     const open = s.dialog.getBoundingClientRect();
     s.restoreScroll();
