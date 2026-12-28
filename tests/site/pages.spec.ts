@@ -9,9 +9,6 @@ const concurrency = 8;
 
 async function problems(context: BrowserContext, path: string) {
   const page = await context.newPage();
-  await page.route("https://cdn.visitors.now/v.js", (route) =>
-    route.fulfill({ contentType: "application/javascript", body: "" }),
-  );
   await page.route("https://openpanel.dev/op1.js", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
@@ -53,7 +50,6 @@ async function problems(context: BrowserContext, path: string) {
 test("unavailable analytics does not prevent page navigation", async ({
   page,
 }) => {
-  await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
   await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("link", { name: "Start with Lightbox" }).click();

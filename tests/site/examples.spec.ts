@@ -1607,7 +1607,6 @@ test("every library preview plays its real scene and keeps the menu open", async
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
   await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Libraries" }).click();

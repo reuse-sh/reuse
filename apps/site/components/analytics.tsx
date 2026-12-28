@@ -11,12 +11,6 @@ export function Analytics() {
   return (
     <>
       <Script
-        src="https://cdn.visitors.now/v.js"
-        data-token="f3601f34-d199-43d4-839b-276c7f22650c"
-        data-persist
-        strategy="afterInteractive"
-      />
-      <Script
         id="openpanel"
         strategy="afterInteractive"
         dangerouslySetInnerHTML={{

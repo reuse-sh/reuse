@@ -570,9 +570,6 @@ async function check(args) {
       ? "reduce"
       : "no-preference",
   });
-  await context.route("https://cdn.visitors.now/**", (route) =>
-    route.fulfill({ contentType: "application/javascript", body: "" }),
-  );
   await context.route("https://openpanel.dev/**", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
