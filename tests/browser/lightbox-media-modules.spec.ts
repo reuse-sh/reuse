@@ -411,6 +411,30 @@ test("closing during a playing video pauses it at once and removes it", async ({
   await expect(page.locator("video")).toHaveCount(0);
 });
 
+test("a video between two others leaves from the middle of the screen on close", async ({
+  page,
+}) => {
+  await setup(page, "still,still,still", {}, 1);
+  await expect(page.locator("video")).toHaveCount(3);
+  const { open, closing } = await page.evaluate(() => {
+    const center = () => {
+      const { x, width } = (
+        document.querySelector(
+          '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame',
+        ) as HTMLElement
+      ).getBoundingClientRect();
+      return x + width / 2;
+    };
+    const open = center();
+    void (window as Window).lightbox.close();
+    return { open, closing: center() };
+  });
+  expect(open).toBe(500);
+  expect(Math.abs(closing - open)).toBeLessThan(5);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator("#open")).toBeFocused();
+});
+
 test("leaving a video before its first frame neither unmutes nor plays it", async ({
   page,
 }) => {
