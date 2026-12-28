@@ -5514,6 +5514,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     dialog.close();
     dialog.style.display = "block";
     dialog.popover = "manual";
+    // Chromium focuses the first video with controls inside a shown popover, even an inert one,
+    // and scrolls the strip to it. The attribute aims that focus at the inert dialog instead.
+    dialog.autofocus = true;
     dialog.showPopover();
     s.releasedFocus = dialog.ownerDocument.activeElement;
     if (
