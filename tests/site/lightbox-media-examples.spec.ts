@@ -171,7 +171,7 @@ test("a blocked YouTube player leaves the rest of the set working", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("https://cdn.visitors.now/v.js", (route) => route.abort());
+  await page.route("https://openpanel.dev/op1.js", (route) => route.abort());
   await stubYouTube(page, "block");
   await page.goto(mixedMedia);
   await open(page, mixedMedia, 4);
