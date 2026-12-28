@@ -1,5 +1,11 @@
 # @reuse-sh/lightbox
 
+## 0.4.16
+
+### Patch Changes
+
+- 6f5e156: Close a video from where it stands in Chromium. With another video before it, the strip jumped to that one as the close began, so the video flew in from past the edge of the screen.
+
 ## 0.4.15
 
 ### Patch Changes
