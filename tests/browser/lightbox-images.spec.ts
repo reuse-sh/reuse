@@ -732,7 +732,7 @@ test("a file without a size that is smaller than the screen shrinks the frame to
   ]);
   const widths = await framesUntilIdle(
     page,
-    "document.querySelector('.re-lightbox-frame')?.offsetWidth ?? 0",
+    "Math.round(document.querySelector('.re-lightbox-frame')?.getBoundingClientRect().width ?? 0)",
     600,
   );
   expect(widths[0]).toBeGreaterThan(800);
