@@ -468,6 +468,7 @@ type Session = {
   pauses: Set<string>;
   abort: AbortController;
   animations: Set<Animation>;
+  glides: Set<Animation>;
   finishAnimations: Set<(landed?: boolean) => void>;
   previousFocus: HTMLElement | null;
   releasedFocus?: Element | null;
@@ -1634,6 +1635,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
+  // A tall photo waits where it will rest, so paging only moves it sideways.
+  function waiting(s: Session, index: number) {
+    return framed(index, s) ? zoomTransform(resting(s, index)) : "";
+  }
+
   function restZoom(s: Session, index: number): Zoom {
     const zoom = resting(s, index);
     s.rest = zoom;
@@ -1851,6 +1857,72 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function cancelAnimations(s: Session, landed = false) {
     freezeZoom(s);
     for (const finish of [...s.finishAnimations]) finish(landed);
+  }
+
+  // Eases a box from where it was to the place its own style already holds, so a press or a change of
+  // photo on the way leaves it there.
+  function glide(
+    s: Session,
+    node: HTMLElement,
+    from: Keyframe,
+    duration: number,
+    easing: string,
+  ) {
+    if (duration <= 0 || typeof node.animate !== "function") return;
+    const animation = node.animate([{ ...from, offset: 0 }], {
+      duration,
+      easing,
+    });
+    s.glides.add(animation);
+    s.animations.add(animation);
+    syncAnimating(s);
+    const done = () => {
+      s.glides.delete(animation);
+      s.animations.delete(animation);
+      syncAnimating(s);
+    };
+    void animation.finished.then(done, done);
+  }
+
+  function cancelGlides(s: Session) {
+    for (const animation of s.glides) {
+      animation.cancel();
+      s.animations.delete(animation);
+    }
+    s.glides.clear();
+  }
+
+  // Carries the photo and the controls over a change of the room around them.
+  function glideOver(s: Session, change: () => void) {
+    const frame = s.loaded.get(state.index)?.frame;
+    if (s.phase !== "open" || !frame) return change();
+    const controls = (
+      [s.prev, s.next, ...s.footer.children] as HTMLElement[]
+    ).filter((node) => node && node !== s.thumbStrip);
+    const places = [frame, ...controls].map(
+      (node) => [node, rendered(node)] as const,
+    );
+    const padding = frame.style.padding;
+    change();
+    const { scale } = state.zoom;
+    for (const [node, from] of places) {
+      const to = from && rendered(node);
+      if (!to) continue;
+      const x = from.left + from.width / 2 - to.left - to.width / 2;
+      const y = from.top + from.height / 2 - to.top - to.height / 2;
+      const size = node === frame && {
+        width: `${from.width / scale}px`,
+        height: `${from.height / scale}px`,
+        padding,
+      };
+      glide(
+        s,
+        node,
+        { ...size, translate: `${x}px ${y}px` },
+        zoomDuration(s),
+        s.timing.ease,
+      );
+    }
   }
 
   function liveZoom(s: Session): Zoom {
@@ -2081,6 +2153,14 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           : "inset(0px round 0px)",
       opacity: current.opacity || "1",
     };
+    if (s.glides.size) {
+      // The flight takes a photo that is still gliding from where it is now.
+      const size = Number.parseFloat(current.width);
+      const { translate } = current;
+      cancelGlides(s);
+      const scale = size / Number.parseFloat(current.width) || 1;
+      live.transform = `translate(${translate === "none" ? 0 : translate.split(" ").join()}) ${live.transform} scale(${scale})`;
+    }
     const tile = originOf(state.index);
     // On a tile at opacity 0 the photo would land where nothing shows.
     const origin = closing && isUnseen(tile) ? undefined : tile;
@@ -2372,16 +2452,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   }
 
   function layout(s: Session) {
-    const resting = s.rest !== undefined && sameZoom(state.zoom, s.rest);
+    const atRest = s.rest !== undefined && sameZoom(state.zoom, s.rest);
     for (const [index, entry] of s.loaded) {
       const size = fit(index, s);
       entry.frame.style.width = `${size.width}px`;
       entry.frame.style.height = `${size.height}px`;
       placePhoto(s, index, entry.frame);
       if (framed(index, s)) placeWindow(s, index, size);
+      if (index !== state.index)
+        entry.frame.style.transform = waiting(s, index);
     }
     requestSizes(s);
-    if (resting) publish({ zoom: restZoom(s, state.index) });
+    if (atRest) publish({ zoom: restZoom(s, state.index) });
     else if (state.zoom.scale > 1) {
       const scale = Math.min(state.zoom.scale, limits(s).max);
       publish({
@@ -2403,6 +2485,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (session !== s) return;
     if (!footer) {
       cancelAnimations(s, true);
+      cancelGlides(s);
       clearStands(s);
     }
     const before = state.zoom;
@@ -2735,22 +2818,16 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           (Math.abs(after.width - before.width) > 0.5 ||
             Math.abs(after.height - before.height) > 0.5)
         )
-          void animate(
+          glide(
             s,
             frame,
-            [
-              {
-                width: `${before.width}px`,
-                height: `${before.height}px`,
-                padding,
-              },
-              {
-                width: `${after.width}px`,
-                height: `${after.height}px`,
-                padding: frame.style.padding,
-              },
-            ],
+            {
+              width: `${before.width}px`,
+              height: `${before.height}px`,
+              padding,
+            },
             nudgeDuration(s),
+            ZOOM_EASE,
           );
       };
       const failed = () => {
@@ -2807,7 +2884,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
             const held =
               s.flying ||
               (s.pointers.size > 0 && s.loaded.get(state.index) === entry);
-            if (held && image.hasAttribute("src"))
+            // The size of a file without one would turn the closing flight off its tile.
+            const closing = state.isClosing && !(item.width && item.height);
+            if (closing || (held && image.hasAttribute("src")))
               entry.commit = () => show(loader, width, size);
             else show(loader, width, size);
             settle("settled");
@@ -2926,7 +3005,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.backdrop.style.opacity = "";
     const old = s.loaded.get(state.index);
     if (old) {
-      old.frame.style.transform = "";
+      old.frame.style.transform = waiting(s, state.index);
       old.frame.style.clipPath = "";
       old.frame.style.opacity = "";
     }
@@ -5158,6 +5237,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       pauses: new Set(["phase"]),
       abort,
       animations: new Set(),
+      glides: new Set(),
       finishAnimations: new Set(),
       previousFocus,
       restoreScroll,
@@ -5781,8 +5861,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       ) {
         settings.thumbnailsVisible = next.thumbnailsVisible;
         if (s?.thumbStrip && !state.isClosing) {
-          placeThumbs(s);
-          resized(s);
+          glideOver(s, () => {
+            placeThumbs(s);
+            resized(s);
+          });
         }
       }
       if (!("loop" in next) || Boolean(next.loop) === loop) return;

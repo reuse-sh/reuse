@@ -122,6 +122,49 @@ test("showing thumbnails in the open viewer makes room and keeps its current pho
   ).toBe(2);
 });
 
+test("the photo and the arrows glide to their new place when the strip shows or hides", async ({
+  page,
+}) => {
+  await open(page, 5, 2, { thumbnails: "bottom", thumbnailsVisible: false });
+  await page.addStyleTag({
+    content: ".re-lightbox { --re-lightbox-zoom-duration: 1000ms; }",
+  });
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(900);
+  const toggle = (visible: boolean) =>
+    page.evaluate(
+      (value) =>
+        new Promise<number[][]>((resolve) => {
+          const { lightbox } = window as Window;
+          const nodes = [
+            '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame',
+            ".re-lightbox-next",
+          ].map((name) => document.querySelector(name) as Element);
+          const read = () => {
+            const [photo, arrow] = nodes.map((node) =>
+              node.getBoundingClientRect(),
+            );
+            return [photo.height, photo.top + photo.height / 2, arrow.top];
+          };
+          const before = read();
+          lightbox.setOptions({ thumbnailsVisible: value });
+          requestAnimationFrame(() => {
+            const first = read();
+            setTimeout(() => resolve([before, first, read()]), 1300);
+          });
+        }),
+      visible,
+    );
+  for (const visible of [true, false]) {
+    const [before, first, after] = await toggle(visible);
+    for (const [at, start] of before.entries()) {
+      const way = after[at] - start;
+      expect(Math.abs(way)).toBeGreaterThan(10);
+      expect((first[at] - start) / way).toBeLessThan(0.2);
+    }
+  }
+});
+
 test("append keeps the current photo where it is and counts the new ones", async ({
   page,
 }) => {

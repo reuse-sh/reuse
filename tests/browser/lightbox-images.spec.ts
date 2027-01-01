@@ -210,6 +210,63 @@ test("shows the spinner only after 300ms of loading, and never for a cached file
   expect(await page.evaluate(() => (window as Window).marks.spinner)).toBe(0);
 });
 
+test("a file without a known size that arrives during the close keeps the flight on course", async ({
+  page,
+}) => {
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  serveImages(() => ({}));
+  route(async ({ pathname }) => {
+    if (pathname.startsWith("/img/late")) await arrived;
+    return undefined;
+  });
+  await mount(
+    page,
+    '<img id="tile" src="/img/tile-300x200.jpg" alt="" style="position:absolute;left:600px;top:400px;width:150px;height:100px">',
+    ["lightbox/base.css", "lightbox/theme.css"],
+  );
+  await page.addStyleTag({
+    content:
+      ".re-lightbox { --re-lightbox-close-duration: 1500ms !important; }",
+  });
+  await expect
+    .poll(() =>
+      page
+        .locator("#tile")
+        .evaluate((tile: HTMLImageElement) => tile.naturalWidth),
+    )
+    .toBe(300);
+  await create(page);
+  await page.evaluate(() => {
+    const origin = document.querySelector("#tile");
+    (window as Window).lightbox.open([
+      { src: "/img/late-600x400.jpg", origin: () => origin },
+    ]);
+  });
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  const landed = page.evaluate(async () => {
+    const frame = document.querySelector(".re-lightbox-frame") as HTMLElement;
+    let box = frame.getBoundingClientRect();
+    const sample = () => {
+      if (!frame.isConnected) return;
+      box = frame.getBoundingClientRect();
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    await (window as Window).lightbox.close();
+    return [box.left, box.top, box.width, box.height];
+  });
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "closing");
+  release();
+  const [left, top, width, height] = await landed;
+  expect(Math.abs(left - 600)).toBeLessThan(3);
+  expect(Math.abs(top - 400)).toBeLessThan(3);
+  expect(Math.abs(width - 150)).toBeLessThan(3);
+  expect(Math.abs(height - 100)).toBeLessThan(3);
+});
+
 // marks.rise becomes the most the buttons at the end of the bar regain on any frame from here on.
 const recordButtons = (page: Page) =>
   page.evaluate(() => {

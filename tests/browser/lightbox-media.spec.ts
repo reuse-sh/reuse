@@ -385,6 +385,52 @@ test.describe("lightbox tall photos in the default theme", {
       await expect.poll(async () => (await state(page)).index).toBe(0);
     });
 
+  test("paging moves a tall photo sideways only, while it leaves and while it arrives", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      [
+        [2560, 8045],
+        [800, 600],
+      ],
+      { styles: ["lightbox/base.css", "lightbox/theme.css"] },
+    );
+    await still(page);
+    const top = (await photo(page)).y;
+    const travel = (key: string) =>
+      page.evaluate(
+        (name) =>
+          new Promise<number[]>((resolve) => {
+            const frame = document.querySelector(
+              ".re-lightbox-frame",
+            ) as HTMLElement;
+            const tops: number[] = [];
+            const start = performance.now();
+            const sample = () => {
+              tops.push(frame.getBoundingClientRect().top);
+              if (performance.now() - start < 900)
+                requestAnimationFrame(sample);
+              else resolve([Math.min(...tops), Math.max(...tops)]);
+            };
+            document.activeElement?.dispatchEvent(
+              new KeyboardEvent("keydown", { key: name, bubbles: true }),
+            );
+            sample();
+          }),
+        key,
+      );
+    for (const [key, index] of [
+      ["ArrowRight", 1],
+      ["ArrowLeft", 0],
+    ] as const) {
+      const [lowest, highest] = await travel(key);
+      expect((await state(page)).index).toBe(index);
+      expect(Math.abs(lowest - top)).toBeLessThan(1);
+      expect(Math.abs(highest - top)).toBeLessThan(1);
+    }
+  });
+
   test("a single tall photo keeps no room for the arrows it hides, also after a press re-measures the viewer", async ({
     page,
   }) => {
