@@ -251,6 +251,7 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
     --re-lightbox-bottom-room: calc(var(--re-lightbox-panel-sheet) + var(--re-lightbox-panel-inset));
   }
   .re-lightbox-style .re-lightbox-close { margin: 0; background: var(--re-lightbox-control); box-shadow: var(--re-lightbox-ring); }
+  .re-lightbox-style .re-lightbox-close:hover { background: var(--re-lightbox-control-hover); }
   .re-lightbox-style .re-lightbox-aside {
     top: auto;
     left: var(--re-lightbox-panel-inset);
