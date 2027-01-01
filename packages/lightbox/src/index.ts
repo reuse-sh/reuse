@@ -222,7 +222,7 @@ interface LightboxItemBase {
   alt?: string;
   /** The caption's text, which the announcement reads. */
   caption?: string;
-  /** Builds the shown caption, such as one with a link or bold text, in place of the text. */
+  /** Builds the shown caption, such as one with a link or bold text, in place of the text. Runs once each time its photo is shown. */
   captionContent?: () => Node;
   /** The file's own size; without it the viewer fits the preview's proportions until the file decodes. */
   width?: number;
@@ -447,10 +447,15 @@ type Session = {
   /** What the footer slot added, whose height the photo leaves room for. */
   footerSlots: Element[];
   footerRoom: number;
-  // What the footer slots took under each photo already shown, and the height of each caption.
-  slotRooms: Map<number, number>;
+  // What the footer slots took under each photo already shown, by its slide, and the height of each
+  // caption. A photo not known yet borrows the current one's.
+  slotRooms: WeakMap<Element, number>;
   captionHeights: Map<unknown, number>;
+  captionHeight: number;
   footerBox: { base: number; gap: number; size: string };
+  footerFrame?: number;
+  /** The room below each loaded photo as it is laid out. */
+  laidRooms: string;
   thumbStrip?: HTMLDivElement;
   thumbRing?: HTMLSpanElement;
   thumbCarousel?: Carousel;
@@ -490,6 +495,8 @@ type Session = {
   caption: HTMLParagraphElement;
   captionText: string | (() => Node);
   captionShown: string | (() => Node);
+  /** What captionContent built for the current photo, until it takes the place of the last text. */
+  captionBuilt?: { text: () => Node; nodes: Node[] };
   captionFade?: {
     fade: Animation;
     drift: Animation;
@@ -1165,7 +1172,9 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function syncAnimating(s: Session) {
     if (session !== s) return;
     const busy = s.animations.size > 0 || Boolean(s.fade) || Boolean(s.motion);
-    if (busy !== state.isAnimating) publish({ isAnimating: busy });
+    if (busy === state.isAnimating) return;
+    publish({ isAnimating: busy });
+    if (!busy) checkFooter(s);
   }
 
   // A flight takes no wheel and no pinch; a zoom and a glide go on under them.
@@ -1185,6 +1194,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.phase = phase;
     s.dialog.dataset.phase = phase;
     holdSlideshow(s, "phase", phase !== "open");
+    if (phase === "open") checkFooter(s);
   }
 
   function slideshowRuns(s: Session) {
@@ -1422,59 +1432,52 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     return rect.width > 0 && rect.height > 0 ? rect : undefined;
   }
 
-  function footerRoomOf(s: Session) {
-    let room = 0;
-    for (const node of s.footerSlots) {
-      const { height } = node.getBoundingClientRect();
-      if (height) room += height + s.footerBox.gap;
-    }
-    return room;
+  // What an element takes in the footer, its margins included.
+  function outerHeight(
+    node: Element,
+    height = node.getBoundingClientRect().height,
+  ) {
+    const style =
+      height && node.ownerDocument.defaultView?.getComputedStyle(node);
+    if (!style) return 0;
+    return (
+      height +
+      (Number.parseFloat(style.marginTop) || 0) +
+      (Number.parseFloat(style.marginBottom) || 0)
+    );
   }
 
-  function readSlots(s: Session) {
-    if (!s.footerSlots.length) return;
-    const room = footerRoomOf(s);
-    s.slotRooms.set(state.index, room);
-    if (room === s.footerRoom) return;
-    s.footerRoom = room;
-    s.dialog.style.setProperty("--re-lightbox-footer-room", `${room}px`);
+  function captionOf(index: number) {
+    return items[index]?.captionContent ?? items[index]?.caption ?? "";
   }
 
   // The caption on screen still shows the last photo's text while it fades, and a neighbor's is
-  // not there yet, so each is measured on a copy beside it.
-  function captionRoom(s: Session, index: number) {
-    const item = items[index];
-    const text = item?.captionContent ?? item?.caption;
-    if (!text || s.caption.parentElement !== s.footer) return 0;
-    let height = s.captionHeights.get(text);
-    // A host may return one node every time, which a copy would take from the caption on screen.
-    if (height === undefined && s.captionShown === text)
-      height = s.caption.offsetHeight;
-    else if (height === undefined) {
-      const copy = s.caption.cloneNode() as HTMLElement;
-      copy.style.visibility = "hidden";
-      if (typeof text === "string") copy.textContent = text;
-      else copy.append(text());
-      s.caption.after(copy);
-      height = copy.offsetHeight;
-      copy.remove();
-    }
-    s.captionHeights.set(text, height);
-    return height && height + s.footerBox.gap;
+  // not there yet, so each is measured on a hidden copy beside it.
+  function measureCaption(
+    s: Session,
+    text: string | (() => Node),
+    nodes: (Node | string)[],
+  ) {
+    const copy = s.caption.cloneNode() as HTMLElement;
+    copy.style.visibility = "hidden";
+    copy.append(...nodes);
+    s.caption.after(copy);
+    s.captionHeights.set(text, outerHeight(copy, copy.offsetHeight));
+    copy.remove();
   }
 
-  // A caption can change height on its own, such as one that opens its details or gets its web font.
-  function captionGrew(s: Session) {
-    const known = s.captionHeights.get(s.captionText);
-    const height = s.caption.offsetHeight;
+  // A pointer's moves read no layout, so a text that comes up in a long drag is measured after it.
+  function captionRoom(s: Session, index: number) {
+    const text = captionOf(index);
+    if (!text || s.caption.parentElement !== s.footer) return 0;
     if (
-      known === undefined ||
-      known === height ||
-      s.captionShown !== s.captionText
+      typeof text === "string" &&
+      !s.captionHeights.has(text) &&
+      !s.pointers.size
     )
-      return false;
-    s.captionHeights.set(s.captionText, height);
-    return true;
+      measureCaption(s, text, [text]);
+    const height = s.captionHeights.get(text) ?? s.captionHeight;
+    return height && height + s.footerBox.gap;
   }
 
   // One photo further than the slides loaded now, so a swipe that pages reads no layout.
@@ -1483,11 +1486,98 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       captionRoom(s, looping() ? wrap(state.index + step) : state.index + step);
   }
 
+  function builtCaption(text: () => Node) {
+    const content = text();
+    return content.nodeType === 11 ? [...content.childNodes] : [content];
+  }
+
+  // Builds the new photo's captionContent before the photo enters, so its size is final. The nodes
+  // wait for the last text to fade out.
+  function buildCaption(s: Session) {
+    const text = captionOf(state.index);
+    if (
+      typeof text === "string" ||
+      text === s.captionText ||
+      text === s.captionShown
+    )
+      return;
+    let nodes: Node[] = [];
+    try {
+      nodes = builtCaption(text);
+    } catch (error) {
+      if (s.phase === "entering") throw error;
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+    s.captionBuilt = { text, nodes };
+    // A host may return one node for every photo, which a copy would take off the screen.
+    if (nodes.some((node) => node.parentNode === s.caption))
+      s.captionHeights.set(
+        text,
+        outerHeight(s.caption, s.caption.offsetHeight),
+      );
+    else measureCaption(s, text, nodes);
+  }
+
+  // What stands under the current photo, read once its slots have drawn its own content.
+  function readFooter(s: Session) {
+    let room = 0;
+    for (const node of s.footerSlots) {
+      const height = outerHeight(node);
+      if (height) room += height + s.footerBox.gap;
+    }
+    s.slotRooms.set(s.slides[state.index], room);
+    if (room !== s.footerRoom) {
+      s.footerRoom = room;
+      s.dialog.style.setProperty("--re-lightbox-footer-room", `${room}px`);
+    }
+    const text = captionOf(state.index);
+    if (text && s.captionShown === text)
+      s.captionHeights.set(
+        text,
+        outerHeight(s.caption, s.caption.offsetHeight),
+      );
+    // A swipe shows the photo before its captionContent is built, so the last height stays till then.
+    s.captionHeight = text
+      ? (s.captionHeights.get(text) ?? s.captionHeight)
+      : 0;
+  }
+
+  // Reads the footer on the next frame and eases the photo when it no longer has the room it was
+  // laid out with. A flight, a zoom or a finger has the photo to itself, and each ends with a check.
+  function checkFooter(s: Session) {
+    if (session !== s) return;
+    s.footerFrame ??= s.dialog.ownerDocument.defaultView?.requestAnimationFrame(
+      () => {
+        s.footerFrame = undefined;
+        if (
+          session !== s ||
+          s.phase !== "open" ||
+          s.zoomMotion ||
+          s.pointers.size ||
+          state.zoom.scale > 1
+        )
+          return;
+        readFooter(s);
+        measureCaptions(s);
+        if (roomsOf(s) !== s.laidRooms) glideOver(s, () => resized(s, true));
+      },
+    );
+  }
+
+  function roomsOf(s: Session) {
+    return [...s.loaded.keys()]
+      .map((index) => `${index} ${bottomRoom(s, index)}`)
+      .join();
+  }
+
   // How far up from the bottom the photo's own caption and footer slots reach, 0 without them.
   function footerTop(s: Session, index: number) {
     const { base, gap } = s.footerBox;
     const room =
-      (s.slotRooms.get(index) ?? s.footerRoom) + captionRoom(s, index);
+      (s.slotRooms.get(s.slides[index]) ?? s.footerRoom) +
+      captionRoom(s, index);
     return room && base + room - gap;
   }
 
@@ -1512,6 +1602,13 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
   function measure(s: Session) {
     const rect = s.viewport.getBoundingClientRect();
     const win = s.viewport.ownerDocument.defaultView;
+    const strip = s.thumbStrip?.getBoundingClientRect();
+    const layout =
+      strip?.width && strip.height ? s.dialog.dataset.thumbnails : undefined;
+    // A stylesheet can hide the strip, for which the theme would still keep its room.
+    if (s.dialog.dataset.thumbnails && !layout)
+      s.dialog.style.setProperty("--re-lightbox-strip-room", "0px");
+    else s.dialog.style.removeProperty("--re-lightbox-strip-room");
     const space = Number.parseFloat(
       win?.getComputedStyle(s.paddingProbe).paddingLeft ?? "",
     );
@@ -1521,9 +1618,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
     const width = rect.width || win?.innerWidth || 1;
     const height = rect.height || win?.innerHeight || 1;
-    const strip = s.thumbStrip?.getBoundingClientRect();
-    const layout =
-      strip?.width && strip.height ? s.dialog.dataset.thumbnails : undefined;
     const clear = clearance();
     const rtl = win?.getComputedStyle(s.dialog).direction === "rtl";
     const inset = { left: 0, right: 0, bottom: 0 };
@@ -1563,7 +1657,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const size = `${footer.width} ${height}`;
     if (size !== s.footerBox.size) {
       s.captionHeights.clear();
-      s.slotRooms.clear();
+      s.slotRooms = new WeakMap();
     }
     s.gutter =
       Number.parseFloat(win?.getComputedStyle(s.viewport).columnGap ?? "") || 0;
@@ -1575,7 +1669,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       gap,
       size,
     };
-    readSlots(s);
     s.box = {
       left: rect.left + inset.left,
       top: rect.top,
@@ -1583,7 +1676,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       height: height - inset.bottom,
     };
     s.area = { width, height, x: (inset.right - inset.left) / 2 };
-    measureCaptions(s);
     const { left } = s.box;
     const right = rect.right - inset.right;
     const bottom = rect.top + s.box.height;
@@ -1862,6 +1954,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.viewport.focus({ preventScroll: true });
       chromeInput(s, { type: s.zoomed ? "zoom" : "unzoom" }, notify);
       holdSlideshow(s, "zoom", s.zoomed);
+      if (!s.zoomed) checkFooter(s);
     }
   }
 
@@ -2584,6 +2677,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       if (index !== state.index)
         entry.frame.style.transform = waiting(s, index);
     }
+    s.laidRooms = roomsOf(s);
     requestSizes(s);
     if (atRest) publish({ zoom: restZoom(s, state.index) });
     else if (state.zoom.scale > 1) {
@@ -2601,7 +2695,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
-  // A footer slot that changes height keeps a flight or a page in progress running.
+  // A footer that changes height keeps a page in progress running.
   function resized(s: Session, footer = false) {
     if (!footer) s.resizeFrame = undefined;
     if (session !== s) return;
@@ -2614,6 +2708,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const from = fit(state.index, s);
     const resting = s.rest !== undefined && sameZoom(before, s.rest);
     measure(s);
+    if (!footer) readFooter(s);
     s.pinned = undefined;
     s.thumbCenters = undefined;
     if (resting) updateState({ zoom: restZoom(s, state.index) });
@@ -3103,7 +3198,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
   }
 
-  function activeChanged(s: Session, index: number, scrubbing?: boolean) {
+  function activeChanged(
+    s: Session,
+    index: number,
+    { scrubbing = false, swiped = false } = {},
+  ) {
     if (session !== s || state.index === index || state.isClosing) return;
     if (!notifyBeforeChange(s, index)) return;
     cancelAnimations(s);
@@ -3125,8 +3224,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     s.paged = true;
     publish({ index, zoom: restZoom(s, index) });
     // The slots have drawn the new photo's own content, so its size is final before it enters. A
-    // drag already shows that photo, which glides once the slots' new height is reported.
-    if (session === s && !s.pointers.size) readSlots(s);
+    // swipe already shows that photo, which eases once its footer is there.
+    if (session === s && !swiped) {
+      buildCaption(s);
+      readFooter(s);
+    }
     update(s, forward ? 1 : -1);
     arrived(s, index, scrubbing);
   }
@@ -3155,16 +3257,23 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     if (!opening) emit("change", s);
   }
 
-  function showCaption(s: Session, item: LightboxItem, direction: 1 | -1 | 0) {
+  function showCaption(s: Session, direction: 1 | -1 | 0) {
     const caption = s.caption;
-    const text = item.captionContent ?? item.caption ?? "";
+    const text = captionOf(state.index);
     if (text === s.captionText) return;
     s.captionText = text;
     const shown = s.captionShown;
     const put = () => {
       s.captionShown = text;
       if (typeof text === "string") caption.textContent = text;
-      else caption.replaceChildren(text());
+      else {
+        const built = s.captionBuilt;
+        caption.replaceChildren(
+          ...(built?.text === text ? built.nodes : builtCaption(text)),
+        );
+      }
+      s.captionBuilt = undefined;
+      checkFooter(s);
     };
     const win = caption.ownerDocument.defaultView;
     const opacity = () => Number(win?.getComputedStyle(caption).opacity ?? 1);
@@ -3324,7 +3433,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     hideOrigin(s);
     renderCounter(s, direction);
     const item = items[state.index];
-    showCaption(s, item, direction);
+    showCaption(s, direction);
     const single = items.length < 2;
     for (const control of [s.prev, s.next, ...s.counters, s.slideshowButton])
       if (control) control.hidden = single;
@@ -3470,7 +3579,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     clearStands(s);
     s.centeredThumb = index;
     quietly(() => {
-      activeChanged(s, index, true);
+      activeChanged(s, index, { scrubbing: true });
       s.carousel.goTo(index, "instant");
     });
     trimSlides(s);
@@ -3556,6 +3665,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       s.motion?.frame,
       s.statusFrame,
       s.resizeFrame,
+      s.footerFrame,
     ])
       if (frame !== undefined) win?.cancelAnimationFrame(frame);
     s.motion = undefined;
@@ -4176,7 +4286,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
           publish({});
         }
         interruptImageMotion(s);
-        if (!s.pointers.size) measure(s);
+        if (!s.pointers.size) {
+          measure(s);
+          measureCaptions(s);
+        }
         const sample = pointerSample(event);
         s.pointers.set(event.pointerId, sample);
         const gesture = startGesture([sample]);
@@ -4315,8 +4428,10 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     );
     const release = (event: PointerEvent) => {
       lift(event);
-      if (session === s && !s.flying && !state.isClosing && !s.pointers.size)
-        swapHeld(s);
+      if (session !== s || s.flying || state.isClosing || s.pointers.size)
+        return;
+      swapHeld(s);
+      checkFooter(s);
     };
     const lift = (event: PointerEvent) => {
       const last = s.pointers.get(event.pointerId);
@@ -4601,7 +4716,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         session?.viewport === viewport &&
         session.resizeFrame === undefined
       )
-        activeChanged(session, value.index);
+        activeChanged(session, value.index, { swiped: true });
     });
     carouselInternalsOf(carousel)?.silence();
     return carousel;
@@ -5324,9 +5439,11 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       footer,
       footerSlots: [],
       footerRoom: 0,
-      slotRooms: new Map(),
+      slotRooms: new WeakMap(),
       captionHeights: new Map(),
+      captionHeight: 0,
       footerBox: { base: 0, gap: 0, size: "" },
+      laidRooms: "",
       thumbStrip,
       thumbRing,
       roving: -1,
@@ -5401,15 +5518,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     const host = doc.defaultView;
     const footerWatch =
       host && typeof host.ResizeObserver === "function"
-        ? new host.ResizeObserver(() => {
-            if (session !== s || state.isClosing) return;
-            const grown = captionGrew(s);
-            if (grown || footerRoomOf(s) !== s.footerRoom)
-              host.requestAnimationFrame(() => {
-                if (session === s && !state.isClosing)
-                  glideOver(s, () => resized(s, true));
-              });
-          })
+        ? new host.ResizeObserver(() => checkFooter(s))
         : undefined;
     footerWatch?.observe(caption);
     abort.signal.addEventListener("abort", () => footerWatch?.disconnect());
@@ -5431,6 +5540,8 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     });
     placeThumbs(s);
     measure(s);
+    buildCaption(s);
+    readFooter(s);
     update(s);
     s.carousel.goTo(state.index, "instant");
     dialog.addEventListener(
@@ -5562,7 +5673,6 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.motion = undefined;
         clearStands(s);
         trimSlides(s);
-        measureCaptions(s);
         syncAnimating(s);
         const moved = motion.moved || s.paged;
         s.paged = false;
@@ -5916,7 +6026,12 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
         s.carousel.goTo(target, "instant");
     });
     publish({ index: target, count: items.length });
-    update(s);
+    if (kept) glideOver(s, () => update(s));
+    else {
+      buildCaption(s);
+      readFooter(s);
+      update(s);
+    }
     if (arrowsBefore !== items.length > 1) queueResize(s);
     s.reported = target;
     if (!kept) arrived(s, target);

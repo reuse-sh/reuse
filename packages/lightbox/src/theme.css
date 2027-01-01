@@ -321,11 +321,6 @@
     --re-lightbox-thumbnail-size: 36px;
   }
 }
-@media (max-height: 479.98px) {
-  .re-lightbox[data-thumbnails="bottom"] {
-    --re-lightbox-strip-room: 0px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .re-lightbox,
   .re-lightbox * {

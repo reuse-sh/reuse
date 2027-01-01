@@ -636,7 +636,10 @@ const LONG =
 
 // Pages through a photo with a caption, one without and one with a long caption, and records where
 // each photo stood on every frame it was on the screen.
-async function pageThroughCaptions(page: Page, drawn: "caption" | "slot") {
+async function pageThroughCaptions(
+  page: Page,
+  drawn: "caption" | "captionContent" | "slot",
+) {
   await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
   await page.evaluate(
     async ([src, drawn, long]) => {
@@ -671,6 +674,14 @@ async function pageThroughCaptions(page: Page, drawn: "caption" | "slot") {
           width: 800,
           height: 1200,
           caption: drawn === "caption" ? caption : undefined,
+          captionContent:
+            drawn === "captionContent" && caption
+              ? () => {
+                  const node = document.createElement("span");
+                  node.textContent = caption;
+                  return node;
+                }
+              : undefined,
         })),
       );
     },
@@ -705,7 +716,7 @@ async function pageThroughCaptions(page: Page, drawn: "caption" | "slot") {
   });
 }
 
-for (const drawn of ["caption", "slot"] as const)
+for (const drawn of ["caption", "captionContent", "slot"] as const)
   test(`each photo keeps room for its own ${drawn} only, and no photo changes size while paging`, async ({
     page,
   }) => {
