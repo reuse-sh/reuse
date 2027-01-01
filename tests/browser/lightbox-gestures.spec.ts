@@ -513,6 +513,110 @@ test.describe("lightbox dismiss and taps", { tag: "@touch" }, () => {
   });
 });
 
+// Only touchscreen.tap sends trusted taps in every engine, and only those are followed by a click.
+test.describe("lightbox closed by a tap over the page", {
+  tag: "@desktop",
+}, () => {
+  test.use({ hasTouch: true });
+  const beside = { x: 60, y: 700 };
+
+  const tile = (id: string, index: number) =>
+    `<a id="${id}" href="${photo(index)}"><img src="${photo(index)}" alt=""></a>`;
+
+  // The element in `under` fills the page below the first tile, so it lies under every tap.
+  async function openOver(page: Page, under: string) {
+    await mount(
+      page,
+      `<style>.re-lightbox{--re-lightbox-close-duration:1s}a{display:block;height:900px}#first{height:100px}img{width:100%;height:100%}</style>${tile("first", 0)}${under}`,
+      ["lightbox/base.css"],
+    );
+    await page.evaluate(async () => {
+      const { bindLightboxGallery, createLightbox } = await import(
+        "/modules/lightbox/index.js"
+      );
+      const lightbox = createLightbox({ history: false });
+      const clicks: string[] = [];
+      Object.assign(window, { lightbox, clicks });
+      bindLightboxGallery(document.body, lightbox);
+      document.getElementById("first")?.click();
+      for (const type of ["mousedown", "click"])
+        document.addEventListener(
+          type,
+          (event) => {
+            const target = event.target as Element;
+            if (!target.closest("dialog"))
+              clicks.push(`${type} ${target.closest("a")?.id}`);
+          },
+          true,
+        );
+    });
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  }
+  const clicks = (page: Page) =>
+    page.evaluate(() => (window as unknown as { clicks: string[] }).clicks);
+  const secondTile = tile("second", 1);
+  const link = '<a id="link" href="#followed">A link</a>';
+
+  for (const [name, under] of [
+    ["another photo", secondTile],
+    ["a link", link],
+  ])
+    test(`a tap beside the photo does not click ${name} under it`, async ({
+      page,
+    }) => {
+      await openOver(page, under);
+      await page.touchscreen.tap(beside.x, beside.y);
+      await expect(page.locator("dialog")).toHaveCount(0);
+      expect(await clicks(page)).toEqual([]);
+      expect(new URL(page.url()).hash).toBe("");
+    });
+
+  test("a tap whose beforeclose destroys the viewer does not click the link under it", async ({
+    page,
+  }) => {
+    await openOver(page, link);
+    await page.evaluate(() => {
+      const { lightbox } = window as unknown as {
+        lightbox: Lightbox & { destroy(): void };
+      };
+      lightbox.on("beforeclose", () => lightbox.destroy());
+    });
+    await page.touchscreen.tap(beside.x, beside.y);
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await page.waitForTimeout(100);
+    expect(await clicks(page)).toEqual([]);
+  });
+
+  test("a tap on content that stops its touchend does not click the link under it", async ({
+    page,
+  }) => {
+    await openOver(page, link);
+    await page.evaluate(() => {
+      for (const slide of document.querySelectorAll(".re-lightbox-slide"))
+        slide.addEventListener("touchend", (event) => event.stopPropagation());
+    });
+    await page.touchscreen.tap(beside.x, beside.y);
+    await expect(page.locator("dialog")).toHaveCount(0);
+    expect(await clicks(page)).toEqual([]);
+  });
+
+  test("a second tap during the close flight clicks the photo under it", async ({
+    page,
+  }) => {
+    await openOver(page, secondTile);
+    await page.touchscreen.tap(beside.x, beside.y);
+    await expect(page.locator("dialog")).toHaveAttribute(
+      "data-phase",
+      "closing",
+    );
+    expect(await clicks(page)).toEqual([]);
+    await page.touchscreen.tap(beside.x, beside.y);
+    await expect.poll(async () => (await state(page)).index).toBe(1);
+    expect(await clicks(page)).toEqual(["mousedown second", "click second"]);
+    await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  });
+});
+
 test.describe("lightbox dismiss by the hand's movement", {
   tag: ["@desktop", "@touch"],
 }, () => {

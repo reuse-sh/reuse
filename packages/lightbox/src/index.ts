@@ -4228,6 +4228,18 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       release,
       { signal },
     );
+    // A tap closes on pointerup, and the page takes clicks from then on, so the browser would give
+    // this tap's click to what lies under the finger. Its touchend still comes here, even when a
+    // beforeclose listener destroys the viewer, so this listener goes with the dialog, not the signal.
+    // It captures, since content of a host may stop the event.
+    s.dialog.addEventListener(
+      "touchend",
+      (event) => {
+        if (event.cancelable && (state.isClosing || session !== s))
+          event.preventDefault();
+      },
+      { passive: false, capture: true },
+    );
     s.viewport.addEventListener(
       "lostpointercapture",
       (event) => {
