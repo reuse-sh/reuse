@@ -60,7 +60,8 @@ test("loop pages from the last photo to the first, and turning it off disables n
     .toBe(0);
   await page.waitForTimeout(700);
   const box = await current(page).boundingBox();
-  expect(box && box.x > 0 && box.x + box.width < 1000).toBe(true);
+  // A 1200x800 photo takes the whole width of the 1000x700 screen.
+  expect(box).toMatchObject({ x: 0, width: 1000 });
   await expect(page.getByRole("button", { name: "Next image" })).toBeEnabled();
   await page.evaluate(() => (window as Window).lightbox.next());
   await page.evaluate(() => (window as Window).lightbox.next());
@@ -120,6 +121,49 @@ test("showing thumbnails in the open viewer makes room and keeps its current pho
   expect(
     await page.evaluate(() => (window as Window).lightbox.getState().index),
   ).toBe(2);
+});
+
+test("the photo and the arrows glide to their new place when the strip shows or hides", async ({
+  page,
+}) => {
+  await open(page, 5, 2, { thumbnails: "bottom", thumbnailsVisible: false });
+  await page.addStyleTag({
+    content: ".re-lightbox { --re-lightbox-zoom-duration: 1000ms; }",
+  });
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(900);
+  const toggle = (visible: boolean) =>
+    page.evaluate(
+      (value) =>
+        new Promise<number[][]>((resolve) => {
+          const { lightbox } = window as Window;
+          const nodes = [
+            '.re-lightbox-slide[aria-hidden="false"] .re-lightbox-frame',
+            ".re-lightbox-next",
+          ].map((name) => document.querySelector(name) as Element);
+          const read = () => {
+            const [photo, arrow] = nodes.map((node) =>
+              node.getBoundingClientRect(),
+            );
+            return [photo.height, photo.top + photo.height / 2, arrow.top];
+          };
+          const before = read();
+          lightbox.setOptions({ thumbnailsVisible: value });
+          requestAnimationFrame(() => {
+            const first = read();
+            setTimeout(() => resolve([before, first, read()]), 1300);
+          });
+        }),
+      visible,
+    );
+  for (const visible of [true, false]) {
+    const [before, first, after] = await toggle(visible);
+    for (const [at, start] of before.entries()) {
+      const way = after[at] - start;
+      expect(Math.abs(way)).toBeGreaterThan(10);
+      expect((first[at] - start) / way).toBeLessThan(0.2);
+    }
+  }
 });
 
 test("append keeps the current photo where it is and counts the new ones", async ({
@@ -516,10 +560,17 @@ for (const [padding, height] of [
     );
   });
 
-for (const [layout, options, height] of [
-  ["a caption under the photo", {}, 800 - 2 * 24 - 30],
-  ["the bottom strip", { thumbnails: "bottom" }, 800 - 2 * 24 - 30 - 64],
-  ["a side caption", { caption: "side" }, 800 - 2 * 24],
+// From the bottom up: the 16px inset, the strip's 44px thumbnails in 5px paddings, 10px, the 20px
+// line of the caption, and 12px under the photo.
+for (const [layout, options, height, strip] of [
+  ["a caption under the photo", {}, 800 - 16 - 20 - 12, 0],
+  [
+    "the bottom strip",
+    { thumbnails: "bottom" },
+    800 - 16 - 54 - 10 - 20 - 12,
+    16 + 54 + 12,
+  ],
+  ["a side caption", { caption: "side" }, 800, 0],
 ] as const)
   test(`theme.css fits a portrait photo above the room ${layout} keeps`, async ({
     page,
@@ -548,9 +599,177 @@ for (const [layout, options, height] of [
       .toBe(height);
     const arrow = await page.locator(".re-lightbox-next").boundingBox();
     expect(Math.round((arrow?.y ?? 0) + (arrow?.height ?? 0) / 2)).toBe(
-      Math.round((800 - (800 - 2 * 24 - height)) / 2),
+      (800 - strip) / 2,
     );
   });
+
+test("theme.css gives a photo without a caption or thumbnails the whole screen, and one smaller than it its own pixels", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  await page.evaluate(async (src) => {
+    const { createLightbox } = await import("/modules/lightbox/index.js");
+    const lightbox = createLightbox({ history: false });
+    Object.assign(window, { lightbox });
+    lightbox.open(
+      [
+        [800, 1200],
+        [600, 400],
+      ].map(([width, height]) => ({ src, width, height })),
+    );
+  }, photo(1));
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  const size = async () => {
+    const box = await current(page).boundingBox();
+    return [Math.round(box?.width ?? 0), Math.round(box?.height ?? 0)];
+  };
+  expect(await size()).toEqual([533, 800]);
+  await page.evaluate(() => (window as Window).lightbox.next());
+  await expect.poll(size).toEqual([600, 400]);
+});
+
+const LONG =
+  "A caption that takes several lines, with the place, the date, the lens and the story of how the picture was made. ".repeat(
+    3,
+  );
+
+// Pages through a photo with a caption, one without and one with a long caption, and records where
+// each photo stood on every frame it was on the screen.
+async function pageThroughCaptions(
+  page: Page,
+  drawn: "caption" | "captionContent" | "slot",
+) {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  await page.evaluate(
+    async ([src, drawn, long]) => {
+      const { createLightbox } = await import("/modules/lightbox/index.js");
+      const notes = ["One line", undefined, long];
+      const lightbox = createLightbox({
+        history: false,
+        autoHide: false,
+        slots:
+          drawn === "slot"
+            ? {
+                footer: ({ document }) => {
+                  const node = document.createElement("p");
+                  node.className = "notes";
+                  node.style.cssText =
+                    "margin:0;max-width:60ch;line-height:20px";
+                  return {
+                    node,
+                    update: ({ index }) => {
+                      node.textContent = notes[index] ?? "";
+                      node.hidden = !notes[index];
+                    },
+                  };
+                },
+              }
+            : {},
+      });
+      Object.assign(window, { lightbox });
+      lightbox.open(
+        notes.map((caption) => ({
+          src,
+          width: 800,
+          height: 1200,
+          caption: drawn === "caption" ? caption : undefined,
+          captionContent:
+            drawn === "captionContent" && caption
+              ? () => {
+                  const node = document.createElement("span");
+                  node.textContent = caption;
+                  return node;
+                }
+              : undefined,
+        })),
+      );
+    },
+    [photo(1), drawn, LONG] as const,
+  );
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  return page.evaluate(async () => {
+    const { lightbox } = window as Window;
+    const seen = new Map<number, Set<string>>();
+    for (const target of [1, 2]) {
+      lightbox.next();
+      const start = performance.now();
+      while (performance.now() - start < 900) {
+        for (const [index, slide] of [
+          ...document.querySelectorAll(".re-lightbox-slide"),
+        ].entries()) {
+          const box = slide
+            .querySelector(".re-lightbox-frame")
+            ?.getBoundingClientRect();
+          if (!box || box.right <= 0 || box.left >= innerWidth) continue;
+          const sizes = seen.get(index) ?? new Set();
+          seen.set(
+            index,
+            sizes.add(`${Math.round(box.height)} from ${Math.round(box.top)}`),
+          );
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      if (lightbox.getState().index !== target) throw new Error("Not paged");
+    }
+    return [0, 1, 2].map((index) => [...(seen.get(index) ?? [])]);
+  });
+}
+
+for (const drawn of ["caption", "captionContent", "slot"] as const)
+  test(`each photo keeps room for its own ${drawn} only, and no photo changes size while paging`, async ({
+    page,
+  }) => {
+    const [short, none, long] = await pageThroughCaptions(page, drawn);
+    // One 20px line over the 16px inset, and 12px under the photo.
+    expect(short).toEqual([`${700 - 16 - 20 - 12} from 0`]);
+    expect(none).toEqual(["700 from 0"]);
+    const text = await page
+      .locator(drawn === "slot" ? ".notes" : ".re-lightbox-caption")
+      .boundingBox();
+    expect(text?.height).toBeGreaterThan(40);
+    expect(long).toEqual([`${Math.round((text?.y ?? 0) - 12)} from 0`]);
+  });
+
+test("a caption that grows on its own pushes the photo up instead of covering it", async ({
+  page,
+}) => {
+  await mount(page, "", ["lightbox/base.css", "lightbox/theme.css"]);
+  await page.evaluate(async (src) => {
+    const { createLightbox } = await import("/modules/lightbox/index.js");
+    createLightbox({ history: false, autoHide: false }).open([
+      { src, width: 800, height: 1200, caption: "One line" },
+    ]);
+  }, photo(1));
+  await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
+  await page.addStyleTag({
+    content: ".re-lightbox-caption { line-height: 90px !important; }",
+  });
+  await expect
+    .poll(async () => (await current(page).boundingBox())?.height)
+    .toBe(700 - 16 - 90 - 12);
+});
+
+test("photos as wide as the screen stay 24px apart while paging", async ({
+  page,
+}) => {
+  await open(page, 3, 0);
+  const gaps = await page.evaluate(async () => {
+    const [first, second] = document.querySelectorAll(".re-lightbox-frame");
+    const seen: number[] = [];
+    (window as Window).lightbox.next();
+    const start = performance.now();
+    while (performance.now() - start < 800) {
+      const left = first.getBoundingClientRect();
+      const right = second.getBoundingClientRect();
+      if (left.right > 0 && right.left < innerWidth)
+        seen.push(Math.round(right.left - left.right));
+      await new Promise(requestAnimationFrame);
+    }
+    return [...new Set(seen)];
+  });
+  expect(gaps).toEqual([24]);
+});
 
 test("an item type of your own comes back as state.item, the object passed in", async ({
   page,

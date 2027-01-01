@@ -57,7 +57,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
       .locator(".re-lightbox-toolbar-end")
       .boundingBox();
     if (!bar) throw new Error("No toolbar");
-    expect(Math.abs(rest.y - (bar.y + bar.height + 24))).toBeLessThan(1);
+    expect(Math.abs(rest.y - (bar.y + bar.height + 16))).toBeLessThan(1);
     expect(rest.height).toBeGreaterThan(800 * 2);
     expect(rest.width).toBeGreaterThan(1280 * 0.85);
     await page.keyboard.press("ArrowDown");

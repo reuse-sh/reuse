@@ -248,7 +248,8 @@ test.describe("lightbox controls with a mouse and keys", () => {
     }
     const strip = await positions;
     expect((await state(page)).index).toBe(3);
-    expect(strip.at(-1)).toBe(3000);
+    // Each step is the 1000px screen and the 24px between two photos.
+    expect(strip.at(-1)).toBe(3 * (1000 + 24));
     expect(
       strip.filter((left, i) => i > 0 && left < strip[i - 1] - 0.5),
     ).toEqual([]);
@@ -1081,7 +1082,7 @@ test.describe("lightbox paging during a held mouse drag", {
       ) as HTMLElement;
       return {
         index: (window as Window).lightbox.getState().index,
-        page: Math.abs(viewport.scrollLeft) / viewport.clientWidth,
+        page: Math.abs(viewport.scrollLeft) / (viewport.clientWidth + 24),
       };
     });
 

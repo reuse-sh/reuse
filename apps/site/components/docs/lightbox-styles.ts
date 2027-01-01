@@ -53,8 +53,7 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
   ],
   [
     (o) => o.caption !== "Below",
-    `.re-lightbox-style { --re-lightbox-caption-room: 0px; }
-.re-lightbox-style .re-lightbox-caption { display: none; }`,
+    ".re-lightbox-style .re-lightbox-caption { display: none; }",
   ],
   [
     (o) => o.arrows === "Toolbar",
@@ -72,10 +71,7 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
   ],
   [
     hasBar,
-    `.re-lightbox-style {
-  --re-lightbox-bottom-room: calc(var(--re-lightbox-caption-room) + var(--re-lightbox-strip-room) + 58px);
-}
-.re-lightbox-style-toolbar {
+    `.re-lightbox-style-toolbar {
   order: 3;
   display: flex;
   align-items: center;
@@ -205,11 +201,10 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
   --re-lightbox-ring: none;
   --re-lightbox-background: #09090a;
   --re-lightbox-foreground: #fff;
-  --re-lightbox-control: rgb(255 255 255 / 8%);
-  --re-lightbox-control-hover: rgb(255 255 255 / 14%);
+  --re-lightbox-control: rgb(32 32 34 / 94%);
+  --re-lightbox-control-hover: rgb(54 54 57 / 96%);
   --re-lightbox-placeholder: rgb(255 255 255 / 6%);
-}
-.re-lightbox-style .re-lightbox-button:hover { background: rgb(255 255 255 / 14%); }`,
+}`,
   ],
   [
     (o) => dark(o) && o.caption === "Below",
@@ -218,13 +213,7 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
   [
     (o) => dark(o) && o.counter === "Corner",
     `.re-lightbox-style .re-lightbox-counter {
-  height: auto;
-  padding: 0;
-  position: relative;
-  top: 12px;
-  inset-inline-start: 4px;
-  background: none;
-  color: rgb(255 255 255 / 60%);
+  color: rgb(255 255 255 / 72%);
   font-family: ui-monospace, monospace;
   font-size: 12px;
   font-weight: 400;
@@ -261,7 +250,8 @@ const rules: readonly (readonly [(o: LightboxStyle) => boolean, string])[] = [
     --re-lightbox-panel-sheet: calc(72px + env(safe-area-inset-bottom));
     --re-lightbox-bottom-room: calc(var(--re-lightbox-panel-sheet) + var(--re-lightbox-panel-inset));
   }
-  .re-lightbox-style .re-lightbox-close { margin: 0; }
+  .re-lightbox-style .re-lightbox-close { margin: 0; background: var(--re-lightbox-control); box-shadow: var(--re-lightbox-ring); }
+  .re-lightbox-style .re-lightbox-close:hover { background: var(--re-lightbox-control-hover); }
   .re-lightbox-style .re-lightbox-aside {
     top: auto;
     left: var(--re-lightbox-panel-inset);

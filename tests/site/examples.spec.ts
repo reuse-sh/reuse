@@ -1089,7 +1089,8 @@ test("the journal keeps the default click: on the open photo it zooms, beside it
     return box;
   };
   const photo = await open();
-  await page.mouse.click(photo.x + photo.width / 2, photo.y / 2);
+  // The photo reaches the top of the screen, so the free place is at its side, below the arrows.
+  await page.mouse.click(photo.x / 2, photo.y + photo.height * 0.75);
   await closed(page);
   const again = await open();
   await page.mouse.click(again.x + again.width / 2, again.y + again.height / 2);

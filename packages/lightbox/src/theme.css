@@ -32,8 +32,8 @@
   --re-lightbox-gap: 8px;
   --re-lightbox-arrow-inset: var(--re-lightbox-inset);
   --re-lightbox-footer-inset: var(--re-lightbox-inset);
-  --re-lightbox-padding: 24px;
-  --re-lightbox-caption-room: 30px;
+  --re-lightbox-padding: 0px;
+  --re-lightbox-caption-room: 0px;
   --re-lightbox-strip-room: 0px;
   --re-lightbox-bottom-room: calc(
     var(--re-lightbox-caption-room) +
@@ -170,14 +170,14 @@
 [data-re-focus-quiet]:focus-visible {
   outline: none;
 }
+/* A band of the room's color inside the outline, which a photo of the outline's own color would hide. */
+.re-lightbox-button:focus-visible:not([data-re-focus-quiet]) {
+  box-shadow: 0 0 0 3px var(--re-lightbox-background);
+}
 .re-lightbox-prev,
 .re-lightbox-next {
   top: calc(
-    (
-      100% -
-      var(--re-lightbox-bottom-room) -
-      var(--re-lightbox-footer-room, 0px)
-    ) /
+    (100% - var(--re-lightbox-bottom-room)) /
     2 -
     var(--re-lightbox-button-size) /
     2
@@ -211,11 +211,13 @@
   line-height: 20px;
   text-align: center;
 }
+/* The thumbnails, their 5px paddings, the inset under them and 12px between them and the photo. */
 .re-lightbox[data-thumbnails="bottom"] {
-  --re-lightbox-strip-room: 64px;
-}
-.re-lightbox:has(.re-lightbox-aside > .re-lightbox-caption) {
-  --re-lightbox-caption-room: 0px;
+  --re-lightbox-strip-room: calc(
+    var(--re-lightbox-thumbnail-size) +
+    max(var(--re-lightbox-inset), env(safe-area-inset-bottom)) +
+    22px
+  );
 }
 .re-lightbox-thumbnails {
   gap: var(--re-lightbox-thumbnail-gap);
@@ -316,16 +318,7 @@
 @media (max-width: 559.98px) {
   .re-lightbox {
     --re-lightbox-inset: 12px;
-    --re-lightbox-padding: 12px;
     --re-lightbox-thumbnail-size: 36px;
-  }
-  .re-lightbox[data-thumbnails="bottom"] {
-    --re-lightbox-strip-room: 56px;
-  }
-}
-@media (max-height: 479.98px) {
-  .re-lightbox[data-thumbnails="bottom"] {
-    --re-lightbox-strip-room: 0px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
