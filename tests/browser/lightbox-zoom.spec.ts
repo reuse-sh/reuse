@@ -182,7 +182,7 @@ test.describe("lightbox zoom with a mouse, wheel and trackpad", {
           const viewport = document.querySelector(
             ".re-lightbox-viewport",
           ) as HTMLElement;
-          return viewport.scrollLeft === viewport.clientWidth;
+          return viewport.scrollLeft === viewport.clientWidth + 24;
         }),
       )
       .toBe(true);

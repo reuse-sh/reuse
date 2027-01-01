@@ -158,8 +158,8 @@ test.describe("lightbox content beside the photo", () => {
     await openAt(page, 0);
     const frame = await boxOf(page, `${shown} .re-lightbox-frame`);
     const image = await boxOf(page, `${shown} .re-lightbox-image`);
-    // 1200x400 at most 952px wide inside the 24px padding.
-    expect(Math.round(frame.width)).toBe(952);
+    // 1200x400 at most as wide as the 1000px screen.
+    expect(Math.round(frame.width)).toBe(1000);
     expect(frame.width / frame.height).toBeCloseTo(3, 2);
     expectNear(image, {
       x: frame.x + frame.width / 6,
@@ -197,15 +197,15 @@ test.describe("lightbox content beside the photo", () => {
     const frame = await boxOf(page, `${shown} .re-lightbox-frame`);
     // Above the test's labels, which sit at 40% to 60% of the height.
     const middle = frame.y + frame.height / 5;
-    const color = async (x: number) => {
+    const color = async (x: number, y = middle) => {
       const shot = await page.screenshot({
-        clip: { x: Math.round(x), y: Math.round(middle), width: 1, height: 1 },
+        clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 },
       });
       return shot.toString("base64");
     };
     const margin = await color(frame.x + frame.width / 12);
     const photo = await color(frame.x + frame.width / 3);
-    const backdrop = await color(frame.x - 12);
+    const backdrop = await color(frame.x + frame.width / 2, frame.y - 12);
     expect(margin).toBe(backdrop);
     expect(photo).not.toBe(backdrop);
   });
@@ -220,12 +220,12 @@ test.describe("lightbox content beside the photo", () => {
       "true",
     );
     await page.evaluate(() => (window as Window).lightbox.zoomTo(10));
-    // The photo rests 634.67px wide and has 800 pixels.
+    // The photo rests 666.67px wide and has 800 pixels.
     expect(
       await page.evaluate(
         () => (window as Window).lightbox.getState().zoom.scale,
       ),
-    ).toBeCloseTo(800 / (952 * (2 / 3)), 2);
+    ).toBeCloseTo(800 / (1000 * (2 / 3)), 2);
   });
 
   test("the open flight starts as the picture tile itself, labels included", async ({
@@ -245,14 +245,14 @@ test.describe("lightbox content beside the photo", () => {
     // A 160px square covered by the 2:1 photo shows its middle half.
     expectNear(start.image, { x: 680, y: 60, width: 320, height: 160 });
     expectNear(start.frame, { x: 600, y: 60, width: 480, height: 160 });
-    // The clip is in the resting frame's pixels, 952px wide and flown at 480/952: top and bottom 0, the sides 160/(480/952).
+    // The clip is in the resting frame's pixels, 1000px wide and flown at 480/1000: top and bottom 0, the sides 160/(480/1000).
     const [vertical, horizontal = vertical] = (
       /^inset\(([^)]*?)(?: round|\))/.exec(start.clip)?.[1] ?? ""
     )
       .split(" ")
       .map(Number.parseFloat);
     expect(vertical).toBe(0);
-    expect(horizontal).toBeCloseTo((160 * 952) / 480, 0);
+    expect(horizontal).toBeCloseTo((160 * 1000) / 480, 0);
   });
 
   test("the close lands a copy of the whole picture, labels included, on the tile", async ({
@@ -312,7 +312,7 @@ test.describe("lightbox content beside the photo", () => {
     await expect(page.locator("dialog")).toHaveAttribute("data-phase", "open");
     const notes = await boxOf(page, ".notes");
     const image = await boxOf(page, `${shown} .re-lightbox-frame`);
-    expect(image.y + image.height).toBeLessThanOrEqual(notes.y - 24 + 0.5);
+    expect(image.y + image.height).toBeLessThanOrEqual(notes.y - 12 + 0.5);
     await page.locator(".notes").evaluate((element) => {
       (element as HTMLElement).style.height = "200px";
     });
@@ -320,7 +320,7 @@ test.describe("lightbox content beside the photo", () => {
       .poll(async () => {
         const grown = await boxOf(page, ".notes");
         const photo = await boxOf(page, `${shown} .re-lightbox-frame`);
-        return photo.y + photo.height - (grown.y - 24);
+        return photo.y + photo.height - (grown.y - 12);
       })
       .toBeLessThanOrEqual(0.5);
   });

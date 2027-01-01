@@ -791,7 +791,30 @@ const offCenter = (page: Page) =>
     return Math.abs(b.left + b.width / 2 - (a.left + a.width / 2));
   });
 
-test("the carousel's own stylesheet on the page leaves the slides edge to edge and the 3:2 thumbnails 66 by 44px, 6px apart", async ({
+test("a keyboard focus over a photo draws the outline around a band of the room's color, and a quiet focus draws neither", async ({
+  page,
+}) => {
+  await open(page, {});
+  const close = page.getByRole("button", { name: "Close gallery" });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await close.focus();
+  await expect(close).toHaveCSS("outline-style", "solid");
+  await expect(close).toHaveCSS(
+    "box-shadow",
+    "rgb(252, 252, 252) 0px 0px 0px 3px",
+  );
+  await close.evaluate((button) =>
+    button.setAttribute("data-re-focus-quiet", ""),
+  );
+  await expect(close).toHaveCSS("outline-style", "none");
+  await expect(close).not.toHaveCSS(
+    "box-shadow",
+    "rgb(252, 252, 252) 0px 0px 0px 3px",
+  );
+});
+
+test("the carousel's own stylesheet on the page leaves the slides 24px apart and the 3:2 thumbnails 66 by 44px, 6px apart", async ({
   page,
 }) => {
   await open(
@@ -815,7 +838,7 @@ test("the carousel's own stylesheet on the page leaves the slides edge to edge a
     };
   });
   expect(layout).toEqual({
-    pitch: layout.width,
+    pitch: layout.width + 24,
     width: layout.width,
     thumb: [66, 44],
     gap: 6,

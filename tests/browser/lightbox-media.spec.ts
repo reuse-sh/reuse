@@ -77,7 +77,7 @@ async function photo(page: Page) {
   return box;
 }
 
-// A tall photo rests the padding below the lowest toolbar control and ends the padding above the bottom.
+// A tall photo rests the padding below the lowest toolbar control and ends the padding above its caption.
 async function toolbarBottom(page: Page) {
   return page.evaluate(() =>
     Math.max(
@@ -92,6 +92,12 @@ async function toolbarBottom(page: Page) {
         .map((rect) => rect.bottom),
     ),
   );
+}
+
+async function captionTop(page: Page) {
+  const box = await page.locator(".re-lightbox-caption").boundingBox();
+  if (!box) throw new Error("Missing caption");
+  return box.y;
 }
 
 async function screen(page: Page) {
@@ -115,17 +121,16 @@ test.describe("lightbox tall and wide photos", { tag: "@touch" }, () => {
     let box = await photo(page);
     expect(Math.abs(box.width - (view.width - 2 * PADDING))).toBeLessThan(1);
     expect(Math.abs(box.y - top)).toBeLessThan(1);
+    const end = (await captionTop(page)) - PADDING;
     const middle = view.x + view.width / 2;
     for (let attempt = 0; attempt < 8; attempt++) {
       box = await photo(page);
-      if (box.y + box.height <= view.y + view.height - PADDING + 1) break;
+      if (box.y + box.height <= end + 1) break;
       await swipe(page, { x: middle, y: 700 }, { x: middle, y: 200 });
       await still(page);
     }
     box = await photo(page);
-    expect(
-      Math.abs(box.y + box.height - (view.y + view.height - PADDING)),
-    ).toBeLessThan(1);
+    expect(Math.abs(box.y + box.height - end)).toBeLessThan(1);
     expect(await state(page)).toMatchObject({ isOpen: true, index: 0 });
     const bottom = box.y;
     await swipe(page, { x: middle, y: 300 }, { x: middle, y: 600 });
@@ -163,12 +168,13 @@ test.describe("lightbox tall and wide photos", { tag: "@touch" }, () => {
     await expect.poll(async () => (await state(page)).index).toBe(1);
   });
 
-  test("a dismiss drag on a tall photo shrinks it around the screen center, so its top edge stays near the finger", async ({
+  test("a dismiss drag on a tall photo shrinks it around the center of the room above its caption, so its top edge stays near the finger", async ({
     page,
   }) => {
     await open(page, [[1170, 8000]]);
     const view = await screen(page);
     const top = (await photo(page)).y;
+    const middle = (view.y + (await captionTop(page))) / 2;
     const drag = 200;
     const held = swipe(
       page,
@@ -179,7 +185,6 @@ test.describe("lightbox tall and wide photos", { tag: "@touch" }, () => {
     await page.waitForTimeout(450);
     const moved = (await photo(page)).y;
     await held;
-    const middle = view.y + view.height / 2;
     const shrink = 1 - (0.25 * drag) / (view.height / 2);
     expect(
       Math.abs(moved - (middle + (top - middle) * shrink + drag)),
@@ -196,12 +201,11 @@ test.describe("lightbox tall and wide photos", { tag: "@touch" }, () => {
       y: view.y + view.height / 2,
     };
     const top = (await toolbarBottom(page)) + PADDING;
+    const end = (await captionTop(page)) - PADDING;
     await tap(page, center, { count: 2 });
     await still(page);
     let box = await photo(page);
-    expect(
-      Math.abs(box.height - (view.height - top - PADDING)),
-    ).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.height - (end - top))).toBeLessThanOrEqual(1);
     expect(Math.abs(box.y - top)).toBeLessThanOrEqual(1);
     expect((await state(page)).zoom.scale).toBeLessThan(1);
     await tap(page, center, { count: 2 });
@@ -438,9 +442,9 @@ test.describe("lightbox tall photos in the default theme", {
       styles: ["lightbox/base.css", "lightbox/theme.css"],
     });
     const view = await screen(page);
-    const top = (await toolbarBottom(page)) + 24;
+    const top = (await toolbarBottom(page)) + 16;
     let box = await photo(page);
-    expect(Math.abs(box.width - (view.width - 2 * 24))).toBeLessThan(1);
+    expect(Math.abs(box.width - (view.width - 2 * 16))).toBeLessThan(1);
     expect(Math.abs(box.y - top)).toBeLessThan(1);
     const middle = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
     await page.mouse.move(middle.x, middle.y);
@@ -451,7 +455,7 @@ test.describe("lightbox tall photos in the default theme", {
     await page.mouse.wheel(0, -2000);
     await still(page);
     box = await photo(page);
-    expect(Math.abs(box.width - (view.width - 2 * 24))).toBeLessThan(1);
+    expect(Math.abs(box.width - (view.width - 2 * 16))).toBeLessThan(1);
     expect(Math.abs(box.y - top)).toBeLessThan(1);
   });
 
@@ -512,7 +516,7 @@ test.describe("lightbox tall photos in the default theme", {
     );
     const next = await page.locator(".re-lightbox-next").boundingBox();
     if (!next) throw new Error("Missing next arrow");
-    const clear = view.x + view.width - (next.x - 24);
+    const clear = view.x + view.width - (next.x - 16);
     await expect
       .poll(async () => Math.round((await photo(page)).width))
       .toBe(Math.round(view.width - 2 * clear));
@@ -525,7 +529,7 @@ test.describe("lightbox tall photos in the default theme", {
     await still(page);
     const box = await photo(page);
     expect(Math.round(box.width)).toBe(Math.round(view.width - 2 * clear));
-    expect(Math.abs(box.y - ((await toolbarBottom(page)) + 24))).toBeLessThan(
+    expect(Math.abs(box.y - ((await toolbarBottom(page)) + 16))).toBeLessThan(
       1,
     );
   });

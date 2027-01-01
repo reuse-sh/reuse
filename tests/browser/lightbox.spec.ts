@@ -92,6 +92,9 @@ test("rapid paging never leaves an empty page on screen", async ({ page }) => {
   expect(frames.filter((frame) => frame.emptyVisible > 0)).toHaveLength(0);
 });
 
+// The space between two slides, which shows while the strip moves.
+const GUTTER = 24;
+
 // Samples, on every frame for `duration` ms, which photos are on screen and where.
 function sampleShown(page: Page, duration: number) {
   return page.evaluate(
@@ -179,7 +182,7 @@ for (const { loop, from, to } of [
     expect(both.length).toBeGreaterThan(0);
     for (const frame of both)
       expect(
-        Math.abs(frame.shown[right] - frame.shown[left] - width),
+        Math.abs(frame.shown[right] - frame.shown[left] - width - GUTTER),
       ).toBeLessThan(2);
     expect(frames.at(-1)?.shown).toEqual({ [to]: 0 });
     expect(
@@ -222,11 +225,13 @@ for (const loop of [false, true])
     for (const frame of frames.filter(
       (frame) => 2 in frame.shown && 6 in frame.shown,
     ))
-      expect(Math.abs(frame.shown[6] - frame.shown[2] - width)).toBeLessThan(2);
+      expect(
+        Math.abs(frame.shown[6] - frame.shown[2] - width - GUTTER),
+      ).toBeLessThan(2);
     expect(frames.at(-1)?.shown).toEqual({ 2: 0 });
   });
 
-test("a loop fills the viewport while it pages from the last photo to the first", async ({
+test("a loop shows nothing wider than the gutter between the photos while it pages from the last to the first", async ({
   page,
 }) => {
   await open(page, { loop: true }, 7);
@@ -244,9 +249,11 @@ test("a loop fills the viewport while it pages from the last photo to the first"
     const lefts = Object.values(frame.shown).sort((a, b) => a - b);
     return !(
       lefts.length &&
-      lefts[0] <= 1 &&
-      (lefts.at(-1) ?? 0) >= -1 &&
-      lefts.every((left, at) => at === 0 || left - lefts[at - 1] <= width + 1)
+      lefts[0] <= GUTTER + 1 &&
+      (lefts.at(-1) ?? 0) >= -GUTTER - 1 &&
+      lefts.every(
+        (left, at) => at === 0 || left - lefts[at - 1] <= width + GUTTER + 1,
+      )
     );
   });
   expect(gaps).toEqual([]);

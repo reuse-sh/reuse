@@ -26,12 +26,13 @@
   pointer-events: none;
 }
 .re-lightbox-viewport {
-  --re-carousel-gap: 0px;
+  --re-carousel-gap: 24px;
   --re-carousel-slide-width: 100%;
   --re-carousel-press-scale: 1;
   --re-carousel-press-duration: 0s;
   position: relative;
   display: flex;
+  gap: var(--re-carousel-gap);
   width: 100%;
   height: 100%;
   overflow-x: auto;
