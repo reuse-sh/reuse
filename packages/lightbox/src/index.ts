@@ -1491,6 +1491,20 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
     return content.nodeType === 11 ? [...content.childNodes] : [content];
   }
 
+  // An error closes a viewer that is opening. On a change of photo it is reported, and that photo
+  // has no caption.
+  function captionNodes(s: Session, text: () => Node) {
+    try {
+      return builtCaption(text);
+    } catch (error) {
+      if (s.phase === "entering") throw error;
+      queueMicrotask(() => {
+        throw error;
+      });
+      return [];
+    }
+  }
+
   // Builds the new photo's captionContent before the photo enters, so its size is final. The nodes
   // wait for the last text to fade out.
   function buildCaption(s: Session) {
@@ -1501,15 +1515,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       text === s.captionShown
     )
       return;
-    let nodes: Node[] = [];
-    try {
-      nodes = builtCaption(text);
-    } catch (error) {
-      if (s.phase === "entering") throw error;
-      queueMicrotask(() => {
-        throw error;
-      });
-    }
+    const nodes = captionNodes(s, text);
     s.captionBuilt = { text, nodes };
     // A host may return one node for every photo, which a copy would take off the screen.
     if (nodes.some((node) => node.parentNode === s.caption))
@@ -3269,7 +3275,7 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       else {
         const built = s.captionBuilt;
         caption.replaceChildren(
-          ...(built?.text === text ? built.nodes : builtCaption(text)),
+          ...(built?.text === text ? built.nodes : captionNodes(s, text)),
         );
       }
       s.captionBuilt = undefined;
@@ -4709,14 +4715,23 @@ export function createLightbox<Item extends LightboxItem = LightboxItem>(
       loop: looping(),
       strings: { carouselRole: strings.carouselRole },
     };
+    // The carousel pages on its own arrow keys too, between these two listeners. Only a swipe has
+    // the next photo on the screen by then.
+    let keyed = false;
+    viewport.addEventListener("keydown", () => {
+      keyed = true;
+    });
     const carousel = createCarousel(viewport, options);
+    viewport.addEventListener("keydown", () => {
+      keyed = false;
+    });
     carousel.subscribe((value) => {
       if (
         !syncingCarousel &&
         session?.viewport === viewport &&
         session.resizeFrame === undefined
       )
-        activeChanged(session, value.index, { swiped: true });
+        activeChanged(session, value.index, { swiped: !keyed });
     });
     carouselInternalsOf(carousel)?.silence();
     return carousel;

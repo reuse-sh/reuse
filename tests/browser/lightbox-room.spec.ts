@@ -645,6 +645,90 @@ test("a photo swiped in by the browser's own scrolling eases to the room of its 
   expect(largestStep(widths)).toBeLessThan(60);
 });
 
+test("an arrow key pressed on the photo brings the next one in at its final size", async ({
+  page,
+}) => {
+  await start(page);
+  await page.evaluate(async (src) => {
+    const win = window as Window;
+    await win.create({ slots: { footer: win.slot } });
+    win.lightbox.open([
+      { src, width: 1200, height: 1800 },
+      { src, width: 1200, height: 1800, slot: 200 },
+    ]);
+  }, photo(1));
+  await opened(page);
+  await still(page);
+  await page.locator(".re-lightbox-viewport").focus();
+  await sample(page, ".re-lightbox-slide:nth-child(2) .re-lightbox-frame");
+  await page.keyboard.press("ArrowRight");
+  const room = page.viewportSize()?.width ?? 0;
+  await expect
+    .poll(async () => {
+      const box = await page.locator(current).boundingBox();
+      return box && Math.round(box.x + box.width / 2);
+    })
+    .toBe(room / 2);
+  await still(page);
+  const places = await stop(page);
+  const widths = places
+    .filter(({ left }) => left < room)
+    .map(({ width }) => Math.round(width));
+  expect(widths.length).toBeGreaterThan(3);
+  // A 2:3 photo over the 16px inset, the 200px slot and 12px.
+  expect([...new Set(widths)]).toEqual([
+    Math.round(((700 - 16 - 200 - 12) * 2) / 3),
+  ]);
+});
+
+test("a captionContent that throws after a swipe leaves its photo current and without a caption", async ({
+  page,
+}) => {
+  await start(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (const caption of [undefined, "First"]) {
+    errors.length = 0;
+    await page.evaluate(
+      async ([src, caption]) => {
+        const win = window as Window;
+        win.lightbox?.destroy();
+        await win.create();
+        const item = { src, width: 800, height: 1200 };
+        win.lightbox.open([
+          { ...item, caption },
+          {
+            ...item,
+            captionContent: () => {
+              throw new Error("No swiped caption");
+            },
+          },
+        ]);
+      },
+      [photo(1), caption] as const,
+    );
+    await opened(page);
+    await still(page);
+    await page.evaluate(() => {
+      const viewport = document.querySelector(".re-lightbox-viewport");
+      viewport?.scrollTo({
+        left: viewport.clientWidth + 24,
+        behavior: "smooth",
+      });
+    });
+    await expect.poll(() => errors).toEqual(["No swiped caption"]);
+    await still(page);
+    await expect(page.locator(".re-lightbox-slide").nth(1)).toHaveAttribute(
+      "aria-hidden",
+      "false",
+    );
+    await expect(page.locator(".re-lightbox-caption")).toBeHidden();
+    await expect
+      .poll(() => page.locator(current).boundingBox())
+      .toMatchObject({ y: 0, height: 700 });
+  }
+});
+
 test("the margins of a footer slot count toward its room, and a strip a stylesheet hides takes none", async ({
   page,
 }) => {
