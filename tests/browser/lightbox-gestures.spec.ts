@@ -587,6 +587,19 @@ test.describe("lightbox closed by a tap over the page", {
     expect(await clicks(page)).toEqual([]);
   });
 
+  test("a tap on content that stops its touchend does not click the link under it", async ({
+    page,
+  }) => {
+    await openOver(page, link);
+    await page.evaluate(() => {
+      for (const slide of document.querySelectorAll(".re-lightbox-slide"))
+        slide.addEventListener("touchend", (event) => event.stopPropagation());
+    });
+    await page.touchscreen.tap(beside.x, beside.y);
+    await expect(page.locator("dialog")).toHaveCount(0);
+    expect(await clicks(page)).toEqual([]);
+  });
+
   test("a second tap during the close flight clicks the photo under it", async ({
     page,
   }) => {
